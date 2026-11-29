@@ -19,15 +19,22 @@
 
 <!-- 시작 화면 -->
 <section id="title">
-  <div class="t-bg" aria-hidden="true"></div>
+  <div class="t-art" aria-hidden="true"><img src="img/hero.jpg" alt=""></div>
   <div class="t-inner">
-    <p class="t-kicker">대륙 에이렌 · 다섯 바람의 텍스트 TRPG</p>
-    <h1>은빛 유랑기</h1>
-    <p class="t-sub">중앙의 왕도에서 북부의 설원, 남부의 사구, 서부의 숲, 동부의 산맥, 그리고 바다 건너 군도와 잿빛 황무지, 구름 위 천공섬까지.<br>마른 청령화 한 송이를 품고 다섯 바람을 찾아 떠나는 여행.</p>
+    <p class="t-kicker">대륙 에이렌 · 텍스트 TRPG</p>
+    <h1>은빛<br> 유랑기</h1>
+    <p class="t-sub">마른 청령화 한 송이를 품고, 다섯 바람을 찾아 떠나는 여행.</p>
+    <ul class="t-feats">
+      <li><b>8</b><span>지역</span></li>
+      <li><b>8</b><span>전직</span></li>
+      <li><b>14</b><span>룬</span></li>
+      <li><b>2</b><span>결말</span></li>
+    </ul>
     <div class="t-btns">
       <button class="btn primary" id="t-continue" hidden>이어하기</button>
       <button class="btn" id="t-new">새 여정</button>
     </div>
+    <p class="t-foot">중앙 · 서부 · 남부 · 동부 · 북부 · 산호 군도 · 잿빛 황무지 · 천공섬</p>
   </div>
 </section>
 
@@ -36,7 +43,7 @@
   <header id="topbar">
     <button class="tb-hero" aria-label="상태창 열기"><img src="img/hero_face.jpg" alt=""><span id="tb-alert" class="dot" hidden></span></button>
     <div class="tb-main">
-      <div class="tb-row"><b id="tb-name"></b><span id="tb-lv"></span><span class="tb-gold">🪙 <b id="tb-gold"></b></span></div>
+      <div class="tb-row"><b id="tb-name"></b><span id="tb-lv"></span><span class="tb-gold"><i class="coin" aria-hidden="true"></i><b id="tb-gold"></b></span></div>
       <div class="tb-bars">
         <div class="bar hp sm" id="tb-hp"><i></i><span></span></div>
         <div class="bar mp sm" id="tb-mp"><i></i><span></span></div>
@@ -47,10 +54,14 @@
 
   <main id="stage">
     <section id="story" aria-label="이야기">
-      <div id="scene-head">
-        <div><div id="sh-region"></div><div id="sh-town"></div></div>
+      <header id="scene-head">
+        <div id="sh-art" aria-hidden="true"></div>
+        <div class="sh-text">
+          <div id="sh-region"></div>
+          <div id="sh-town"></div>
+        </div>
         <div id="sh-time"></div>
-      </div>
+      </header>
       <div id="story-scroll">
         <div id="log" aria-live="polite"></div>
       </div>
@@ -67,6 +78,7 @@
         <h2>상태창</h2>
         <button class="icon-btn" id="sheet-close" aria-label="상태창 닫기">✕</button>
       </div>
+      <div id="profile"></div>
       <nav id="tabs" role="tablist">
         <button role="tab" data-tab="status" aria-selected="true">상태</button>
         <button role="tab" data-tab="grow" aria-selected="false">성장</button>
@@ -97,6 +109,7 @@
 <script src="js/engine.js"></script>
 <script src="js/combat.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/art.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

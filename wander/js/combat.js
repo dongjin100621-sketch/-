@@ -40,6 +40,12 @@ const Combat = {
     const usable = Object.keys(S.inv).filter(id => ITEMS[id].type === 'use' && id !== 'ration');
     if (usable.length) acts.push({ t: '🧪 아이템', hint: usable.map(id => `${ITEMS[id].name}×${S.inv[id]}`).join(', '), fn: () => Combat.itemMenu() });
     if (!C.opts.noFlee) acts.push({ t: '🏃 도주', hint: `민첩 판정 DC ${10 + C.e.hit}`, fn: () => Combat.flee(), cls: 'ghost' });
+    for (const a of acts) {
+      if (a.cls === 'skill') { a.group = '기술'; a.tile = true; }
+      else if (/아이템|도주/.test(a.t)) { a.group = '기타'; a.tile = true; }
+      else a.group = '행동';
+    }
+    acts.sort((a, b) => ['행동', '기술', '기타'].indexOf(a.group) - ['행동', '기술', '기타'].indexOf(b.group));
     UI.enemyCard(C);
     UI.choices(acts);
     UI.flush();

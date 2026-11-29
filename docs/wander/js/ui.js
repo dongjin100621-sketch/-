@@ -8,7 +8,7 @@ const UI = {
   queue: [], pending: null, tab: 'status',
 
   /* ── 이야기 기록 ── */
-  say(html, cls = '') { UI.queue.push({ k: 'text', html, cls }); },
+  say(html, cls = '') { if (cls === 'me') html = String(html).replace(/^▸\s*/, ''); UI.queue.push({ k: 'text', html, cls }); },
   head(title) { UI.queue.push({ k: 'title', html: title }); },
   dice(info) { UI.queue.push({ k: 'dice', info }); },
   choices(list) { UI.pending = list; },
@@ -20,7 +20,7 @@ const UI = {
     const fast = matchMedia('(prefers-reduced-motion: reduce)').matches;
     for (const q of UI.queue) {
       const el = document.createElement('div');
-      if (q.k === 'title') { el.className = 'entry title'; el.innerHTML = q.html; }
+      if (q.k === 'title') { el.className = 'entry title'; el.innerHTML = `<span class="orn" aria-hidden="true">✦</span><span>${q.html}</span>`; }
       else if (q.k === 'text') { el.className = 'entry ' + q.cls; el.innerHTML = q.html; }
       else el.appendChild(UI.diceEl(q.info, delay)), el.className = 'entry dice-row';
       el.style.animationDelay = fast ? '0ms' : delay + 'ms';
@@ -64,11 +64,21 @@ const UI = {
   renderChoices(list) {
     const box = $('#choices');
     box.innerHTML = '';
+    let group = null;
+    box.classList.toggle('grouped', list.some(c => c.group));
     list.forEach((c, n) => {
+      if (c.group && c.group !== group) {
+        group = c.group;
+        const h = document.createElement('div'); h.className = 'cgroup'; h.textContent = group; box.appendChild(h);
+      }
       const b = document.createElement('button');
-      b.className = 'choice ' + (c.cls || '');
+      b.className = 'choice ' + (c.cls || '') + (c.tile ? ' tile' : '');
       b.disabled = !!c.disabled;
-      b.innerHTML = `<span class="cn">${n + 1}</span><span class="ct">${c.t}${c.hint ? `<small>${c.hint}</small>` : ''}</span>`;
+      const m = String(c.t).match(/^(\p{Extended_Pictographic}\uFE0F?|[⚜⬆↩▸⚔✨🃏])\s*(.*)$/u);
+      const ico = m ? `<span class="ci" aria-hidden="true">${m[1]}</span>` : '';
+      const label = m ? m[2] : c.t;
+      b.innerHTML = `<span class="cn">${n + 1}</span>${ico}<span class="ct"><span class="cl">${label}</span>${c.hint ? `<small>${c.hint}</small>` : ''}</span>`;
+      if (c.hint) b.title = c.hint.replace(/<[^>]+>/g, '');
       b.onclick = () => {
         if (box.dataset.lock) return; box.dataset.lock = 1; box.classList.remove('show');
         c.fn(); delete box.dataset.lock;
@@ -106,9 +116,24 @@ const UI = {
     $('#tb-gold').textContent = S.gold;
     $('#tb-alert').hidden = !S.pendingStat && !S.sp;
     document.documentElement.style.setProperty('--region', R.color);
-    $('#sh-region').textContent = `${R.icon} ${R.name} · ${R.land}`;
+    const key = S.region + ':' + S.phase;
+    if (UI._art !== key) { UI._art = key; $('#sh-art').innerHTML = Art.svg(S.region, S.phase); }
+    $('#sh-region').textContent = `${R.name} · ${R.land}`;
     $('#sh-town').textContent = R.town;
-    $('#sh-time').textContent = `${S.day}일째 ${PHASES[S.phase]}`;
+    $('#sh-time').innerHTML = `<span>${S.day}일째</span><b>${PHASES[S.phase]}</b>`;
+    const pct = (v, m) => Math.round(clamp(v / m, 0, 1) * 100);
+    $('#profile').innerHTML = `
+      <button class="pf-face" data-tab-go="status" aria-label="상태 보기"><img src="img/hero_face.jpg" alt="">${S.pendingStat || S.sp ? '<span class="dot"></span>' : ''}</button>
+      <div class="pf-main">
+        <div class="pf-row"><b class="pf-name">${esc(S.name)}</b><span class="pf-cls">${G.classIcon()} ${G.className()} · Lv.${S.lvl}</span></div>
+        <div class="pf-bars">
+          <div class="bar hp sm"><i style="width:${pct(S.hp, G.maxHp())}%"></i><span>${S.hp} / ${G.maxHp()}</span></div>
+          <div class="bar mp sm"><i style="width:${pct(S.mp, G.maxMp())}%"></i><span>${S.mp} / ${G.maxMp()}</span></div>
+          <div class="bar xp xs"><i style="width:${pct(S.xp, G.xpNeed())}%"></i></div>
+        </div>
+      </div>
+      <div class="pf-side"><span class="pf-gold"><i class="coin" aria-hidden="true"></i>${S.gold}</span><span class="pf-title">${G.title()}</span></div>`;
+    const face = $('#profile .pf-face'); if (face) face.onclick = () => UI.setTab('status');
     $('#app').dataset.danger = S.hp <= G.maxHp() * 0.3 ? '1' : '';
   },
   bar(el, v, m) {
@@ -190,7 +215,8 @@ const UI = {
       if (it.type === 'use' && !it.combatOnly && Game.mode !== 'combat') btn = `<button class="mini" data-act="use" data-id="${id}">사용</button>`;
       if (SLOTS.includes(it.type)) btn = `<button class="mini" data-act="equip" data-id="${id}">장착</button>`;
       if (it.type === 'rune') btn = `<button class="mini" data-act="socket" data-id="${id}">새기기</button>`;
-      html += `<div class="item"><span class="in"><span class="g${it.grade || 0}">${it.name}</span> <em>×${S.inv[id]}</em><small>${it.desc}${it.dmg ? ` · ${it.dmg} ${STATS[it.stat].name}` : ''}${it.sockets ? ` · 홈 ${it.sockets}` : ''}</small></span>${btn}</div>`;
+      const cmp = SLOTS.includes(it.type) ? Game.compare(id) : [];
+      html += `<div class="item"><span class="in"><span class="g${it.grade || 0}">${it.name}</span> <em>×${S.inv[id]}</em><small>${it.desc}${it.dmg ? ` · ${it.dmg} ${STATS[it.stat].name}` : ''}${it.sockets ? ` · 홈 ${it.sockets}` : ''}</small>${cmp.length ? `<span class="cmp">${cmp.map(c => `<span class="${c.v > 0 ? 'up' : c.v < 0 ? 'down' : 'note'}">${c.t}</span>`).join('')}</span>` : ''}</span>${btn}</div>`;
     }
     return html;
   },
@@ -347,6 +373,7 @@ const UI = {
     $('#modal-title').innerHTML = title;
     $('#modal-body').innerHTML = html;
     m.hidden = false;
+    $('#modal-body').scrollTop = 0;
     if (bind) bind($('#modal-body'));
     $('#modal-close').focus();
   },

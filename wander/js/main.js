@@ -93,6 +93,8 @@ const Game = {
     const S = G.S, R = REGIONS[S.region];
     if (S.hp <= 0) return Game.defeat();
     G.save();
+    const last = $('#log').lastElementChild;
+    if (last && last.classList.contains('prompt') && !UI.queue.length) last.remove();
     if (!quiet) UI.say(`<span class="sep"></span>${R.town}, ${PHASES[S.phase]}. 무엇을 할까?`, 'prompt');
     else UI.say(`${R.town}, ${PHASES[S.phase]}. 무엇을 할까?`, 'prompt');
     const list = [];
@@ -116,6 +118,12 @@ const Game = {
     list.push({ t: '🗺 다른 지역으로 떠난다', hint: Game.routes(S.region).map(([r]) => REGIONS[r].name).join(' · '), fn: () => Game.travelMenu() });
     if (S.pendingStat) list.push({ t: '⬆ 능력치 포인트 배분', hint: `${S.pendingStat}점 남음 · 상태창`, fn: () => { UI.openSheet('status'); Game.hub(true); }, cls: 'ghost' });
     if (S.sp) list.push({ t: '🌳 기술 포인트 사용', hint: `${S.sp}점 남음 · 상태창 → 성장`, fn: () => { UI.openSheet('grow'); Game.hub(true); }, cls: 'ghost' });
+    for (const c of list) {
+      if (/main|side/.test(c.cls || '')) c.group = '이야기';
+      else if (c.cls === 'ghost') { c.group = '성장'; c.tile = true; }
+      else { c.group = '마을'; c.tile = true; }
+    }
+    list.sort((a, b) => ['이야기', '마을', '성장'].indexOf(a.group) - ['이야기', '마을', '성장'].indexOf(b.group));
     UI.choices(list); UI.flush(); Game.refresh();
   },
 
@@ -279,18 +287,54 @@ const Game = {
   /* ── 상점 ── */
   shop() {
     const S = G.S, R = REGIONS[S.region];
+    const st = { tab: 'buy', cat: 'all' };
+    const CATS = [['all', '전체'], ['use', '소모품'], ['weapon', '무기'], ['helm', '투구'], ['armor', '방어구'], ['acc', '장신구'], ['rune', '룬']];
+    const row = (id, mode) => {
+      const it = ITEMS[id], p = mode === 'buy' ? G.priceOf(id) : Math.floor(it.price / 2);
+      const cmp = SLOTS.includes(it.type) ? Game.compare(id) : [];
+      const owned = S.inv[id] || 0, worn = Object.values(S.eq).includes(id);
+      return `<div class="shop-item">
+        <div class="si-main"><span class="si-name g${it.grade || 0}">${it.name}</span>${it.grade ? `<span class="si-grade">${GRADES[it.grade]}</span>` : ''}${owned ? `<span class="si-own">보유 ${owned}</span>` : ''}${worn ? '<span class="si-own">장착 중</span>' : ''}
+          <small>${it.desc}${it.dmg ? ` · ${it.dmg} ${STATS[it.stat].name}` : ''}${it.sockets ? ` · 홈 ${it.sockets}` : ''}</small>
+          ${cmp.length ? `<div class="cmp">${cmp.map(c => `<span class="${c.v > 0 ? 'up' : c.v < 0 ? 'down' : 'note'}">${c.t}</span>`).join('')}</div>` : ''}</div>
+        <span class="price"><i class="coin" aria-hidden="true"></i>${p}</span>
+        <button class="mini ${mode === 'buy' ? 'buy' : ''}" data-${mode}="${id}" ${mode === 'buy' && S.gold < p ? 'disabled' : ''}>${mode === 'buy' ? '사기' : '팔기'}</button></div>`;
+    };
     const draw = b => {
-      const buy = R.shop.map(id => {
-        const it = ITEMS[id], p = G.priceOf(id);
-        return `<div class="item"><span class="in">${it.name}<small>${it.desc}${it.dmg ? ` · ${it.dmg} ${STATS[it.stat].name}` : ''}</small></span><span class="price">${p}</span><button class="mini" data-buy="${id}" ${S.gold < p ? 'disabled' : ''}>사기</button></div>`;
-      }).join('');
-      const sellable = Object.keys(S.inv).filter(id => ITEMS[id].type !== 'key' && ITEMS[id].price > 0);
-      const sell = sellable.map(id => `<div class="item"><span class="in">${ITEMS[id].name} <em>×${S.inv[id]}</em></span><span class="price">${Math.floor(ITEMS[id].price / 2)}</span><button class="mini" data-sell="${id}">팔기</button></div>`).join('') || '<p class="muted small">팔 물건이 없다.</p>';
-      b.innerHTML = `<p class="shop-gold">보유 금화 <b>${S.gold}</b>${S.cls === 'bard' ? ' <span class="tag">음유시인 10% 할인</span>' : ''}</p><h3>사기</h3>${buy}<h3>팔기 <small>(장착 중인 물건은 가방에 없다)</small></h3>${sell}`;
+      const pool = st.tab === 'buy' ? R.shop : Object.keys(S.inv).filter(id => ITEMS[id].type !== 'key' && ITEMS[id].price > 0);
+      const list = pool.filter(id => st.cat === 'all' || ITEMS[id].type === st.cat);
+      const cats = CATS.filter(([k]) => k === 'all' || pool.some(id => ITEMS[id].type === k));
+      b.innerHTML = `<div class="shop-top">
+          <div class="seg-tabs" role="tablist"><button role="tab" aria-selected="${st.tab === 'buy'}" data-tab2="buy">사기</button><button role="tab" aria-selected="${st.tab === 'sell'}" data-tab2="sell">팔기</button></div>
+          <span class="shop-gold"><i class="coin" aria-hidden="true"></i><b>${S.gold}</b>${S.cls === 'bard' && st.tab === 'buy' ? ' <span class="tag">10% 할인</span>' : ''}</span></div>
+        <div class="chips">${cats.map(([k, n]) => `<button class="chip ${st.cat === k ? 'on' : ''}" data-cat="${k}">${n}</button>`).join('')}</div>
+        <div class="shop-list">${list.map(id => row(id, st.tab)).join('') || `<p class="empty-note">${st.tab === 'buy' ? '파는 물건이 없다.' : '팔 물건이 없다. (장착 중인 물건은 팔 수 없다)'}</p>`}</div>`;
+      b.querySelectorAll('[data-tab2]').forEach(x => x.onclick = () => { st.tab = x.dataset.tab2; st.cat = 'all'; draw(b); });
+      b.querySelectorAll('[data-cat]').forEach(x => x.onclick = () => { st.cat = x.dataset.cat; draw(b); });
       b.querySelectorAll('[data-buy]').forEach(x => x.onclick = () => { const id = x.dataset.buy, p = G.priceOf(id); if (S.gold < p) return; S.gold -= p; G.give(id); UI.toast(`${ITEMS[id].name} 구입`); G.save(); Game.refresh(); draw(b); });
       b.querySelectorAll('[data-sell]').forEach(x => x.onclick = () => { const id = x.dataset.sell; if (!G.take(id)) return; S.gold += Math.floor(ITEMS[id].price / 2); UI.toast(`${ITEMS[id].name} 판매`); G.save(); Game.refresh(); draw(b); });
     };
-    UI.modal(`🏪 ${R.town}의 상점`, '', draw);
+    UI.modal(`${R.town}의 상점`, '', draw);
+  },
+
+  /* 지금 장착한 같은 칸 장비와 비교 */
+  compare(id) {
+    const S = G.S, it = ITEMS[id], cur = ITEMS[S.eq[it.type]];
+    if (cur === it) return [];
+    const avg = e => { const m = String(e || '0').match(/(\d+)d(\d+)/); return m ? m[1] * (+m[2] + 1) / 2 : 0; };
+    const out = [];
+    const add = (name, a, b) => { const d = Math.round(((a || 0) - (b || 0)) * 10) / 10; if (d) out.push({ t: `${name} ${d > 0 ? '+' : ''}${d}`, v: d }); };
+    if (it.type === 'weapon') {
+      if (cur && cur.stat !== it.stat) out.push({ t: `${STATS[it.stat].name} 무기 (지금 ${STATS[cur.stat].name})`, v: 0 });
+      add('평균 피해', avg(it.dmg), cur ? avg(cur.dmg) : 2);
+      add('명중', it.hit, cur && cur.hit);
+    }
+    if (it.type === 'armor' || it.type === 'helm') add('방어도', it.ac, cur && cur.ac);
+    if (it.sockets !== undefined) add('홈', it.sockets, cur && cur.sockets);
+    const keys = new Set([...Object.keys(it.bonus || {}), ...Object.keys((cur && cur.bonus) || {})]);
+    for (const k of keys) add(BONUS_NAMES[k] || k, (it.bonus || {})[k], cur && cur.bonus && cur.bonus[k]);
+    if (!cur) out.unshift({ t: '빈 칸', v: 1 });
+    return out;
   },
 
   useItem(id) {
