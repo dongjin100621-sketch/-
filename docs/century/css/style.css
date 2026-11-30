@@ -269,3 +269,15 @@ textarea { min-height: 90px; font-size: 11px; font-family: ui-monospace, monospa
   .qi { grid-template-columns: 1fr 70px auto; }
   .grid-b { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 }
+
+/* 지역 지도 */
+.rmap { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+.rtile { position: relative; border-radius: 6px; padding: 8px 10px; min-height: 86px; cursor: pointer; border: 2px solid transparent; color: #101414; text-align: left; }
+.rtile.sel { border-color: #fff; box-shadow: 0 0 0 2px var(--gold); }
+.rtile.coastal::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; border-radius: 0 0 4px 4px; background: #3b8fd6; }
+.rtile .rn { font-weight: 700; font-size: 13px; display: block; }
+.rtile .rt { font-size: 11px; opacity: .8; display: block; }
+.rtile .rv { font-size: 15px; font-weight: 700; display: block; margin-top: 4px; }
+.rtile .rf { position: absolute; right: 6px; top: 4px; font-size: 13px; }
+.regsel { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 8px; }
+@media (max-width: 760px) { .rmap { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

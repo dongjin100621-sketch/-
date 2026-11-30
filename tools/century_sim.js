@@ -6,12 +6,13 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 const dir = path.join(__dirname, '..', 'century', 'js');
 const ctx = { console, Math, Date, module: undefined };
 vm.createContext(ctx);
-for (const f of ['data.js', 'sim.js']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8') + '\n;this.__x=1;', ctx);
-const X = vm.runInContext('({COMPANY_TYPES,SIM,BUILDINGS,GOODS,TECHS,LAWS,TECH_TREES,IGS,NATIONS,TREATIES})', ctx);
+for (const f of ['data.js', 'regions.js', 'sim.js']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8') + '\n;this.__x=1;', ctx);
+const X = vm.runInContext('({TERRAINS,REGION_TRAITS,COMPANY_TYPES,SIM,BUILDINGS,GOODS,TECHS,LAWS,TECH_TREES,IGS,NATIONS,TREATIES})', ctx);
 const { SIM, BUILDINGS, GOODS, TECHS, LAWS } = X;
 const years = +process.argv[2] || 60;
 const only = process.argv[3];
 const f = SIM.fmt;
+const TERR = X.TERRAINS, TR = X.REGION_TRAITS;
 
 function bot(S) {
   const st = S.stats;
@@ -90,6 +91,8 @@ function run(useBot) {
   for (const id in S.b) { const l = S.b[id].last; if (l && SIM.isState(id)) gc[BUILDINGS[id].name] = f(l.inCost + l.wages); }
   console.log('정부 시설 비용:', JSON.stringify(gc), '세율 단계', S.taxLevel, '경기', S.cycLabel, '주가', f(S.stockIdx), '보건', (S._healthR||0).toFixed(2), '교육', (S._eduR||0).toFixed(2), '자원', JSON.stringify(S.res), '부채 한도', f(st.credit), '행정', f(st.bureauSup), '/', f(st.bureauDem), '인프라', f(st.infraSup), '/', f(st.infraDem));
   console.log('기업:', S.companies.map(c => `${c.name}[${c.charter}] 번영${c.prosperity.toFixed(0)} 자본${f(c.cash)} 가치${f(c.last ? c.last.value : 0)} Lv${c.last ? c.last.levels : 0}`).join(' | '));
+  console.log('지역 격차', (S.disparity || 0).toFixed(2), '생활 수준 격차', (S.solGap || 0).toFixed(1), '문해율 격차', ((S.litGap || 0) * 100).toFixed(0) + '%p');
+  for (const g of S.regions) console.log(`  ${g.name.padEnd(9)} ${TERR[g.terrain].name.padEnd(6)} [${g.traits.map(t => TR[t].name).join(',')}] 인구 ${f(g.pop)} 1인당GDP ${(g.st.gdpPc).toFixed(2)} SoL ${g.st.sol.toFixed(1)} 문해 ${(g.lit * 100).toFixed(0)}% 실업 ${(g.st.unemp / g.st.W * 100).toFixed(1)}% 인프라 ${f(g.st.infraS)}/${f(g.st.infraD)} 임금x${g.st.wp.toFixed(2)} 이주 ${(g.migW / g.pop * 100).toFixed(2)}% 건물 ${Object.keys(S.b).reduce((a, id) => a + (S.b[id].rl[g.id] || 0), 0)} 거점 ${g.focus ? 'O' : ''}`);
   console.log('로그 끝:', S.log.slice(-6).map(l => l.t).join(' | '));
 }
 if (only !== 'bot') run(false);

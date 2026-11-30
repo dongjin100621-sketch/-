@@ -396,7 +396,7 @@ const BUILDINGS = {
         { id: 'radio', name: '라디오 조립', unlock: 'p_radio', in: { rubber: 4, glass: 4, steel: 4 }, out: { radios: 22 }, jobs: { laborers: 1000, machinists: 300, engineers: 100 } }
       ] }
     ] },
-  shipyard: { name: '조선소', cat: 'heavy', cost: 450, owner: 'capitalists',
+  shipyard: { name: '조선소', cat: 'heavy', cost: 450, owner: 'capitalists', coastal: true,
     desc: '선박을 만든다. 증기선 항구와 트롤선이 쓴다.',
     groups: [
       { name: '선체', pms: [
@@ -453,7 +453,7 @@ const BUILDINGS = {
         { id: 'dept', name: '백화점', unlock: 'p_electricity', in: { paper: 4, electricity: 8 }, out: { services: 70 }, jobs: { laborers: 2000, shopkeepers: 1000, clerks: 800, capitalists: 30 } }
       ] }
     ] },
-  port: { name: '항구', cat: 'srv', cost: 300, owner: 'state',
+  port: { name: '항구', cat: 'srv', cost: 300, owner: 'state', coastal: true,
     desc: '수송선(무역로 용량)과 인프라를 제공한다. 국가 운영.',
     groups: [
       { name: '선박', pms: [
@@ -786,6 +786,8 @@ const EVENTS = [
     opts: [ { t: '부추긴다 (투자 자금 +주간 세입 6배, 1년 뒤 위험)', fx: 'rail_boom' }, { t: '규제한다 (안정도 +2)', fx: 'rail_calm' } ] },
   { id: 'crisis',   title: '국경 위기', text: '이웃 강대국이 국경 지역 양보를 요구합니다.', w: 2, when: 'crisisOk',
     opts: [ { t: '거부하고 군을 동원한다 (군사력 비교로 결과 결정)', fx: 'crisis_resist' }, { t: '양보한다 (위신 −15, 안정도 −5)', fx: 'crisis_yield' } ] },
+  { id: 'gap',      title: '낙후 지역의 불만', text: '가난한 지방에서 "중앙만 잘산다"는 불만이 터져 나오고 있습니다.', w: 3, when: 'bigGap',
+    opts: [ { t: '지역 개발 기금을 푼다 (국고 −주간 세입 4배, 가장 가난한 지역을 개발 거점으로·문해율 +4%p)', fx: 'gap_fund' }, { t: '무시한다 (안정도 −5, 농민 단체·노동조합 불만)', fx: 'gap_ignore' } ] },
   { id: 'trust',    title: '반독점 여론', text: '신문들이 독점 기업의 횡포를 연일 비판하고 있습니다.', w: 3, when: 'hasMonopoly',
     opts: [ { t: '독점권을 모두 회수한다 (소시민·노동조합 만족)', fx: 'trust_break' }, { t: '기업 편을 든다 (안정도 −4, 산업 자본가 만족)', fx: 'trust_keep' } ] },
   { id: 'boom_co',  title: '기업 공개 열풍', text: '번영하는 기업의 주식을 사려는 사람들이 줄을 섰습니다.', w: 2, when: 'hasProsperousCo',
@@ -811,6 +813,7 @@ const GOALS = [
   { id: 'health', name: '보건·교육 충분',     test: S => (S._healthR || 0) >= 1 && (S._eduR || 0) >= 1 },
   { id: 'co5',    name: '기업 5개',           test: S => (S.companies || []).length >= 5 },
   { id: 'cap',    name: '시가총액 합계 £50M',  test: S => (S.companies || []).reduce((a, c) => a + ((c.last && c.last.value) || 0), 0) >= 5e7 },
+  { id: 'balance', name: '지역 격차 지수 0.25 이하(1880년 이후)', test: S => S.week > 52 * 40 && (S.disparity || 1) <= 0.25 },
   { id: 'demo',   name: '보통 선거 의회 공화국', test: S => S.laws.power === 'universal' && S.laws.governance === 'parliamentary' }
 ];
 
