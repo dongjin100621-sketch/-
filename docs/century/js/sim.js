@@ -127,8 +127,13 @@ const SIM = (() => {
     for (const id in BUILDINGS) S.b[id] = { levels: START_BUILDINGS[id] || 0, pm: BUILDINGS[id].groups.map((g, i) => (START_PM[id] || [])[i] || 0), activity: 1, sub: false, stateLv: 0, last: null };
     for (const g in GOODS) { S.prices[g] = GOODS[g].base; S.ratio[g] = 1; S.world[g] = 1; }
     for (const g of START_CONS_TAX) S.consTax[g] = true;
-    setupRegions(S, START_RES);
+    S.profile = rollProfile();
+    const targets = profileTargets(S.profile);
+    clampStartBuildings(S, targets);
+    setupRegions(S, targets);
+    for (const g of S.regions) g.oilPot = Math.round((g.oilPot || 0) * S.profile.oil);
     for (const n in NATIONS) S.nations[n] = { rel: NATIONS[n].rel, treaties: {}, improving: false, embargo: false, aiEmbargo: false, gdp: 0, army: 0 };
+    setupNations(S);
     // 시작 시장이 자리 잡도록 미리 돌린다
     S._warm = true;
     for (let i = 0; i < 60; i++) tick(S);
@@ -486,11 +491,17 @@ const SIM = (() => {
     for (const rt of S.routes) convoyDem += rt.level * routeConvoy(S, rt);
     const convoyF = convoyDem > 0 ? Math.min(1, convoySup / convoyDem) : 1;
     let tariffInc = 0, tradeProfit = 0;
+    const usedCap = {};
     for (const rt of S.routes) {
       const N = S.nations[rt.nation];
       const blocked = N.embargo || N.aiEmbargo;
-      const q = blocked ? 0 : rt.level * TRADE_UNIT * convoyF;
-      const fp = foreignPrice(S, rt.nation, rt.good);
+      const key = rt.nation + ':' + rt.good + ':' + rt.dir, cap = tradeCap(S, rt.nation, rt.good, rt.dir), used = usedCap[key] || 0;
+      const q = blocked ? 0 : Math.max(0, Math.min(rt.level * TRADE_UNIT * convoyF, cap - used));
+      usedCap[key] = used + q;
+      // 많이 사 갈수록 비싸지고, 많이 팔수록 싸진다
+      const u = cap > 0 ? (used + q) / cap : 1;
+      const fp = foreignPrice(S, rt.nation, rt.good) * (rt.dir === 'imp' ? 1 + 0.35 * u : 1 - 0.25 * u);
+      rt.cap = cap; rt.capped = q < rt.level * TRADE_UNIT * convoyF - 0.01 && !blocked;
       const dp = S.prices[rt.good];
       const tm = treatyTariffMult(S, rt.nation);
       const transport = N.treaties.customs ? 0.05 : 0.1;
@@ -703,6 +714,58 @@ const SIM = (() => {
       S.cycLabel = lb;
     }
   }
+
+  /* ── 자원 편재 ────────────────────────── */
+  function rollProfile() {
+    const keys = PROFILE_KEYS.slice();
+    for (let i = keys.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [keys[i], keys[j]] = [keys[j], keys[i]]; }
+    const P = { arable: 0.8 + rnd() * 0.45 };
+    for (const k of PROFILE_KEYS) P[k] = 0.8 + rnd() * 0.4;
+    const absentC = keys.filter(k => PROFILE_ABSENT.includes(k));
+    const absent = absentC[0];
+    P[absent] = 0;
+    const rest = keys.filter(k => k !== absent);
+    rest.slice(0, 2).forEach(k => { P[k] = 1.5 + rnd() * 0.4; });
+    rest.slice(2, 4).forEach(k => { P[k] = 0.3 + rnd() * 0.2; });
+    if (P.coal < 0.3) P.coal = 0.3;
+    return P;
+  }
+  function profileTargets(P) {
+    const t = {};
+    for (const k in START_RES) t[k] = Math.max(0, Math.round(START_RES[k] * (P[k] == null ? 1 : P[k])));
+    if (P.gold > 0 && !t.gold) t.gold = 1;
+    return t;
+  }
+  // 시작 건물이 자원 한도를 넘지 않게 줄인다
+  function clampStartBuildings(S, t) {
+    for (const res in t) {
+      const ids = Object.keys(BUILDINGS).filter(id => BUILDINGS[id].res === res && S.b[id].levels > 0);
+      let tot = ids.reduce((a, id) => a + S.b[id].levels, 0);
+      while (tot > t[res]) { const id = ids.reduce((m, x) => S.b[x].levels > S.b[m].levels ? x : m, ids[0]); S.b[id].levels--; tot--; }
+    }
+  }
+  function setupNations(S) {
+    const sum = {};
+    for (const n in NATIONS) {
+      const N = S.nations[n], D = NATION_RES[n];
+      N.res = {}; for (const k in D.res) N.res[k] = +(D.res[k] * (0.7 + rnd() * 0.6)).toFixed(2);
+      N.crops = D.crops.slice();
+      N.pf = {};
+      for (const g in RAW_GOODS) { const E = nationE(S, n, g); N.pf[g] = +clamp(1.4 - 0.45 * E, 0.55, 1.65).toFixed(2); sum[g] = (sum[g] || 0) + E; }
+      N.bans = {};
+    }
+    // 세계적으로 귀한 원자재일수록 세계 가격이 높다
+    S.worldBase = {};
+    for (const g in GOODS) S.worldBase[g] = RAW_GOODS[g] ? +clamp(1 + 0.3 * (1 - sum[g] / Object.keys(NATIONS).length), 0.85, 1.4).toFixed(2) : 1;
+    for (const g in GOODS) S.world[g] = S.worldBase[g];
+  }
+  // 우리 나라 자원 수준(시작 기준량 대비)
+  function homeLevel(S, k) {
+    const base = START_RES[k] || (k === 'oil' ? 12 : 1);
+    if (k === 'oil') return S.res.oil > 0 ? S.res.oil / 12 : (S.profile ? S.profile.oil : 1) * (S.regions.some(g => g.oilPot > 0) ? 1 : 0);
+    return (S.res[k] || 0) / base;
+  }
+  function resLevel(x) { return RES_LEVEL.find(l => x >= l[0]) || RES_LEVEL[RES_LEVEL.length - 1]; }
 
   /* ── 지역 ─────────────────────────────── */
   function regionCat(g, cat) {
@@ -1162,8 +1225,29 @@ const SIM = (() => {
 
   /* ── 외교 ─────────────────────────────── */
   function foreignPrice(S, n, g) {
-    const f = (NATIONS[n].prices[g] || 1) * S.world[g];
+    const N = S.nations[n];
+    const f = ((N.pf && N.pf[g]) || NATIONS[n].prices[g] || 1) * S.world[g];
     return GOODS[g].base * f;
+  }
+  // 그 나라가 이 상품을 얼마나 가졌나(원자재는 부존량, 공산품은 산업 특화)
+  function nationE(S, n, g) {
+    const N = S.nations[n], R = RAW_GOODS[g];
+    if (R && N.res) {
+      if (R.crop) return N.crops.includes(R.crop) ? (N.res[R.res] || 0) : (R.base != null ? R.base : 0.12) * (R.crop === 'cotton' ? N.res.arable || 0 : 1);
+      return N.res[R.res] || 0;
+    }
+    const pf = NATIONS[n].prices[g] || 1;
+    return pf < 0.95 ? 1.6 : pf > 1.1 ? 0.4 : 1;
+  }
+  // 주간 무역 여력: imp = 그 나라가 우리에게 팔 수 있는 양, exp = 우리에게서 사 갈 수 있는 양
+  function tradeCap(S, n, g, dir) {
+    const N = S.nations[n];
+    if ((N.bans || {})[g] > S.week && dir === 'imp') return 0;
+    const sz = Math.sqrt(Math.max(0.2, N.gdp / Math.max(1, S.startGdp)));
+    const E = nationE(S, n, g);
+    const tm = N.treaties.customs ? 1.6 : N.treaties.trade ? 1.3 : 1;
+    if (dir === 'imp') return Math.round(E * 45 * sz * tm);
+    return Math.round((E < 0.6 ? 70 : E < 1.1 ? 35 : 12) * sz * tm);
   }
   function treatyTariffMult(S, n) {
     const T = S.nations[n].treaties;
@@ -1225,6 +1309,15 @@ const SIM = (() => {
           }
         }
       }
+      // 우리가 많이 사 가는 원자재를 관계가 나쁜 나라가 수출 통제할 수 있다
+      for (const rt of S.routes) {
+        if (rt.nation !== n || rt.dir !== 'imp' || !RAW_GOODS[rt.good] || (N.bans || {})[rt.good] > S.week) continue;
+        const ch = N.rel < 5 ? 0.004 * (N.treaties.trade || N.treaties.customs ? 0.3 : 1) : 0;
+        if (rnd() < ch) {
+          N.bans = N.bans || {}; N.bans[rt.good] = S.week + 52;
+          log(S, 'dip', `${D.name}이(가) ${GOODS[rt.good].name} 수출을 1년간 통제합니다! 다른 공급처를 찾으세요.`, 'bad');
+        }
+      }
       // 적대국의 금수 조치
       if (!N.aiEmbargo && N.rel < -60 && rnd() < 0.01) { N.aiEmbargo = true; log(S, 'dip', `${D.name}이(가) 우리에게 금수 조치를 내렸습니다! 이 나라와의 무역이 막힙니다.`, 'bad'); }
       if (N.aiEmbargo && N.rel > -30) { N.aiEmbargo = false; log(S, 'dip', `${D.name}이(가) 금수 조치를 풀었습니다.`, 'good'); }
@@ -1236,8 +1329,9 @@ const SIM = (() => {
     }
     // 세계 가격 변동
     for (const g in S.world) {
-      S.world[g] += (1 - S.world[g]) * 0.01 + (rnd() - 0.5) * 0.025;
-      S.world[g] = clamp(S.world[g], 0.7, 1.4);
+      const wb = (S.worldBase && S.worldBase[g]) || 1;
+      S.world[g] += (wb - S.world[g]) * 0.01 + (rnd() - 0.5) * 0.025;
+      S.world[g] = clamp(S.world[g], wb * 0.7, wb * 1.4);
     }
   }
   function nationScore(S, n) {
@@ -1646,7 +1740,7 @@ const SIM = (() => {
     lawSupport, lawChance, influence, attitude, acceptance, foreignPrice, treatyTariffMult, routeConvoy, rankTier,
     nationScore, dateStr, dateOf, year, fmt, mods, constructionPointCost, creditLimit, clamp, isState,
     scaleBonus, cycleLabel, devCost, canDevelop, ownershipValue,
-    rateRange, printMax, inflationTarget, regionCat, regionSum, canBuildIn, bestRegion, resUsedIn, focusCost, setupRegions, syncRegions,
+    rateRange, printMax, inflationTarget, nationE, tradeCap, homeLevel, resLevel, setupNations, rollProfile, profileTargets, regionCat, regionSum, canBuildIn, bestRegion, resUsedIn, focusCost, setupRegions, syncRegions,
     companyOf, coThroughput, companySlots, companyFoundCost, canFound, freeIndustries
   };
 })();

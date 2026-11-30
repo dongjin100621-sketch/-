@@ -887,3 +887,29 @@ const POLICY = {
              desc: '돈을 찍어 국고를 채운다(GDP의 0.4%/주 × 단계). 물가 상승률이 크게 오른다. 금본위제에서는 불가, 복본위제는 소량까지, 관리 통화는 대량까지.' }
 };
 const TARIFF_OV = { protect: { name: '보호', add: 0.25 }, free: { name: '면세', add: null } };
+
+/* ── 자원 편재 ─────────────────────────────
+   국가마다 자원 부존량이 다르다. 숫자는 세계 평균 = 1 기준의 경향이고, 새 게임마다 ±30% 흔들린다.
+   crops: 기후상 재배할 수 있는 작물(차·고무·비단·염료·설탕·담배·면화) */
+const NATION_RES = {
+  albion:    { res: { coal: 1.6, iron: 1.3, fish: 1.4, forest: 0.6, arable: 0.7, plantation: 1.0, oil: 0.2, sulfur: 0.5, lead: 1.0, gold: 0.6 }, crops: ['tea', 'sugar', 'cotton', 'dye'] },
+  gallia:    { res: { arable: 1.4, forest: 1.0, iron: 1.0, coal: 0.8, plantation: 0.5, sulfur: 0.7, lead: 0.8, fish: 1.0, oil: 0.1, gold: 0.4 }, crops: ['silk', 'sugar', 'dye'] },
+  teutonia:  { res: { coal: 1.8, iron: 1.5, sulfur: 0.9, lead: 1.3, arable: 0.9, forest: 1.2, fish: 0.6, plantation: 0, oil: 0.2, gold: 0.3 }, crops: [] },
+  tsardom:   { res: { arable: 1.6, forest: 1.9, oil: 1.6, iron: 1.1, coal: 1.0, gold: 1.2, fish: 0.8, sulfur: 0.6, lead: 0.8, plantation: 0.2 }, crops: ['cotton'] },
+  orient:    { res: { arable: 1.4, plantation: 1.5, fish: 1.2, coal: 1.0, iron: 0.6, forest: 0.9, sulfur: 0.5, lead: 0.6, oil: 0.2, gold: 0.5 }, crops: ['tea', 'silk', 'dye', 'cotton', 'tobacco', 'sugar'] },
+  columbia:  { res: { arable: 1.8, forest: 1.6, coal: 1.4, iron: 1.2, oil: 1.8, gold: 1.3, fish: 1.0, plantation: 0.9, sulfur: 1.0, lead: 1.2 }, crops: ['tobacco', 'cotton', 'sugar'] },
+  sultanate: { res: { plantation: 1.9, fish: 1.3, oil: 1.3, arable: 0.8, coal: 0.2, iron: 0.4, forest: 1.1, sulfur: 1.2, lead: 0.4, gold: 0.8 }, crops: ['tea', 'rubber', 'sugar', 'tobacco', 'dye'] }
+};
+/* 원자재 상품이 어느 자원에서 나오는지. crop이 있으면 그 작물을 기를 수 있는 나라만 많이 판다 */
+const RAW_GOODS = {
+  grain: { res: 'arable' }, meat: { res: 'arable' }, fish: { res: 'fish' }, wood: { res: 'forest' },
+  fabric: { res: 'arable', crop: 'cotton', base: 0.5 }, coal: { res: 'coal' }, iron: { res: 'iron' }, sulfur: { res: 'sulfur' },
+  lead: { res: 'lead' }, oil: { res: 'oil' }, rubber: { res: 'plantation', crop: 'rubber' }, tea: { res: 'plantation', crop: 'tea' },
+  sugar: { res: 'plantation', crop: 'sugar' }, tobacco: { res: 'plantation', crop: 'tobacco' }, dye: { res: 'plantation', crop: 'dye' },
+  silk: { res: 'plantation', crop: 'silk', base: 0 }
+};
+const CROP_NAMES = { tea: '차·커피', rubber: '고무', silk: '비단', dye: '염료', sugar: '설탕', tobacco: '담배', cotton: '면화' };
+/* 우리 나라 자원 특성: 풍부 2·부족 2·없음 1(새 게임마다 무작위) */
+const PROFILE_KEYS = ['plantation', 'forest', 'fish', 'coal', 'iron', 'sulfur', 'lead', 'gold', 'oil'];
+const PROFILE_ABSENT = ['plantation', 'sulfur', 'lead', 'oil', 'gold'];
+const RES_LEVEL = [[1.45, '풍부', 'good'], [1.1, '넉넉', 'good'], [0.75, '보통', ''], [0.35, '부족', 'warn'], [0.01, '희소', 'bad'], [-1, '없음', 'bad']];

@@ -33,6 +33,8 @@
       o._litBase = true; SIM.setupRegions(o, Object.assign({}, o.res)); delete o._litBase;
     }
     for (const id in o.b) if (!o.b[id].rl) o.b[id].rl = {};
+    if (!o.profile) o.profile = Object.fromEntries(PROFILE_KEYS.concat(['arable']).map(k => [k, 1]));
+    if (!o.nations.albion.res) SIM.setupNations(o);
     if (!o.policy) { o.policy = { rate: 0.05, print: 0, minWage: 0, works: 0 }; o.rateEff = 0.05; o.inflation = 0.015; o.cpi = 100; o.bubble = 0; o.tariffOv = {}; }
     if (!o.devs) o.devs = []; if (!o.devDone) o.devDone = {};
     if (o.cycPh == null) { o.cycPh = Math.random() * Math.PI * 2; o.cycShock = 0; o.cycle = 0; o.cycLabel = '확장'; }
@@ -143,6 +145,7 @@
     },
     newgame() { if (confirm('지금 게임을 버리고 새로 시작할까요?')) { newGame(S.name); V.modal = { type: 'welcome' }; save(true); } },
     rename() { const v = (document.getElementById('nm') || {}).value; if (v && v.trim()) { S.name = v.trim().slice(0, 20); UI.toast('나라 이름을 바꿨습니다'); } },
+    reroll() { const v = (document.getElementById('nm') || {}).value; newGame(v && v.trim() ? v.trim().slice(0, 20) : S.name); V.modal = { type: 'welcome' }; },
     start() { const v = (document.getElementById('nm') || {}).value; if (v && v.trim()) S.name = v.trim().slice(0, 20); V.modal = null; S.speed = 1; save(true); },
     leftToggle() { V.leftCollapsed = !V.leftCollapsed; }
   };

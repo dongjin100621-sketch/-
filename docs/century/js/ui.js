@@ -105,6 +105,21 @@ const UI = (() => {
   }
   const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
 
+  function profileChips() {
+    const rows = PROFILE_KEYS.concat(['arable']).map(k => [k, SIM.homeLevel(S, k)]).sort((a, b) => b[1] - a[1]);
+    return rows.map(([k, v]) => { const [, ln, lc] = SIM.resLevel(v); return `<span class="chip ${lc}" style="margin:2px"${tip(`${RESOURCES[k]}: 시작 기준량의 ${pct(v)}`)}>${RESOURCES[k]} · ${ln}</span>`; }).join('');
+  }
+  // 국내 자원이 없어서 수입에 기대야 하는 상품
+  function importDependence() {
+    const out = [];
+    for (const g in RAW_GOODS) {
+      if (!SIM.goodOk(S, g)) continue;
+      const x = S.stats.goods[g];
+      if (x.dem > 1 && x.prod < x.dem * 0.15 && !Object.keys(BUILDINGS).some(id => BUILDINGS[id].groups.some(gr => gr.pms.some(pm => pm.out && pm.out[g])) && SIM.canBuild(S, id).ok)) out.push(g);
+    }
+    return out;
+  }
+
   /* ── 탭 ───────────────────────────────── */
   const TABS = [['overview', '개요'], ['build', '건물'], ['region', '지역'], ['corp', '기업'], ['market', '시장'], ['trade', '무역'], ['pops', '인구'], ['politics', '정치'], ['laws', '법'], ['tech', '기술'], ['dip', '외교'], ['budget', '예산'], ['policy', '정책']];
   function tabs() {
@@ -126,6 +141,7 @@ const UI = (() => {
     if ((S.inflation || 0) < -0.01) a.push(['warn', `디플레이션(연 ${((S.inflation || 0) * 100).toFixed(1)}%) — 금리를 내리는 것을 고려하세요.`, 'policy']);
     if ((S.bubble || 0) > 0.4) a.push(['warn', `자산 거품 ${pct(Math.min(1, (S.bubble || 0) / 0.6))} — 저금리가 오래가면 금융 위기가 납니다.`, 'policy']);
     if ((S.disparity || 0) > 0.35) a.push(['warn', `지역 격차가 큽니다 (지수 ${(S.disparity || 0).toFixed(2)}). 낙후 지역에 건설하거나 개발 거점을 지정하세요.`, 'region']);
+    { const dep = importDependence(); if (dep.length) a.push(['warn', `국내에서 구할 수 없는 자원: ${dep.map(g => GOODS[g].name).join(', ')} — 무역로로 수입해야 합니다.`, 'trade']); }
     if (st.unemployed / st.W > 0.03) a.push(['bad', `실업률 ${pct(st.unemployed / st.W, 1)} — 일자리가 필요합니다.`, 'pops']);
     const short = Object.keys(GOODS).filter(g => SIM.goodOk(S, g) && st.goods[g].dem > 1 && S.ratio[g] < 0.85).map(g => GOODS[g].name);
     if (short.length) a.push(['warn', `품귀: ${short.slice(0, 8).join(', ')}${short.length > 8 ? ' 외' : ''}`, 'market']);
@@ -149,6 +165,7 @@ const UI = (() => {
       <span class="k">문해율</span><span>${pct(S.literacy)}</span>
       <span class="k">안정도 / 정당성</span><span class="${cls(S.stability, 60, 30)}">${S.stability.toFixed(0)} <span class="dim">/</span> <span class="${cls(S.legitimacy, 50, 25)}">${S.legitimacy}</span></span>
       <span class="k">임금 수준</span><span>×${S.wageIdx.toFixed(2)} <span class="dim">(노동자 주급 ${money(BASE_WAGE * S.wageIdx)})</span></span>
+      <span class="k">자원 특성</span><span class="small">${profileChips()}</span>
       <span class="k">금리 / 물가</span><span>${pct(S.rateEff || 0, 1)} · ${sgn((S.inflation || 0) * 100, x => x.toFixed(1))}%/년 <span class="dim">(물가 지수 ${f(S.cpi || 100)})</span></span>
       <span class="k">경기 / 주가 지수</span><span>${S.cycLabel || '확장'} <span class="dim">(${sgn((S.cycle || 0) * 100, x => x.toFixed(0))}%)</span> · ${f(S.stockIdx || 100)}</span>
     </div></div>
@@ -537,9 +554,10 @@ const UI = (() => {
       <div><b class="small">해외 가격 · 무역로 개설</b>`;
     const ns = Object.keys(NATIONS).map(n => [n, SIM.foreignPrice(S, n, g)]).sort((a, b) => a[1] - b[1]);
     for (const [n, fp] of ns) {
-      const N = S.nations[n], blocked = N.embargo || N.aiEmbargo;
-      h += `<p class="small row" style="gap:4px"><span class="grow">${NATIONS[n].name} <span class="${fp < S.prices[g] ? 'good' : 'bad'}">${money(fp)}</span></span>
-        ${blocked ? '<span class="bad">금수</span>' : `<button class="btn xs" data-a="route" data-g="${g}" data-n="${n}" data-d="imp"${tip(`수입: 주 ${TRADE_UNIT} 단위, 운송비 10%, 관세 ${pct(SIM.mods(S).tarImp * SIM.treatyTariffMult(S, n))}`)}>수입</button><button class="btn xs" data-a="route" data-g="${g}" data-n="${n}" data-d="exp"${tip(`수출: 주 ${TRADE_UNIT} 단위, 상대 관세 ${pct(NATIONS[n].tariff * SIM.treatyTariffMult(S, n))}`)}>수출</button>`}</p>`;
+      const N = S.nations[n], blocked = N.embargo || N.aiEmbargo, ci = SIM.tradeCap(S, n, g, 'imp'), ce = SIM.tradeCap(S, n, g, 'exp');
+      const ban = (N.bans || {})[g] > S.week;
+      h += `<p class="small row" style="gap:4px"><span class="grow">${NATIONS[n].name} <span class="${fp < S.prices[g] ? 'good' : 'bad'}">${money(fp)}</span> <span class="dim"${tip('주간 무역 여력: 이 나라가 팔 수 있는 양 / 사 갈 수 있는 양. 여력을 많이 쓸수록 값이 오르거나(수입) 내린다(수출).')}>여력 ${ci}/${ce}</span>${ban ? ' <span class="bad">수출 통제</span>' : ''}</span>
+        ${blocked ? '<span class="bad">금수</span>' : ci <= 0 ? `<span class="dim small">팔 물량 없음</span> <button class="btn xs" data-a="route" data-g="${g}" data-n="${n}" data-d="exp">수출</button>` : `<button class="btn xs" data-a="route" data-g="${g}" data-n="${n}" data-d="imp"${tip(`수입: 주 ${TRADE_UNIT} 단위, 운송비 10%, 관세 ${pct(SIM.mods(S).tarImp * SIM.treatyTariffMult(S, n))}`)}>수입</button><button class="btn xs" data-a="route" data-g="${g}" data-n="${n}" data-d="exp"${tip(`수출: 주 ${TRADE_UNIT} 단위, 상대 관세 ${pct(NATIONS[n].tariff * SIM.treatyTariffMult(S, n))}`)}>수출</button>`}</p>`;
     }
     h += '</div></div></div>';
     return h;
@@ -555,11 +573,11 @@ const UI = (() => {
     h += `<h2 class="sec">무역로 <span class="dim">${S.routes.length}개</span></h2>`;
     if (!S.routes.length) h += '<p class="note">아직 무역로가 없습니다. 아래 추천이나 시장 탭의 상품 상세에서 여세요.</p>';
     else {
-      h += `<div class="tblwrap"><table class="t"><tr><th>상품</th><th>상대국</th><th>방향</th><th class="r">레벨</th><th class="r">물량</th><th class="r">국내가</th><th class="r">해외가</th><th class="r">주간 이윤</th><th></th></tr>`;
+      h += `<div class="tblwrap"><table class="t"><tr><th>상품</th><th>상대국</th><th>방향</th><th class="r">레벨</th><th class="r">물량/여력</th><th class="r">국내가</th><th class="r">해외가</th><th class="r">주간 이윤</th><th></th></tr>`;
       for (const rt of S.routes) {
         const N = S.nations[rt.nation];
         h += `<tr><td class="n">${GOODS[rt.good].name}</td><td>${NATIONS[rt.nation].name}${N.embargo || N.aiEmbargo ? ' <span class="bad">금수</span>' : ''}</td><td class="${rt.dir === 'imp' ? 'info' : 'gold'}">${rt.dir === 'imp' ? '수입' : '수출'}</td>
-          <td class="r">${rt.level}</td><td class="r">${f(rt.q || 0)}</td><td class="r">${money(S.prices[rt.good])}</td><td class="r">${money(rt.fp || SIM.foreignPrice(S, rt.nation, rt.good))}</td>
+          <td class="r">${rt.level}</td><td class="r ${rt.capped ? 'warn' : ''}"${tip(rt.capped ? '상대국 무역 여력이 모자라 물량이 줄었습니다' : '주간 물량 / 상대국 여력')}>${f(rt.q || 0)}<span class="dim">/${f(rt.cap == null ? 0 : rt.cap)}</span></td><td class="r">${money(S.prices[rt.good])}</td><td class="r">${money(rt.fp || SIM.foreignPrice(S, rt.nation, rt.good))}</td>
           <td class="r ${(rt.profit || 0) >= 0 ? 'good' : 'bad'}">${money(rt.profit || 0)}</td>
           <td><button class="btn xs" data-a="rlv" data-id="${rt.id}" data-d="1">+</button> <button class="btn xs" data-a="rlv" data-id="${rt.id}" data-d="-1">−</button> <button class="btn xs danger" data-a="rlv" data-id="${rt.id}" data-d="-999">✕</button></td></tr>`;
       }
@@ -573,11 +591,11 @@ const UI = (() => {
       let bi = null, be = null;
       for (const n in NATIONS) {
         const N = S.nations[n]; if (N.embargo || N.aiEmbargo) continue;
-        const fp = SIM.foreignPrice(S, n, g), tm = SIM.treatyTariffMult(S, n);
+        const fp = SIM.foreignPrice(S, n, g), tm = SIM.treatyTariffMult(S, n), ci = SIM.tradeCap(S, n, g, 'imp');
         const tr = N.treaties.customs ? 0.05 : 0.1;
         const mi = dp - fp * (1 + tr) - dp * (m.tarImp || 0) * tm;
         const me = fp * (1 - NATIONS[n].tariff * tm) - dp - fp * tr - dp * (m.tarExp || 0) * tm;
-        if (!bi || mi > bi[1]) bi = [n, mi];
+        if (ci > 0 && (!bi || mi > bi[1])) bi = [n, mi];
         if (!be || me > be[1]) be = [n, me];
       }
       if (bi && bi[1] > 0) imp.push([g, ...bi]);
@@ -586,7 +604,33 @@ const UI = (() => {
     imp.sort((a, b) => b[2] / GOODS[b[0]].base - a[2] / GOODS[a[0]].base); exp.sort((a, b) => b[2] / GOODS[b[0]].base - a[2] / GOODS[a[0]].base);
     const sug = (list, d) => list.slice(0, 8).map(([g, n, mg]) => `<p class="small row" style="gap:6px"><span class="grow"><span class="info">${GOODS[g].name}</span> · ${NATIONS[n].name} <span class="good">+${money(mg)}/단위</span></span><button class="btn xs" data-a="route" data-g="${g}" data-n="${n}" data-d="${d}">개설</button></p>`).join('') || '<p class="small dim">지금은 남는 장사가 없습니다.</p>';
     h += `<div class="cols2"><div><h2 class="sec">수입 추천 <span class="dim">국내가가 비싼 상품</span></h2>${sug(imp, 'imp')}</div><div><h2 class="sec">수출 추천 <span class="dim">남아도는 상품</span></h2>${sug(exp, 'exp')}</div></div>`;
+    h += worldResources();
     return h;
+  }
+
+  function worldResources() {
+    const ns = Object.keys(NATIONS);
+    const cell = v => { const [, ln, lc] = SIM.resLevel(v); const dots = v >= 1.45 ? '●●●' : v >= 1.1 ? '●●○' : v >= 0.75 ? '●○○' : v >= 0.35 ? '◐○○' : v > 0.01 ? '·' : '—'; return `<td class="c ${lc}"${tip(ln + ' (' + v.toFixed(2) + ')')}>${dots}</td>`; };
+    let h = `<h2 class="sec">세계 자원 분포 <span class="dim">세계 평균 = ●○○ · 우리 열은 시작 기준량 대비</span></h2>
+      <p class="note">자원은 나라마다 고르지 않게 흩어져 있습니다. 부존량이 많은 나라는 그 원자재를 싸게 많이 팔고, 없는 나라는 아예 팔지 못합니다. 무역 협정·관세 동맹을 맺으면 상대의 무역 여력이 +30%/+60% 늘어납니다.</p>
+      <div class="tblwrap"><table class="t"><tr><th>자원</th><th class="c gold">${esc(S.name)}</th>${ns.map(n => `<th class="c" style="color:${NATIONS[n].color}">${NATIONS[n].name.split(' ')[0]}</th>`).join('')}</tr>`;
+    for (const k of ['arable', 'plantation', 'forest', 'fish', 'coal', 'iron', 'sulfur', 'lead', 'gold', 'oil']) {
+      h += `<tr><td class="n">${RESOURCES[k]}</td>${cell(SIM.homeLevel(S, k))}${ns.map(n => cell(S.nations[n].res ? (S.nations[n].res[k] || 0) : 1)).join('')}</tr>`;
+    }
+    h += `<tr><td colspan="${ns.length + 2}" class="dim small">작물 (기후)</td></tr>`;
+    for (const c in CROP_NAMES) {
+      const homeOk = c === 'cotton' ? S.res.arable > 0 : S.res.plantation > 0;
+      h += `<tr><td class="n">${CROP_NAMES[c]}</td><td class="c ${homeOk ? 'good' : 'bad'}">${homeOk ? '○' : '—'}</td>${ns.map(n => { const ok = (S.nations[n].crops || []).includes(c); return `<td class="c ${ok ? 'good' : 'faint'}">${ok ? '○' : '—'}</td>`; }).join('')}</tr>`;
+    }
+    h += '</table></div>';
+    h += `<h2 class="sec">원자재 주요 공급처 <span class="dim">주간 수출 여력이 큰 순</span></h2><div class="cols3">`;
+    for (const g in RAW_GOODS) {
+      if (!SIM.goodOk(S, g)) continue;
+      const top = ns.map(n => [n, SIM.tradeCap(S, n, g, 'imp')]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
+      const x = S.stats.goods[g];
+      h += `<div class="small"><a class="info" style="cursor:pointer" data-a="good" data-g="${g}">${GOODS[g].name}</a> <span class="dim">국내 ${f(x.prod)}/수요 ${f(x.dem)}</span><br>${top.map(([n, c]) => `${NATIONS[n].name.split(' ')[0]} ${c}`).join(' · ') || '<span class="bad">파는 나라 없음</span>'}</div>`;
+    }
+    return h + '</div>';
   }
 
   /* ── 인구 ─────────────────────────────── */
@@ -736,6 +780,7 @@ const UI = (() => {
       h += `<div class="box nation" style="border-left-color:${D.color}">
         <div class="hd"><span class="nm" style="color:${D.color}">${D.name}</span><span class="dim small">${rank}위 ${SIM.rankTier(rank)} · GDP ${money(N.gdp)} · 군사력 ${f(N.army)} · 인구 ${f(D.pop * Math.pow(1 + D.growth * 0.5, S.week / 52))} · 관세 ${pct(D.tariff)}</span>
           <span class="chip ${ac}">${att} ${N.rel >= 0 ? '+' : ''}${N.rel.toFixed(0)}</span>${N.aiEmbargo ? '<span class="chip bad">우리에게 금수</span>' : ''}${N.embargo ? '<span class="chip bad">금수 조치 중</span>' : ''}</div>
+        <div class="small" style="margin:2px 0">${N.res ? Object.entries(N.res).filter(([, v]) => v >= 1.35).sort((a, b) => b[1] - a[1]).map(([k]) => `<span class="chip good" style="margin:1px">${RESOURCES[k]}</span>`).join('') + Object.entries(N.res).filter(([, v]) => v < 0.35).map(([k]) => `<span class="chip bad" style="margin:1px">${RESOURCES[k]} 부족</span>`).join('') + (N.crops || []).map(c => `<span class="chip" style="margin:1px">${CROP_NAMES[c]}</span>`).join('') : ''}${Object.keys(N.bans || {}).filter(g => N.bans[g] > S.week).map(g => `<span class="chip bad" style="margin:1px">${GOODS[g].name} 수출 통제</span>`).join('')}</div>
         <div class="relbar"><span class="mid"></span><i style="${N.rel >= 0 ? `left:50%;width:${relW}%;background:var(--good)` : `right:50%;width:${relW}%;background:var(--bad)`}"></i></div>`;
       const ts = Object.keys(N.treaties);
       if (ts.length) h += ts.map(t => { const x = N.treaties[t]; return `<div class="treaty"><span class="good">✔ ${TREATIES[t].name}</span><span class="dim small">~${SIM.dateOf(x.until).y}년 · 영향력 ${TREATIES[t].upkeep}</span><span class="grow"></span>
@@ -817,7 +862,9 @@ const UI = (() => {
       • <b>무역</b>·<b>외교</b>: 무역로와 조약으로 모자란 상품을 들여오고 동맹을 맺습니다.<br>
       • <b>경기 순환</b>·<b>금융</b>·<b>자원 개발</b>: 호황과 불황, 주가 지수, 개간·탐사로 성장의 한계를 넘깁니다.<br>
       • 목표는 GDP를 키워 <b>열강</b>이 되는 것. 정해진 끝은 없습니다.</p>
-      <p class="small dim" style="margin-top:8px">나라 이름</p><div class="row"><input type="text" id="nm" value="${esc(S.name)}" maxlength="20" style="flex:1"><button class="btn pri" data-a="start">시작</button></div></div>`;
+      <p class="small" style="margin-top:8px"><b>우리 나라의 자원</b> <span class="dim">(게임마다 다름 — 부족한 자원은 무역으로)</span></p><p class="small">${profileChips()}</p>
+      <p class="small dim">지역 ${S.regions.length}곳: ${S.regions.map(g => esc(g.name)).join(', ')}</p>
+      <p class="small dim" style="margin-top:8px">나라 이름</p><div class="row"><input type="text" id="nm" value="${esc(S.name)}" maxlength="20" style="flex:1"><button class="btn" data-a="reroll"${tip('자원·지역을 새로 뽑는다')}>다시 뽑기</button><button class="btn pri" data-a="start">시작</button></div></div>`;
     return `<div class="back" data-a="backdrop">${inner}</div>`;
   }
 

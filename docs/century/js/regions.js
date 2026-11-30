@@ -48,8 +48,8 @@ const REGION_GEN = (() => {
   function generate(seed, targets) {
     const r = rng(seed);
     // 지형: 해안 1·남부 저지대 1은 반드시, 나머지는 무작위
-    const pool = ['plains', 'plains', 'river', 'hills', 'hills', 'mountains', 'forest', 'plateau', 'coast'];
-    const ts = ['coast', 'tropical'];
+    const pool = ['plains', 'plains', 'river', 'hills', 'hills', 'mountains', 'forest', 'plateau', 'coast'].concat(targets.plantation > 14 ? ['tropical'] : []);
+    const ts = ['coast', targets.plantation ? 'tropical' : 'coast'];
     while (ts.length < REGION_COUNT) ts.push(pick(r, pool));
     for (let i = ts.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [ts[i], ts[j]] = [ts[j], ts[i]]; }
     const used = new Set();
