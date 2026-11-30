@@ -102,7 +102,7 @@ const UI = (() => {
   const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
 
   /* ── 탭 ───────────────────────────────── */
-  const TABS = [['overview', '개요'], ['build', '건물'], ['market', '시장'], ['trade', '무역'], ['pops', '인구'], ['politics', '정치'], ['laws', '법'], ['tech', '기술'], ['dip', '외교'], ['budget', '예산']];
+  const TABS = [['overview', '개요'], ['build', '건물'], ['corp', '기업'], ['market', '시장'], ['trade', '무역'], ['pops', '인구'], ['politics', '정치'], ['laws', '법'], ['tech', '기술'], ['dip', '외교'], ['budget', '예산']];
   function tabs() {
     const badge = { tech: !S.research ? '!' : '', laws: S.enacting ? '…' : '', build: S.queue.length ? String(S.queue.length) : '' };
     return TABS.map(([id, n]) => `<button class="${V.tab === id ? 'on' : ''}" data-a="tab" data-v="${id}">${n}${badge[id] ? `<span class="badge" style="${id === 'build' ? 'background:#3b6c4c' : id === 'laws' ? 'background:#3b5c8c' : ''}">${badge[id]}</span>` : ''}</button>`).join('');
@@ -217,9 +217,10 @@ const UI = (() => {
           } else sub = `가동 ${pct(b.activity)} · 이윤 <span class="${l.profit >= 0 ? 'good' : 'bad'}">${f(l.profit / b.levels)}</span>/Lv`;
         } else sub = `${B.cost}pt${B.res ? ` · ${RESOURCES[B.res]} ${SIM.resUsed(S, B.res)}/${S.res[B.res]}` : ''}`;
         const warn = ok && b.levels > 0 && l && !SIM.isState(id) && (b.activity < 0.6 ? 'badc' : b.activity < 0.9 ? 'warnc' : '');
+        const co = SIM.companyOf(S, id);
         const t = `${B.name}: ${B.desc}\n${B.res ? `${RESOURCES[B.res]} 사용 ${SIM.resUsed(S, B.res)}/${S.res[B.res]}\n` : ''}${cb.ok ? '' : '건설 불가: ' + cb.why}`;
         h += `<div class="card ${ok ? '' : 'locked'} ${warn || ''}" data-a="bld" data-id="${id}"${tip(t)}>
-          <span class="t">${B.name}</span><span class="s">${sub}</span>
+          <span class="t">${B.name}${co ? ` <span class="violet small"${tip(co.name)}>◆</span>` : ''}</span><span class="s">${sub}</span>
           ${b.levels ? `<span class="cnt">${b.levels}</span>` : ''}${q ? `<span class="q">+${q}</span>` : ''}
           <button class="plus" data-a="build" data-id="${id}" data-n="1" ${cb.ok ? '' : 'disabled style="opacity:.3"'}${tip(cb.ok ? `${B.name} 1레벨 건설 주문 (${B.cost}pt ≈ ${money(B.cost * st.ptCost)})\nShift+클릭: 5레벨` : cb.why)}>+</button></div>`;
       }
@@ -253,7 +254,7 @@ const UI = (() => {
     if (!state && b.levels > 0) {
       const v = SIM.ownershipValue(S, id);
       h += `<div class="row small" style="margin:-2px 0 8px">
-        <span class="dim">규모의 경제 <b class="good">+${pct(SIM.scaleBonus(S, id) - 1)}</b> · 국유 ${b.stateLv}/${b.levels}레벨</span>
+        <span class="dim">규모의 경제 <b class="good">+${pct(SIM.scaleBonus(S, id) - 1)}</b>${SIM.companyOf(S, id) ? ` · <span class="violet">${esc(SIM.companyOf(S, id).name)}</span> 처리량 <b class="good">+${pct(SIM.coThroughput(S, id))}</b>` : ''} · 국유 ${b.stateLv}/${b.levels}레벨</span>
         <button class="btn xs" data-a="nationalize" data-id="${id}" ${b.stateLv >= b.levels ? 'disabled' : ''}${tip(`민간 1레벨을 ${money(v * 0.8)}에 사들인다. 이윤이 국고로 들어온다. 산업 자본가 불만.`)}>국유화</button>
         <button class="btn xs" data-a="privatize" data-id="${id}" ${b.stateLv > 0 ? '' : 'disabled'}${tip(`국유 1레벨을 민간 투자 자금에서 ${money(v * 0.6)}을 받고 판다.`)}>민영화</button></div>`;
     }
@@ -288,6 +289,57 @@ const UI = (() => {
       h += '</div></div>';
     });
     return h;
+  }
+
+  /* ── 기업 ─────────────────────────────── */
+  function corp() {
+    const cos = S.companies || [], slots = SIM.companySlots(S), cost = SIM.companyFoundCost(S);
+    const total = cos.reduce((a, c) => a + ((c.last && c.last.value) || 0), 0);
+    let h = `<div class="box"><div class="kv">
+      <span class="k">기업 자리</span><span>${cos.length}/${slots} <span class="dim">(기본 2 · 주식회사·증권 거래소·조립 라인 +1 · 간섭주의 +1 · 자유방임 +2)</span></span>
+      <span class="k">설립비</span><span>${money(cost)} <span class="dim">(민간: 투자 자금 / 국영: 국고 · 세울 때마다 +20%)</span></span>
+      <span class="k">시가총액 합계</span><span>${money(total)}</span></div>
+      <p class="note">기업은 자기 종류의 건물 전부를 거느립니다(한 건물은 한 기업에만). 소속 건물 처리량 +10%(국영 +5%)에 번영도만큼 최대 +10%가 더해집니다.
+      번영도 70 이상이면 나라 전체에 번영 효과가 생깁니다. 민간 기업은 소속 건물 이윤의 10%를 자본금으로 모아 스스로 증설하고, 남는 자본금은 투자 자금으로 배당합니다. 국영 기업은 이윤이 모두 국고로 갑니다.</p></div>`;
+    if (cos.length) {
+      h += `<h2 class="sec">우리 기업</h2><div class="cols2">`;
+      for (const c of cos) {
+        const T = COMPANY_TYPES[c.type], l = c.last || {}, pr = c.prosperity;
+        const exp = S.privQueue.find(q => q.co === c.id);
+        h += `<div class="box ig" style="border-left-color:${c.state ? 'var(--info)' : 'var(--violet)'}">
+          <div class="row"><b class="${c.state ? 'info' : 'violet'}">${esc(c.name)}</b><span class="chip">${T.name}${c.state ? ' · 국영' : ''}</span><span class="grow"></span>
+            <button class="btn xs danger" data-a="disband" data-id="${c.id}"${tip('해산: 자본금은 돌려받지만 산업 자본가 불만(민간)')}>해산</button></div>
+          <div class="row small" style="margin:6px 0"><span class="dim">번영도 ${pr.toFixed(0)}</span><span class="grow">${bar(pr / 100, pr >= 70 ? '' : pr >= 40 ? 'gold' : 'bad')}</span>
+            <span class="${pr >= 70 ? 'good' : 'dim'}"${tip('번영 효과(번영도 70 이상일 때)')}>${pr >= 70 ? '★ ' : ''}${T.bdesc}</span></div>
+          <div class="kv small">
+            <span class="k">소속</span><span>${c.ind.map(b => `${BUILDINGS[b].name} ${S.b[b].levels}`).join(', ')}</span>
+            <span class="k">처리량</span><span class="good">+${pct(SIM.coThroughput(S, c.ind[0]))}</span>
+            <span class="k">주간 매출·이윤</span><span>${money(l.rev || 0)} · <span class="${(l.profit || 0) >= 0 ? 'good' : 'bad'}">${money(l.profit || 0)}</span> <span class="dim">(이윤율 ${pct(l.margin || 0)})</span></span>
+            <span class="k">자본금</span><span>${money(c.cash)}${l.div ? ` <span class="dim">· 배당 ${money(l.div)}/주</span>` : ''}</span>
+            <span class="k">시가총액</span><span>${money(l.value || 0)}</span>
+            <span class="k">증설</span><span>${exp ? `${BUILDINGS[exp.b].name} ${f(exp.prog)}/${BUILDINGS[exp.b].cost}` : '<span class="dim">대기 중 (자본금이 모이면 스스로)</span>'}</span>
+          </div>
+          <div class="row" style="margin-top:6px;gap:4px"><span class="dim small">특권${c.charterCd ? ` (${c.charterCd}주 뒤 변경)` : ''}:</span>
+            ${Object.entries(CHARTERS).map(([k, ch]) => `<button class="btn xs ${c.charter === k ? 'on' : ''} ${c.charterCd && c.charter !== k ? 'off' : ''}" data-a="charter" data-id="${c.id}" data-v="${k}"${tip(ch.desc)}>${ch.name}</button>`).join('')}</div>
+        </div>`;
+      }
+      h += '</div>';
+    }
+    h += `<h2 class="sec">설립 가능한 기업 <span class="dim">소속 건물 레벨 합 ${COMPANY_MIN_LEVELS} 이상 필요</span></h2><div class="cols3">`;
+    for (const t in COMPANY_TYPES) {
+      if (cos.some(c => c.type === t)) continue;
+      const T = COMPANY_TYPES[t], ok = SIM.known(S, T.unlock);
+      const free = SIM.freeIndustries(S, t), lv = free.reduce((a, b) => a + S.b[b].levels, 0);
+      const cp = SIM.canFound(S, t, false), cs = SIM.canFound(S, t, true);
+      h += `<div class="box ${ok ? '' : 'faint'}" style="margin:0"><div class="row"><b>${T.name}</b><span class="grow"></span><span class="small ${lv >= COMPANY_MIN_LEVELS ? 'good' : 'dim'}">Lv ${lv}</span></div>
+        <p class="small dim">${T.ind.map(b => `${BUILDINGS[b].name}${SIM.companyOf(S, b) ? '(타사)' : ''}`).join(', ')}</p>
+        <p class="small">번영 효과: ${T.bdesc}</p>
+        ${ok ? `<div class="row" style="gap:4px;margin-top:4px">
+          <button class="btn xs ${cp.ok ? 'pri' : 'off'}" data-a="found" data-t="${t}" data-v="0"${tip(cp.ok ? `민간 기업 설립: 투자 자금 ${money(cost)}` : cp.why)}>민간 설립</button>
+          <button class="btn xs ${cs.ok ? '' : 'off'}" data-a="found" data-t="${t}" data-v="1"${tip(cs.ok ? `국영 기업 설립: 국고 ${money(cost)}` : cs.why)}>국영 설립</button>
+          ${!cp.ok && !cs.ok ? `<span class="small warn">${cp.why}</span>` : ''}</div>` : `<p class="small dim">🔒 ${TECHS[T.unlock].name}</p>`}</div>`;
+    }
+    return h + '</div>';
   }
 
   /* ── 시장 ─────────────────────────────── */
@@ -615,7 +667,7 @@ const UI = (() => {
   }
 
   /* ── 전체 그리기 ──────────────────────── */
-  const VIEWS = { overview, build, market, trade, pops, politics, laws, tech, dip, budget };
+  const VIEWS = { overview, build, corp, market, trade, pops, politics, laws, tech, dip, budget };
   let lastLogLen = -1, lastLogF = null;
   function render(state) {
     S = state;

@@ -7,7 +7,7 @@ const dir = path.join(__dirname, '..', 'century', 'js');
 const ctx = { console, Math, Date, module: undefined };
 vm.createContext(ctx);
 for (const f of ['data.js', 'sim.js']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8') + '\n;this.__x=1;', ctx);
-const X = vm.runInContext('({SIM,BUILDINGS,GOODS,TECHS,LAWS,TECH_TREES,IGS,NATIONS,TREATIES})', ctx);
+const X = vm.runInContext('({COMPANY_TYPES,SIM,BUILDINGS,GOODS,TECHS,LAWS,TECH_TREES,IGS,NATIONS,TREATIES})', ctx);
 const { SIM, BUILDINGS, GOODS, TECHS, LAWS } = X;
 const years = +process.argv[2] || 60;
 const only = process.argv[3];
@@ -46,6 +46,12 @@ function bot(S) {
     if (best) SIM.A.build(S, best);
   }
   // 법: 몇 가지 개혁
+  // 기업: 세울 수 있으면 세우고 특권을 준다
+  if (S.week % 26 === 13) {
+    const { COMPANY_TYPES } = X;
+    for (const t in COMPANY_TYPES) { if (SIM.canFound(S, t, false).ok) { SIM.A.found(S, t, false); break; } if (SIM.canFound(S, t, true).ok && S.treasury > 200000) { SIM.A.found(S, t, true); break; } }
+    for (const c of S.companies) if (c.charter === 'none' && !c.charterCd) SIM.A.setCharter(S, c.id, c.id % 2 ? 'research' : 'monopoly');
+  }
   // 자원이 꽉 차면 개발
   if (S.week % 13 === 0 && S.treasury > 80000) for (const r of ['arable', 'coal', 'iron', 'plantation']) if (SIM.resUsed(S, r) >= S.res[r] && SIM.canDevelop(S, r).ok) { SIM.A.develop(S, r); break; }
   // 적자면 세금을 올리고, 흑자가 크면 내린다
@@ -83,6 +89,7 @@ function run(useBot) {
   const gc = {};
   for (const id in S.b) { const l = S.b[id].last; if (l && SIM.isState(id)) gc[BUILDINGS[id].name] = f(l.inCost + l.wages); }
   console.log('정부 시설 비용:', JSON.stringify(gc), '세율 단계', S.taxLevel, '경기', S.cycLabel, '주가', f(S.stockIdx), '보건', (S._healthR||0).toFixed(2), '교육', (S._eduR||0).toFixed(2), '자원', JSON.stringify(S.res), '부채 한도', f(st.credit), '행정', f(st.bureauSup), '/', f(st.bureauDem), '인프라', f(st.infraSup), '/', f(st.infraDem));
+  console.log('기업:', S.companies.map(c => `${c.name}[${c.charter}] 번영${c.prosperity.toFixed(0)} 자본${f(c.cash)} 가치${f(c.last ? c.last.value : 0)} Lv${c.last ? c.last.levels : 0}`).join(' | '));
   console.log('로그 끝:', S.log.slice(-6).map(l => l.t).join(' | '));
 }
 if (only !== 'bot') run(false);

@@ -786,6 +786,10 @@ const EVENTS = [
     opts: [ { t: '부추긴다 (투자 자금 +주간 세입 6배, 1년 뒤 위험)', fx: 'rail_boom' }, { t: '규제한다 (안정도 +2)', fx: 'rail_calm' } ] },
   { id: 'crisis',   title: '국경 위기', text: '이웃 강대국이 국경 지역 양보를 요구합니다.', w: 2, when: 'crisisOk',
     opts: [ { t: '거부하고 군을 동원한다 (군사력 비교로 결과 결정)', fx: 'crisis_resist' }, { t: '양보한다 (위신 −15, 안정도 −5)', fx: 'crisis_yield' } ] },
+  { id: 'trust',    title: '반독점 여론', text: '신문들이 독점 기업의 횡포를 연일 비판하고 있습니다.', w: 3, when: 'hasMonopoly',
+    opts: [ { t: '독점권을 모두 회수한다 (소시민·노동조합 만족)', fx: 'trust_break' }, { t: '기업 편을 든다 (안정도 −4, 산업 자본가 만족)', fx: 'trust_keep' } ] },
+  { id: 'boom_co',  title: '기업 공개 열풍', text: '번영하는 기업의 주식을 사려는 사람들이 줄을 섰습니다.', w: 2, when: 'hasProsperousCo',
+    opts: [ { t: '상장을 장려한다 (투자 자금 +주간 세입 5배)', fx: 'ipo_yes' }, { t: '거품을 경계한다 (안정도 +1)', fx: 'ipo_no' } ] },
   { id: 'reform',   title: '개혁 청원', text: '지식인들이 근대화 개혁을 요구하는 청원을 올렸습니다.', w: 2, when: 'intelAngry',
     opts: [ { t: '받아들인다 (연구 +혁신 6주분, 지식인 만족, 지주 불만)', fx: 'reform_accept' }, { t: '탄압한다 (안정도 −3, 지식인 격분)', fx: 'reform_reject' } ] }
 ];
@@ -805,6 +809,8 @@ const GOALS = [
   { id: 'nodebt', name: '부채 없이 국고 £1M', test: S => S.debt <= 0 && S.treasury >= 1e6 },
   { id: 'stock',  name: '주가 지수 1000',     test: S => (S.stockIdx || 0) >= 1000 },
   { id: 'health', name: '보건·교육 충분',     test: S => (S._healthR || 0) >= 1 && (S._eduR || 0) >= 1 },
+  { id: 'co5',    name: '기업 5개',           test: S => (S.companies || []).length >= 5 },
+  { id: 'cap',    name: '시가총액 합계 £50M',  test: S => (S.companies || []).reduce((a, c) => a + ((c.last && c.last.value) || 0), 0) >= 5e7 },
   { id: 'demo',   name: '보통 선거 의회 공화국', test: S => S.laws.power === 'universal' && S.laws.governance === 'parliamentary' }
 ];
 
@@ -834,3 +840,34 @@ const DEVELOP = {
 };
 const GOLD_PRICE = 50;
 const FIN_FEE = 30;   // 금융력 1당 주간 수수료(£)
+
+/* ── 기업 ─────────────────────────────────
+   ind: 거느리는 건물 종류(한 건물은 한 기업에만 속한다), bonus: 번영(70 이상)일 때 나라 전체 효과,
+   unlock: 필요 기술, names: 설립 때 고르는 이름 */
+const COMPANY_TYPES = {
+  agri:       { name: '농업 회사',       ind: ['farm', 'ranch', 'vineyard'], bonus: { prod_agri: 0.05 }, bdesc: '농업 생산 +5%', names: ['대평원 농산', '황금들 농업', '남부 곡물 상사'] },
+  plantation: { name: '플랜테이션 회사', ind: ['sugar', 'tobacco', 'tea_plant', 'dye_plant', 'rubber'], bonus: { convoys: 10 }, bdesc: '수송선 +10', names: ['남방 식산', '열대 무역 상사', '향신 플랜테이션'] },
+  textile_co: { name: '섬유 회사',       ind: ['cotton', 'silk_farm', 'textile'], bonus: { sol_middle: 0.5 }, bdesc: '중산층 생활 수준 +0.5', names: ['은실 방적', '백조 직물', '동방 비단 상사'] },
+  timber:     { name: '목재 회사',       ind: ['logging', 'furniture', 'paper_mill'], bonus: { constrMult: 0.05 }, bdesc: '건설 효율 +5%', names: ['북숲 임업', '참나무 목재', '청송 제지'] },
+  mining:     { name: '광업 회사',       ind: ['coal_mine', 'iron_mine', 'lead_mine', 'sulfur_mine'], bonus: { devCost: -0.25 }, bdesc: '자원 개발 비용 −25%', names: ['흑암 광업', '대산 광산', '철령 채광'] },
+  food_co:    { name: '식품 회사',       ind: ['food_ind', 'fishing'], bonus: { sol_lower: 0.5 }, bdesc: '하층 생활 수준 +0.5', names: ['바다곳간 식품', '풍년 제분', '항구 통조림'] },
+  shipping:   { name: '해운 회사',       ind: ['shipyard'], bonus: { convoys: 12, convoyMult: 0.05 }, bdesc: '수송선 +12, +5%', names: ['대양 해운', '등대 조선', '북해 선박'] },
+  arms_co:    { name: '군수 회사',       ind: ['arms', 'munitions', 'aircraft'], bonus: { armyMult: 0.1 }, bdesc: '군사력 +10%', names: ['철갑 병기', '왕립 조병창', '천둥 화약'] },
+  steel_co:   { name: '철강 회사',       ind: ['steel_mill', 'tooling'], unlock: 'p_steel', bonus: { constrMult: 0.08 }, bdesc: '건설 효율 +8%', names: ['용광 제철', '강철 연합', '붉은 용광로'] },
+  machine_co: { name: '기계 회사',       ind: ['motor_ind', 'electrics'], unlock: 'p_steam', bonus: { innovMult: 0.05 }, bdesc: '혁신 +5%', names: ['정밀 기계', '증기 동력', '톱니 공업'] },
+  chem_co:    { name: '화학 회사',       ind: ['chemical', 'explosives_f', 'synth_dye'], unlock: 'p_chem', bonus: { innovMult: 0.03, prod_agri: 0.03 }, bdesc: '혁신 +3%, 농업 생산 +3%', names: ['청색 화학', '연금 화학 공업', '결정 화학'] },
+  rail_co:    { name: '철도 회사',       ind: ['railway'], unlock: 'p_railways', bonus: { infra: 15 }, bdesc: '인프라 +15', names: ['대륙 횡단 철도', '은하 철도', '중앙 철도'] },
+  materials:  { name: '건자재 회사',     ind: ['cement_f', 'glassworks'], unlock: 'p_cement', bonus: { constrMult: 0.06 }, bdesc: '건설 효율 +6%', names: ['반석 시멘트', '수정 유리', '대지 건자재'] },
+  bank_co:    { name: '금융 그룹',       ind: ['finance', 'commerce'], unlock: 's_joint_stock', bonus: { reinvest: 0.04 }, bdesc: '투자율 +4%p', names: ['왕국 상업 은행', '황금 저축', '제일 신탁'] },
+  oil_co:     { name: '석유 회사',       ind: ['oil_rig'], unlock: 'p_combustion', bonus: { infra: 8, out_oil: 0.1 }, bdesc: '인프라 +8, 석유 생산 +10%', names: ['검은 황금 석유', '사막 유전', '표준 석유'] },
+  power_co:   { name: '전력 회사',       ind: ['power_plant'], unlock: 'p_electricity', bonus: { prod_srv: 0.05 }, bdesc: '서비스·기반 시설 생산 +5%', names: ['번개 전력', '빛고을 전기', '연합 발전'] }
+};
+/* 특권: 기업마다 하나. 바꾸면 1년 동안 다시 못 바꾼다 */
+const CHARTERS = {
+  none:     { name: '없음',       desc: '특별한 특권 없음' },
+  monopoly: { name: '독점권',     desc: '소속 건물 처리량 +6%. 소시민 −1, 노동조합 −0.5 (기업마다)' },
+  export:   { name: '수출 특권',  desc: '이 기업 산출품의 수출 무역로는 수출 관세 0, 수송선 절반' },
+  research: { name: '기업 연구소', desc: '자본금의 2%를 매주 연구에 써 혁신을 만든다' }
+};
+const COMPANY_FOUND_COST = 25000;   // 첫 기업 설립비(기업이 늘 때마다 20%씩 비싸짐)
+const COMPANY_MIN_LEVELS = 4;        // 설립에 필요한 소속 건물 레벨 합

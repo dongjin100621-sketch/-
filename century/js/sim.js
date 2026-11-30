@@ -36,6 +36,13 @@ const SIM = (() => {
       if (T.alliance) add({ prestige: 10 });
       if (T.customs) add({ convoys: 20 });
     }
+    let privCo = 0;
+    for (const c of S.companies || []) {
+      if (c.prosperity >= 70) add(COMPANY_TYPES[c.type].bonus);
+      if (!c.state) privCo++;
+      if (c.charter === 'monopoly') add({ ig_petite: -1, ig_unions: -0.5 });
+    }
+    if (privCo) add({ ig_industrialists: Math.min(2, privCo * 0.4) });
     return m;
   }
   const M = (S, k) => S._m[k] || 0;
@@ -103,7 +110,7 @@ const SIM = (() => {
       timed: [], log: [], hist: [], goals: {}, pending: null,
       nextEvent: 30 + Math.floor(rnd() * 20), nextProposal: 40 + Math.floor(rnd() * 30),
       stability: 60, legitimacy: 50, approval: {}, clout: {}, rank: 6, stats: {}, startGdp: 1,
-      cycPh: rnd() * Math.PI * 2, cycShock: 0, cycle: 0, cycLabel: '확장', stockIdx: 100, startProfit: 1, devs: [], devDone: {}
+      cycPh: rnd() * Math.PI * 2, cycShock: 0, cycle: 0, cycLabel: '확장', stockIdx: 100, startProfit: 1, devs: [], devDone: {}, companies: [], coSeq: 1
     };
     for (const t of START_TECHS) S.techs[t] = true;
     for (const id in BUILDINGS) S.b[id] = { levels: START_BUILDINGS[id] || 0, pm: BUILDINGS[id].groups.map((g, i) => (START_PM[id] || [])[i] || 0), activity: 1, sub: false, stateLv: 0, last: null };
@@ -196,7 +203,7 @@ const SIM = (() => {
       let util = 1;
       if (id === 'construction') util = r.act > 0 ? clamp((S._constrUtil == null ? 1 : S._constrUtil) / r.act, 0, 1) : 0;
       let pm = 1 + M(S, 'prod') + M(S, 'prod_' + B.cat);
-      const scale = isState(id) ? 1 : scaleBonus(S, id);
+      const scale = isState(id) ? 1 : scaleBonus(S, id) * (1 + coThroughput(S, id));
       const eff = base * (0.35 + 0.65 * fin) * stabF * (isState(id) ? 1 : infraF * (1 + (S.cycle || 0) * 0.08)) * pm * scale;
       r.in = {}; r.out = {}; r.fin = fin;
       let inCost = 0, rev = 0;
@@ -234,7 +241,7 @@ const SIM = (() => {
     for (const id of ids) if (!isState(id)) infraDem += S.b[id].levels * 0.6;
     S._infraRatio = infraDem > 0 ? infraSup / infraDem : 1;
     const army = (out.army || 0) * (1 + M(S, 'armyMult'));
-    const innovation = (20 + (out.innovation || 0) + L * 40) * (1 + M(S, 'innovMult'));
+    const innovation = (20 + (out.innovation || 0) + L * 40 + (S._coInnov || 0)) * (1 + M(S, 'innovMult'));
     const convoySup = (6 + (out.convoys || 0) + M(S, 'convoys')) * Math.max(0.1, 1 + M(S, 'convoyMult'));
     S._finPts = out.finance || 0;
     const healthSup = out.health || 0, healthDem = S.pop / 1e5;
@@ -266,9 +273,12 @@ const SIM = (() => {
       if (profit < 0 && b.sub) { subsidy += -profit; profit = 0; }
       if (profit > 0) {
         privProfit += profit;
-        const stShare = nationalize ? 1 : b.levels > 0 ? Math.min(1, b.stateLv / b.levels) : 0;
+        const co = companyOf(S, id);
+        const stShare = nationalize || (co && co.state) ? 1 : b.levels > 0 ? Math.min(1, b.stateLv / b.levels) : 0;
         stateProfit += profit * stShare;
-        const priv = profit * (1 - stShare);
+        let priv = profit * (1 - stShare);
+        if (co && !co.state) { const cut = priv * 0.1; co.cash += cut; priv -= cut; }
+        if (co && co.state) co.cash += profit * 0.05;
         const tx = priv * divTax; divTaxInc += tx;
         const net = priv - tx;
         poolIn += net * reinvest;
@@ -389,7 +399,7 @@ const SIM = (() => {
         tariffInc += tar;
       } else {
         G[rt.good].exp += q;
-        const tar = q * dp * tarExp * tm;
+        const tar = exportCharter(S, rt.good) ? 0 : q * dp * tarExp * tm;
         profit = q * fp * (1 - NATIONS[rt.nation].tariff * tm) - q * dp - q * fp * transport - tar;
         tariffInc += tar;
       }
@@ -433,10 +443,14 @@ const SIM = (() => {
     if (S.treasury < -credit) govPts = 0;
     if (S.pool <= 0) privPts = 0;
     govConstrPts = advanceQueue(S, S.queue, govPts, 'gov');
-    privConstrPts = advanceQueue(S, S.privQueue, privPts, 'priv');
+    let coConstrCost = 0;
+    privConstrPts = advanceQueue(S, S.privQueue, privPts, 'priv', (q, pts) => {
+      const c = q.co && (S.companies || []).find(x => x.id === q.co);
+      if (c) { c.cash -= pts * ptCost; coConstrCost += pts * ptCost; }
+    });
     constrUsed = govConstrPts + privConstrPts;
     S._constrUtil = capPts > 0 ? constrUsed / capPts : 0;
-    const govConstrCost = govConstrPts * ptCost, privConstrCost = privConstrPts * ptCost;
+    const govConstrCost = govConstrPts * ptCost, privConstrCost = privConstrPts * ptCost - coConstrCost;
     S.pool += poolIn - privConstrCost - finFees;
 
     /* 교육·보건 */
@@ -490,7 +504,7 @@ const SIM = (() => {
     for (const id in S.b) if (S.b[id].levels === 0) S.b[id].last = null;
     S.stats = st;
 
-    if (!S._warm) { businessCycle(S); developTick(S); }
+    if (!S._warm) { businessCycle(S); developTick(S); companiesTick(S, R); }
     politics(S);
     population(S);
     research(S);
@@ -513,19 +527,21 @@ const SIM = (() => {
   }
 
   /* ── 건설 진행 ────────────────────────── */
-  function advanceQueue(S, Q, pts, who) {
+  function advanceQueue(S, Q, pts, who, charge) {
     let used = 0;
     while (pts > 0.001 && Q.length) {
       const q = Q[0], need = BUILDINGS[q.b].cost - q.prog;
       const use = Math.min(need, pts);
       q.prog += use; pts -= use; used += use;
+      if (charge) charge(q, use);
       if (q.prog >= BUILDINGS[q.b].cost - 1e-6) {
         Q.shift();
         const b = S.b[q.b];
         b.levels++;
         if (b.levels === 1) b.activity = 1;
         if (who === 'gov' && !isState(q.b) && M(S, 'govOwn') > 0) b.stateLv++;
-        if (!S._warm) log(S, 'build', `${BUILDINGS[q.b].name} 건설 완료 (${b.levels}레벨)${who === 'priv' ? ' — 민간 투자' : ''}`, who === 'priv' ? '' : 'good');
+        const qc = q.co && (S.companies || []).find(x => x.id === q.co);
+        if (!S._warm) log(S, 'build', `${BUILDINGS[q.b].name} 건설 완료 (${b.levels}레벨)${qc ? ' — ' + qc.name : who === 'priv' ? ' — 민간 투자' : ''}`, who === 'priv' ? '' : 'good');
       }
     }
     return used;
@@ -553,7 +569,9 @@ const SIM = (() => {
     S.cycShock = (S.cycShock || 0) * 0.97 + (rnd() - 0.5) * 0.02;
     const damp = clamp(1 - M(S, 'cycleDamp'), 0.2, 1.5);
     S.cycle = clamp((0.2 * Math.sin(S.cycPh) + S.cycShock) * damp, -0.5, 0.5);
-    const lb = cycleLabel(S.cycle);
+    // 경계에서 오르내릴 때 메시지가 반복되지 않도록 여유(±0.03)를 둔다
+    let lb = cycleLabel(S.cycle);
+    if (lb !== S.cycLabel && Math.abs(S.cycle - (lb === '호황' || S.cycLabel === '호황' ? 0.12 : lb === '불황' || S.cycLabel === '불황' ? -0.12 : 0)) < 0.03) lb = S.cycLabel;
     if (lb !== S.cycLabel) {
       if (lb === '불황') log(S, 'econ', '경기가 불황에 빠졌습니다. 민간 투자와 상류층 소비가 줄어듭니다.', 'bad');
       else if (lb === '호황') log(S, 'econ', '경기가 호황입니다! 민간 투자가 활발해집니다.', 'good');
@@ -561,8 +579,98 @@ const SIM = (() => {
     }
   }
 
+  /* ── 기업 ─────────────────────────────── */
+  function companyOf(S, bid) {
+    for (const c of S.companies || []) if (c.ind.includes(bid)) return c;
+    return null;
+  }
+  // 소속 건물 처리량: 기본 +10%(국영 +5%), 번영도에 따라 최대 +10%, 독점권 +6%
+  function coThroughput(S, bid) {
+    const c = companyOf(S, bid);
+    if (!c) return 0;
+    return (c.state ? 0.05 : 0.1) + c.prosperity / 1000 + (c.charter === 'monopoly' ? 0.06 : 0);
+  }
+  function exportCharter(S, g) {
+    for (const c of S.companies || []) {
+      if (c.charter !== 'export') continue;
+      for (const bid of c.ind) for (const gr of BUILDINGS[bid].groups) for (const pm of gr.pms) if (pm.out && pm.out[g]) return true;
+    }
+    return false;
+  }
+  function companySlots(S) {
+    let n = 2;
+    if (S.techs.s_joint_stock) n++;
+    if (S.techs.s_stock_exchange) n++;
+    if (S.techs.p_assembly) n++;
+    if (S.laws.economy === 'laissez_faire') n += 2;
+    else if (S.laws.economy === 'interventionism') n++;
+    return n;
+  }
+  function companyFoundCost(S) { return Math.round(COMPANY_FOUND_COST * Math.pow(1.2, (S.companies || []).length)); }
+  // 이 종류로 새로 세울 때 가져올 건물(다른 기업에 속하지 않은 것)
+  function freeIndustries(S, type) { return COMPANY_TYPES[type].ind.filter(b => BUILDINGS[b] && !companyOf(S, b)); }
+  function canFound(S, type, state) {
+    const T = COMPANY_TYPES[type];
+    if (!known(S, T.unlock)) return { ok: false, why: TECHS[T.unlock].name + ' 기술 필요' };
+    if ((S.companies || []).some(c => c.type === type)) return { ok: false, why: '이미 세운 종류입니다' };
+    if ((S.companies || []).length >= companySlots(S)) return { ok: false, why: '기업 자리가 없습니다 (기술·경제 체제로 늘어남)' };
+    const free = freeIndustries(S, type);
+    if (!free.length) return { ok: false, why: '거느릴 건물이 모두 다른 기업 소속입니다' };
+    const lv = free.reduce((a, b) => a + S.b[b].levels, 0);
+    if (lv < COMPANY_MIN_LEVELS) return { ok: false, why: `소속 건물 레벨 합 ${lv}/${COMPANY_MIN_LEVELS}` };
+    const cost = companyFoundCost(S);
+    if (!state && M(S, 'nationalize') > 0) return { ok: false, why: '계획 경제에서는 국영 기업만 세울 수 있습니다' };
+    if (state ? S.treasury < cost : S.pool < cost) return { ok: false, why: state ? '국고가 부족합니다' : '민간 투자 자금이 부족합니다' };
+    return { ok: true, cost };
+  }
+  function companiesTick(S, R) {
+    let innov = 0;
+    for (const c of S.companies || []) {
+      let rev = 0, profit = 0, lv = 0;
+      for (const bid of c.ind) {
+        const r = R[bid]; lv += S.b[bid].levels;
+        if (r) { rev += r.rev; profit += r.profit; }
+      }
+      const margin = rev > 0 ? profit / rev : 0;
+      const tgt = clamp(30 + margin * 150 + (S.cycle || 0) * 40 + (c.charter === 'monopoly' ? 8 : 0), 0, 100);
+      const before = c.prosperity;
+      c.prosperity = clamp(c.prosperity + clamp(tgt - c.prosperity, -1.5, 1.5), 0, 100);
+      if (before < 70 && c.prosperity >= 70) log(S, 'econ', `${c.name}이(가) 번영기에 들어섰습니다: ${COMPANY_TYPES[c.type].bdesc}`, 'good');
+      else if (before >= 70 && c.prosperity < 70) log(S, 'econ', `${c.name}의 번영기가 끝났습니다.`, 'warn');
+      if (c.charter === 'research' && c.cash > 0) { const sp = c.cash * 0.02; c.cash -= sp; innov += sp / 60; }
+      if (c.charterCd > 0) c.charterCd--;
+      const value = Math.max(0, profit) * 52 * 8 * clamp((S.stockIdx || 100) / 100, 0.5, 3) + Math.max(0, c.cash);
+      companyExpand(S, c);
+      // 쓸 곳 없이 쌓인 자본금은 배당으로 나간다(민간 → 투자 자금, 국영 → 국고)
+      const reserve = 600 * constructionPointCost(S);
+      let div = 0;
+      if (c.cash > reserve) { div = (c.cash - reserve) * 0.05; c.cash -= div; if (c.state) S.treasury += div; else S.pool += div; }
+      c.last = { rev, profit, levels: lv, value, margin, div };
+    }
+    S._coInnov = innov;
+  }
+  // 자본금이 쌓이면 소속 건물 중 가장 남는 것을 스스로 증설한다
+  function companyExpand(S, c) {
+    if (S.privQueue.some(q => q.co === c.id)) return;
+    const ptCost = constructionPointCost(S);
+    let best = null, bestScore = 0;
+    for (const bid of c.ind) {
+      const B = BUILDINGS[bid];
+      if (!canBuild(S, bid).ok || c.cash < B.cost * ptCost) continue;
+      const b = S.b[bid], l = b.last;
+      if (b.levels && b.activity < 0.9) continue;
+      const sp = spec(S, bid);
+      let over = false, pr = 0;
+      for (const g in sp.out) { const x = S.stats.goods && S.stats.goods[g]; if (x && x.dem > 0 && (x.sup + sp.out[g]) / x.dem > 1.1) over = true; pr += S.prices[g] / GOODS[g].base; }
+      if (over) continue;
+      const score = (l && b.levels ? l.profit / b.levels : 0) / B.cost + pr * 0.1;
+      if (score > bestScore) { bestScore = score; best = bid; }
+    }
+    if (best) S.privQueue.unshift({ b: best, prog: 0, co: c.id });
+  }
+
   /* ── 자원 개발 사업 ───────────────────── */
-  function devCost(S, r) { return Math.round(DEVELOP[r].cost * Math.pow(1.25, (S.devDone[r] || 0) + S.devs.filter(d => d.r === r).length)); }
+  function devCost(S, r) { return Math.round(DEVELOP[r].cost * Math.max(0.3, 1 + M(S, 'devCost')) * Math.pow(1.25, (S.devDone[r] || 0) + S.devs.filter(d => d.r === r).length)); }
   function canDevelop(S, r) {
     const D = DEVELOP[r];
     if (!known(S, D.unlock)) return { ok: false, why: TECHS[D.unlock].name + ' 기술 필요' };
@@ -782,6 +890,7 @@ const SIM = (() => {
   }
   function routeConvoy(S, rt) {
     const T = S.nations[rt.nation].treaties;
+    if (rt.dir === 'exp' && exportCharter(S, rt.good)) return 0.5;
     return T.customs || T.trade ? 0.5 : 1;
   }
   function countTreaties(S) {
@@ -896,7 +1005,9 @@ const SIM = (() => {
     openMigration: S => S.laws.migration === 'open',
     hasRail: S => S.b.railway.levels > 0,
     crisisOk: S => S.week > 150,
-    intelAngry: S => (S.approval.intelligentsia || 0) <= -3
+    intelAngry: S => (S.approval.intelligentsia || 0) <= -3,
+    hasMonopoly: S => (S.companies || []).some(c => c.charter === 'monopoly'),
+    hasProsperousCo: S => (S.companies || []).some(c => c.prosperity >= 70)
   };
   const weeklyRev = S => Math.max(2000, sum(S.stats.budget.inc));
   const FX = {
@@ -937,6 +1048,10 @@ const SIM = (() => {
     crisis_yield(S) { S.prestige -= 15; S.stability -= 5; },
     reform_accept(S) { S.researchProg += S.stats.innovation * 6; addTimed(S, 'ig_intelligentsia', 3, 52, '개혁 수용'); addTimed(S, 'ig_landowners', -2, 52, '개혁 수용'); },
     reform_reject(S) { S.stability -= 3; addTimed(S, 'ig_intelligentsia', -4, 104, '개혁 탄압'); },
+    trust_break(S) { for (const c of S.companies) if (c.charter === 'monopoly') { c.charter = 'none'; c.charterCd = 52; } addTimed(S, 'ig_petite', 2, 52, '독점 해체'); addTimed(S, 'ig_unions', 1, 52, '독점 해체'); addTimed(S, 'ig_industrialists', -2, 52, '독점 해체'); },
+    trust_keep(S) { S.stability -= 4; addTimed(S, 'ig_industrialists', 1.5, 52, '독점 옹호'); addTimed(S, 'ig_petite', -1.5, 52, '독점 옹호'); },
+    ipo_yes(S) { S.pool += weeklyRev(S) * 5; },
+    ipo_no(S) { S.stability += 1; },
     // 외교 제안
     prop_accept(S) { const p = S.pending; signTreaty(S, p.nation, p.treaty); },
     prop_decline(S) { const p = S.pending; S.nations[p.nation].rel -= 5; }
@@ -1029,6 +1144,36 @@ const SIM = (() => {
       S.b[id].pm[gi] = pi;
     },
     toggleSub(S, id) { S.b[id].sub = !S.b[id].sub; },
+    found(S, type, state) {
+      const c = canFound(S, type, state);
+      if (!c.ok) return c;
+      if (state) S.treasury -= c.cost; else S.pool -= c.cost;
+      const T = COMPANY_TYPES[type];
+      const used = new Set((S.companies || []).map(x => x.name));
+      const name = (T.names.find(n => !used.has(n)) || T.name) + (state ? ' (국영)' : '');
+      const co = { id: S.coSeq++, type, name, state: !!state, ind: freeIndustries(S, type), prosperity: 50, cash: c.cost * 0.4, charter: 'none', charterCd: 0, founded: S.week, last: null };
+      S.companies.push(co);
+      log(S, 'econ', `${co.name}이(가) 설립됐습니다 — ${co.ind.map(b => BUILDINGS[b].name).join(', ')}`, 'good');
+      return { ok: true };
+    },
+    disband(S, id) {
+      const i = S.companies.findIndex(c => c.id === id);
+      if (i < 0) return;
+      const c = S.companies[i];
+      if (c.state) S.treasury += Math.max(0, c.cash); else S.pool += Math.max(0, c.cash);
+      S.privQueue = S.privQueue.filter(q => q.co !== id);
+      S.companies.splice(i, 1);
+      if (!c.state) addTimed(S, 'ig_industrialists', -1, 52, '기업 해산');
+      log(S, 'econ', `${c.name}을(를) 해산했습니다.`, 'warn');
+    },
+    setCharter(S, id, ch) {
+      const c = S.companies.find(x => x.id === id);
+      if (!c || c.charter === ch) return { ok: false };
+      if (c.charterCd > 0) return { ok: false, why: `${c.charterCd}주 뒤에 바꿀 수 있습니다` };
+      c.charter = ch; c.charterCd = 52;
+      log(S, 'econ', `${c.name}에 「${CHARTERS[ch].name}」 특권을 줬습니다.`, '');
+      return { ok: true };
+    },
     develop(S, r) {
       const c = canDevelop(S, r);
       if (!c.ok) return c;
@@ -1176,7 +1321,8 @@ const SIM = (() => {
     create, tick, A, spec, canBuild, resUsed, queued, techAvailable, techCost, known, goodOk, buildingOk, lawOk,
     lawSupport, lawChance, influence, attitude, acceptance, foreignPrice, treatyTariffMult, routeConvoy, rankTier,
     nationScore, dateStr, dateOf, year, fmt, mods, constructionPointCost, creditLimit, clamp, isState,
-    scaleBonus, cycleLabel, devCost, canDevelop, ownershipValue
+    scaleBonus, cycleLabel, devCost, canDevelop, ownershipValue,
+    companyOf, coThroughput, companySlots, companyFoundCost, canFound, freeIndustries
   };
 })();
 if (typeof module !== 'undefined') module.exports = SIM;
