@@ -1,0 +1,1085 @@
+'use strict';
+/* 산업의 세기 — 시뮬레이션. DOM 없이 돌아가므로 node로 밸런스를 시험할 수 있다(tools/century_sim.js).
+   한 틱 = 1주. 순서: 효과 집계 → 고용 → 생산 → 인구 소득·소비 → 무역 → 시장 가격 → 재정 → 건설 → 정치 → 인구·문해율 → 연구 → 외교 → 사건 */
+
+const SIM = (() => {
+  const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+  const rnd = () => Math.random();
+  const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
+
+  /* ── 날짜 ─────────────────────────────── */
+  function dateOf(week) {
+    const d = new Date(Date.UTC(START_YEAR, 0, 1) + week * 7 * 864e5);
+    return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() };
+  }
+  const dateStr = w => { const t = dateOf(w); return `${t.y}년 ${t.m}월 ${t.d}일`; };
+  const year = S => dateOf(S.week).y;
+
+  /* ── 기록 ─────────────────────────────── */
+  function log(S, cat, t, cls) {
+    if (S._warm) return;
+    S.log.push({ w: S.week, cat, t, c: cls || '' });
+    if (S.log.length > 250) S.log.splice(0, S.log.length - 250);
+  }
+
+  /* ── 효과(모디파이어) 집계 ─────────────── */
+  function mods(S) {
+    const m = {};
+    const add = o => { for (const k in o) m[k] = (m[k] || 0) + o[k]; };
+    for (const g in S.laws) add(LAWS[g].opts[S.laws[g]].mod || {});
+    for (const t in S.techs) if (TECHS[t].mod) add(TECHS[t].mod);
+    for (const x of S.timed) add({ [x.key]: x.val });
+    for (const n in S.nations) {
+      const N = S.nations[n], T = N.treaties;
+      if (T.research) add({ innovMult: NATIONS[n].gdpX >= 1 ? 0.12 : 0.08 });
+      if (T.nonaggr) add({ stability: 1 });
+      if (T.alliance) add({ prestige: 10 });
+      if (T.customs) add({ convoys: 20 });
+    }
+    return m;
+  }
+  const M = (S, k) => S._m[k] || 0;
+
+  /* ── 해금 ─────────────────────────────── */
+  const known = (S, t) => !t || !!S.techs[t];
+  const goodOk = (S, g) => known(S, GOODS[g].unlock);
+  const buildingOk = (S, b) => known(S, BUILDINGS[b].unlock);
+  const lawOk = (S, g, o) => known(S, LAWS[g].opts[o].unlock);
+  function techAvailable(S, t) { return !S.techs[t] && TECHS[t].req.every(r => S.techs[r]); }
+  function techCost(S, t) {
+    const T = TECHS[t];
+    let c = ERA_COST[T.era];
+    // 다른 나라들이 이미 알고 있는 시대의 기술은 싸진다
+    const eraYear = START_YEAR + (T.era - 1) * 15;
+    if (year(S) >= eraYear + 12) c *= 0.75;
+    return Math.round(c);
+  }
+
+  /* ── 건물 사양(선택한 생산 방식 합산) ─── */
+  function spec(S, id) {
+    const B = BUILDINGS[id], st = S.b[id];
+    const r = { in: {}, out: {}, jobs: {}, special: {}, pms: [] };
+    B.groups.forEach((g, gi) => {
+      const pm = g.pms[st.pm[gi]] || g.pms[0];
+      r.pms.push(pm);
+      for (const k in pm.in || {}) r.in[k] = (r.in[k] || 0) + pm.in[k];
+      for (const k in pm.out || {}) r.out[k] = (r.out[k] || 0) + pm.out[k];
+      for (const k in pm.jobs || {}) r.jobs[k] = (r.jobs[k] || 0) + pm.jobs[k];
+      for (const k in pm.special || {}) r.special[k] = (r.special[k] || 0) + pm.special[k];
+    });
+    for (const k in r.jobs) if (r.jobs[k] < 0) r.jobs[k] = 0;
+    return r;
+  }
+  const isState = (id) => BUILDINGS[id].owner === 'state';
+  function resUsed(S, res) {
+    let n = 0;
+    for (const id in BUILDINGS) if (BUILDINGS[id].res === res) n += S.b[id].levels + queued(S, id);
+    return n;
+  }
+  function queued(S, id) {
+    let n = 0;
+    for (const q of S.queue) if (q.b === id) n++;
+    for (const q of S.privQueue) if (q.b === id) n++;
+    return n;
+  }
+  function canBuild(S, id) {
+    const B = BUILDINGS[id];
+    if (!buildingOk(S, id)) return { ok: false, why: '기술 필요: ' + TECHS[B.unlock].name };
+    if (B.res && resUsed(S, B.res) >= S.res[B.res]) return { ok: false, why: RESOURCES[B.res] + ' 부족 (' + S.res[B.res] + ' 중 모두 사용)' };
+    return { ok: true };
+  }
+
+  /* ── 새 게임 ──────────────────────────── */
+  function create(name) {
+    const S = {
+      v: 1, name: name || '아르덴 왕국', week: 0, speed: 1,
+      treasury: 60000, taxLevel: 2, pop: START_POP, literacy: 0.18, wageIdx: 1,
+      res: Object.assign({}, START_RES), b: {}, prices: {}, ratio: {}, world: {}, consTax: {},
+      laws: Object.assign({}, START_LAWS), enacting: null,
+      gov: { landowners: true, devout: true, armed: true }, govCooldown: 0,
+      techs: {}, research: null, researchProg: 0, techQueue: [],
+      queue: [], privQueue: [], pool: 20000, prestige: 0,
+      routes: [], routeSeq: 1, nations: {}, loans: [],
+      timed: [], log: [], hist: [], goals: {}, pending: null,
+      nextEvent: 30 + Math.floor(rnd() * 20), nextProposal: 40 + Math.floor(rnd() * 30),
+      stability: 60, legitimacy: 50, approval: {}, clout: {}, rank: 6, stats: {}, startGdp: 1
+    };
+    for (const t of START_TECHS) S.techs[t] = true;
+    for (const id in BUILDINGS) S.b[id] = { levels: START_BUILDINGS[id] || 0, pm: BUILDINGS[id].groups.map((g, i) => (START_PM[id] || [])[i] || 0), activity: 1, sub: false, stateLv: 0, last: null };
+    for (const g in GOODS) { S.prices[g] = GOODS[g].base; S.ratio[g] = 1; S.world[g] = 1; }
+    for (const g of START_CONS_TAX) S.consTax[g] = true;
+    for (const n in NATIONS) S.nations[n] = { rel: NATIONS[n].rel, treaties: {}, improving: false, embargo: false, aiEmbargo: false, gdp: 0, army: 0 };
+    // 시작 시장이 자리 잡도록 미리 돌린다
+    S._warm = true;
+    for (let i = 0; i < 60; i++) tick(S);
+    S._warm = false;
+    S.week = 0; S.hist = []; S.timed = [];
+    S.treasury = 60000; S.pool = 20000;
+    S.startGdp = S.stats.gdp;
+    for (const n in NATIONS) {
+      S.nations[n].gdp = S.startGdp * NATIONS[n].gdpX;
+      S.nations[n].army = Math.max(50, S.stats.army) * NATIONS[n].armyX;
+    }
+    computeRank(S);
+    S.queue = []; S.privQueue = [];
+    log(S, 'sys', `${dateStr(0)}, ${S.name}의 새 시대가 열렸습니다. 산업을 일으켜 열강의 반열에 오르십시오.`, 'good');
+    log(S, 'sys', '도움말: 건물 탭에서 건설하고, 법 탭에서 개혁하며, 기술 탭에서 연구를 고르세요.', '');
+    record(S);
+    return S;
+  }
+
+  /* ── 한 주 진행 ───────────────────────── */
+  function tick(S) {
+    S._m = mods(S);
+    const st = { goods: {}, budget: { inc: {}, exp: {} } };
+    for (const g in GOODS) st.goods[g] = { prod: 0, imp: 0, pop: 0, bld: 0, exp: 0, sup: 0, dem: 0 };
+    const G = st.goods;
+
+    /* 노동 인구와 자격 */
+    const L = S.literacy;
+    const share = clamp(1 / POP_PER_WORKER + M(S, 'workforce'), 0.3, 0.55);
+    const W = S.pop * share;
+    const cap = {
+      machinists: W * (0.04 + 0.22 * L), clerks: W * 0.12 * L, bureaucrats: W * 0.05 * L,
+      engineers: W * 0.05 * L * L, academics: W * 0.03 * L * L, officers: W * (0.003 + 0.012 * L),
+      shopkeepers: W * 0.05, aristocrats: W * 0.02, capitalists: W * 0.02
+    };
+    const hiredTot = {};
+    let remaining = W;
+
+    /* 인프라·안정도에 따른 생산 배수 */
+    const stabF = S.stability < 30 ? 1 - (30 - S.stability) / 100 : S.stability > 70 ? 1.03 : 1;
+    const infraF = S._infraRatio == null ? 1 : 0.7 + 0.3 * Math.min(1, S._infraRatio);
+
+    /* 고용: 국가 시설 먼저, 그다음 지난주 이윤이 높은 순 */
+    const ids = Object.keys(BUILDINGS).filter(id => S.b[id].levels > 0);
+    const order = ids.slice().sort((a, b) => prio(S, b) - prio(S, a));
+    const R = {};
+    for (const id of order) {
+      const b = S.b[id], sp = spec(S, id);
+      const act = id === 'construction' ? clamp(S._constrUtil == null ? 1 : S._constrUtil + 0.1, 0.15, 1) : isState(id) || b.sub ? 1 : b.activity;
+      let wantW = 0, gotW = 0;
+      const hired = {};
+      for (const p in sp.jobs) {
+        const want = sp.jobs[p] * b.levels * act;
+        let can = Math.min(want, remaining);
+        if (cap[p] != null) can = Math.min(can, Math.max(0, cap[p] - (hiredTot[p] || 0)));
+        hired[p] = can; hiredTot[p] = (hiredTot[p] || 0) + can; remaining -= can;
+        const wt = PROFS[p].wage; wantW += want * wt; gotW += can * wt;
+      }
+      R[id] = { sp, hired, staff: wantW > 0 ? gotW / wantW : 0, act };
+    }
+    const employed = W - remaining;
+
+    /* 자급농·실업자 */
+    let arUsed = 0;
+    for (const id in BUILDINGS) if (BUILDINGS[id].res === 'arable') arUsed += S.b[id].levels;
+    const peasantSlots = W * 0.68 + Math.max(0, S.res.arable - arUsed) * 40000;
+    const idle = remaining;
+    const peasants = Math.min(idle, peasantSlots);
+    const unemployed = idle - peasants;
+
+    /* 생산 */
+    const out = {}; // special 합계
+    let gdpW = 0, vaSum = 0, vaWorkers = 0;
+    const constrNeed = S.queue.length + S.privQueue.length > 0;
+    for (const id of order) {
+      const r = R[id], b = S.b[id], sp = r.sp, B = BUILDINGS[id];
+      const base = b.levels * r.act * r.staff;
+      // 투입재 충족률(가치 가중)
+      let fv = 0, tv = 0;
+      for (const g in sp.in) { const v = sp.in[g] * GOODS[g].base; tv += v; fv += v * S.ratio[g]; }
+      const fin = tv > 0 ? fv / tv : 1;
+      let util = 1;
+      if (id === 'construction') util = r.act > 0 ? clamp((S._constrUtil == null ? 1 : S._constrUtil) / r.act, 0, 1) : 0;
+      let pm = 1 + M(S, 'prod') + M(S, 'prod_' + B.cat);
+      const eff = base * (0.35 + 0.65 * fin) * stabF * (isState(id) ? 1 : infraF) * pm;
+      r.in = {}; r.out = {}; r.fin = fin;
+      let inCost = 0, rev = 0;
+      for (const g in sp.in) {
+        const q = sp.in[g] * base * util * (id === 'barracks' && S.techs.m_logistics ? 0.9 : 1);
+        r.in[g] = q; G[g].bld += q; inCost += q * S.prices[g] * S.ratio[g];
+      }
+      for (const g in sp.out) {
+        const q = sp.out[g] * eff * (1 + M(S, 'out_' + g));
+        r.out[g] = q; G[g].prod += q; rev += q * S.prices[g];
+      }
+      for (const k in sp.special) {
+        // 인프라·수송선은 시설이 있는 것만으로 제공(가동률 무관)
+        const amt = k === 'infra' || k === 'convoys' ? b.levels * (0.5 + 0.5 * r.staff) : base * (0.35 + 0.65 * fin);
+        out[k] = (out[k] || 0) + sp.special[k] * amt;
+      }
+      let wages = 0;
+      for (const p in r.hired) wages += r.hired[p] * BASE_WAGE * S.wageIdx * PROFS[p].wage;
+      r.rev = rev; r.inCost = inCost; r.wages = wages; r.profit = rev - inCost - wages;
+      gdpW += rev;
+      if (!isState(id)) { vaSum += rev - inCost; vaWorkers += sum(r.hired); }
+    }
+
+    /* 국가 시설 산출 */
+    // 건설 부문은 일감만큼만 고용하므로, 능력치는 전원 고용을 가정해 계산한다
+    const cs = S.b.construction, csR = R.construction;
+    S._constrCap = cs.levels > 0 && csR ? (spec(S, 'construction').special.construction || 0) * cs.levels * (csR.staff || 0) * (0.35 + 0.65 * csR.fin) * (1 + M(S, 'constrMult')) : 0;
+    const bureauSup = (out.bureaucracy || 0) * (1 + M(S, 'bureauMult')) + 20;
+    const bureauDem = S.pop / 1e5 * 1.5 * (1 + M(S, 'bureauDemand')) + countTreaties(S) * 2;
+    const taxEff = 0.5 + 0.5 * Math.min(1, bureauSup / bureauDem);
+    const infraSup = 30 + M(S, 'infra') + (out.infra || 0);
+    let infraDem = 0;
+    for (const id of ids) if (!isState(id)) infraDem += S.b[id].levels * 0.6;
+    S._infraRatio = infraDem > 0 ? infraSup / infraDem : 1;
+    const army = (out.army || 0) * (1 + M(S, 'armyMult'));
+    const innovation = (20 + (out.innovation || 0) + L * 40) * (1 + M(S, 'innovMult'));
+    const convoySup = (6 + (out.convoys || 0) + M(S, 'convoys')) * Math.max(0.1, 1 + M(S, 'convoyMult'));
+
+    /* 임금 수준: 민간 부가가치의 일부 + 노동 시장 압박 */
+    const vaPer = vaWorkers > 0 ? vaSum / vaWorkers : BASE_WAGE;
+    const tight = 1 + Math.max(0, employed / W - 0.55) * 1.5 - Math.min(0.5, (S._unempRate || 0) * 2);
+    const wageTarget = clamp(vaPer * 0.55 / BASE_WAGE * tight, M(S, 'wageFloor') || 0.6, 8);
+    S.wageIdx += (wageTarget - S.wageIdx) * 0.03;
+
+    /* 소유·배당 */
+    const nationalize = M(S, 'nationalize') > 0;
+    const divTax = Math.max(0, M(S, 'tax_div') * (1 + M(S, 'taxDivMult'))) * TAX_LEVELS[S.taxLevel].mult;
+    const reinvest = clamp(M(S, 'reinvest'), 0, 0.6);
+    const income = {}; for (const p in PROFS) income[p] = 0;
+    let govCost = 0, stateProfit = 0, subsidy = 0, divTaxInc = 0, poolIn = 0;
+    for (const id of order) {
+      const r = R[id], b = S.b[id], B = BUILDINGS[id];
+      for (const p in r.hired) income[p] += r.hired[p] * BASE_WAGE * S.wageIdx * PROFS[p].wage;
+      if (B.owner === 'state') {
+        if (id !== 'construction') govCost += r.inCost + r.wages; else govCost += r.wages;
+        continue;
+      }
+      let profit = r.profit;
+      if (profit < 0 && b.sub) { subsidy += -profit; profit = 0; }
+      if (profit > 0) {
+        const stShare = nationalize ? 1 : b.levels > 0 ? Math.min(1, b.stateLv / b.levels) : 0;
+        stateProfit += profit * stShare;
+        const priv = profit * (1 - stShare);
+        const tx = priv * divTax; divTaxInc += tx;
+        const net = priv - tx;
+        poolIn += net * reinvest;
+        income[B.owner] += net * (1 - reinvest);
+      }
+      // 가동률: 적자면 줄이고 흑자면 늘린다
+      if (!b.sub) {
+        const margin = r.rev > 0 ? r.profit / r.rev : -1;
+        if (margin < -0.02) b.activity = Math.max(0.2, b.activity - 0.03);
+        else if (margin > 0.04) b.activity = Math.min(1, b.activity + 0.03);
+      } else b.activity = 1;
+    }
+
+    /* 복지 */
+    const welfare = M(S, 'welfare'), pension = M(S, 'pension');
+    const welfareCost = (unemployed + peasants * 0.5) * welfare + pension * (employed + idle) * 0.3;
+    income.unemployed += unemployed * welfare;
+    income.peasants += peasants * (0.034 + welfare * 0.5);
+    if (pension) for (const p of ['laborers', 'farmers', 'soldiers', 'machinists']) income[p] += (hiredTot[p] || 0) * pension * 0.3;
+    // 투자 협정: 외국 자본 유입
+    for (const n in S.nations) if (S.nations[n].treaties.investment) poolIn += S.nations[n].gdp / 52 * 0.0015;
+
+    /* 직업별 인원 */
+    const workers = Object.assign({}, hiredTot);
+    workers.peasants = peasants; workers.unemployed = unemployed;
+    for (const p in PROFS) workers[p] = workers[p] || 0;
+
+    /* 세금과 소비 */
+    const tl = TAX_LEVELS[S.taxLevel];
+    const taxRate = { lower: M(S, 'tax_lower') * tl.mult, middle: M(S, 'tax_middle') * tl.mult, upper: M(S, 'tax_upper') * tl.mult };
+    let incomeTax = 0;
+    const spend = { lower: 0, middle: 0, upper: 0 };
+    const spendP = {};
+    for (const p in PROFS) {
+      const s = PROFS[p].strata;
+      let inc = income[p];
+      // 자급농 소득 중 60%는 스스로 먹는 곡물(시장 밖)
+      const cash = p === 'peasants' ? inc * 0.4 : inc;
+      const tx = p === 'peasants' ? inc * taxRate.lower : p === 'unemployed' ? 0 : cash * taxRate[s];
+      incomeTax += tx;
+      const sp = (cash - tx) * SPEND_RATE[s];
+      spendP[p] = sp; spend[s] += sp;
+      if (s === 'upper') poolIn += (cash - tx - sp) * reinvest * 0.5;
+    }
+    incomeTax *= taxEff; divTaxInc *= taxEff;
+    // 쌓이기만 하는 투자 자금 일부는 상류층 소비로 흘러나온다
+    const leak = S._warm ? 0 : Math.max(0, S.pool) * 0.006;
+    S.pool -= leak; spend.upper += leak;
+
+    /* 소비 수요(계층별) */
+    const consRate = 0.15 * tl.mult;
+    let consTaxInc = 0;
+    const realBy = { lower: 0, middle: 0, upper: 0 };
+    const needUse = {};
+    for (const s of ['lower', 'middle', 'upper']) {
+      const cats = NEEDS.filter(n => Object.keys(n.goods).some(g => goodOk(S, g)) && n.share[s] > 0);
+      const tot = cats.reduce((a, n) => a + n.share[s], 0);
+      needUse[s] = {};
+      for (const n of cats) {
+        const budget = spend[s] * n.share[s] / tot;
+        const gs = Object.keys(n.goods).filter(g => goodOk(S, g));
+        const eff = g => S.prices[g] * (S.consTax[g] ? 1 + consRate : 1);
+        const w = gs.map(g => n.goods[g] * Math.pow(GOODS[g].base / eff(g), 2));
+        const ws = w.reduce((a, b) => a + b, 0);
+        let got = 0, want = 0;
+        gs.forEach((g, i) => {
+          const q = budget * w[i] / ws / eff(g);
+          G[g].pop += q;
+          const qGot = q * S.ratio[g];
+          if (S.consTax[g]) consTaxInc += qGot * S.prices[g] * consRate;
+          realBy[s] += qGot * GOODS[g].base;
+          got += qGot * GOODS[g].base; want += q * GOODS[g].base;
+        });
+        needUse[s][n.id] = want > 0 ? got / want : 1;
+      }
+    }
+    consTaxInc *= taxEff;
+
+    /* 생활 수준 */
+    const solMod = { lower: M(S, 'sol_lower'), middle: M(S, 'sol_middle'), upper: 0 };
+    const sol = {}, solP = {};
+    for (const s of ['lower', 'middle', 'upper']) {
+      let popS = 0; for (const p in PROFS) if (PROFS[p].strata === s) popS += workers[p] * POP_PER_WORKER;
+      sol[s] = 0;
+      for (const p in PROFS) {
+        if (PROFS[p].strata !== s) continue;
+        const pp = workers[p] * POP_PER_WORKER;
+        if (pp < 1) { solP[p] = null; continue; }
+        let real = spend[s] > 0 ? realBy[s] * spendP[p] / spend[s] / pp : 0;
+        if (p === 'peasants') real += income.peasants * 0.6 / pp;
+        const v = clamp(5 + 4.5 * Math.log2(Math.max(real, 1e-6) / SOL_REF) + solMod[s] + tl.sol, 0, 60);
+        solP[p] = v; sol[s] += v * pp;
+      }
+      sol[s] = popS > 0 ? sol[s] / popS : 0;
+    }
+
+    /* 무역로 */
+    const tarImp = M(S, 'tarImp'), tarExp = M(S, 'tarExp');
+    let convoyDem = 0;
+    for (const rt of S.routes) convoyDem += rt.level * routeConvoy(S, rt);
+    const convoyF = convoyDem > 0 ? Math.min(1, convoySup / convoyDem) : 1;
+    let tariffInc = 0, tradeProfit = 0;
+    for (const rt of S.routes) {
+      const N = S.nations[rt.nation];
+      const blocked = N.embargo || N.aiEmbargo;
+      const q = blocked ? 0 : rt.level * TRADE_UNIT * convoyF;
+      const fp = foreignPrice(S, rt.nation, rt.good);
+      const dp = S.prices[rt.good];
+      const tm = treatyTariffMult(S, rt.nation);
+      const transport = N.treaties.customs ? 0.05 : 0.1;
+      let profit;
+      if (rt.dir === 'imp') {
+        G[rt.good].imp += q;
+        const tar = q * dp * tarImp * tm;
+        profit = q * dp - q * fp * (1 + transport) - tar;
+        tariffInc += tar;
+      } else {
+        G[rt.good].exp += q;
+        const tar = q * dp * tarExp * tm;
+        profit = q * fp * (1 - NATIONS[rt.nation].tariff * tm) - q * dp - q * fp * transport - tar;
+        tariffInc += tar;
+      }
+      rt.q = q; rt.profit = profit; rt.fp = fp;
+      tradeProfit += Math.max(0, profit);
+      if (profit < 0 && q > 0) rt.loss = (rt.loss || 0) + 1; else rt.loss = 0;
+    }
+    tariffInc *= taxEff * (1 + M(S, 'tariffEff'));
+    income.capitalists += tradeProfit * 0.5;
+    // 손해 보는 무역로는 상인들이 줄인다
+    for (const rt of S.routes.slice()) {
+      if (rt.loss >= 8) {
+        rt.loss = 0; rt.level--;
+        log(S, 'econ', `${GOODS[rt.good].name} ${rt.dir === 'imp' ? '수입' : '수출'}로(${NATIONS[rt.nation].name})가 손해를 봐서 규모를 줄였습니다.`, 'warn');
+        if (rt.level <= 0) S.routes.splice(S.routes.indexOf(rt), 1);
+      }
+    }
+
+    /* 시장 가격 */
+    for (const g in G) {
+      const x = G[g];
+      x.sup = x.prod + x.imp; x.dem = x.pop + x.bld + x.exp;
+      let target = GOODS[g].base;
+      if (x.sup > 0 || x.dem > 0) {
+        const d = (x.dem - x.sup) / Math.max(x.dem, x.sup);
+        target = GOODS[g].base * (1 + 0.75 * Math.tanh(1.8 * d));
+      }
+      S.prices[g] += (target - S.prices[g]) * 0.2;
+      S.ratio[g] = x.dem > 0 ? Math.min(1, x.sup / x.dem) : 1;
+      // 수출 수요는 국내가 먼저 채운 뒤에
+    }
+
+    /* 건설 */
+    let constrUsed = 0, govConstrPts = 0, privConstrPts = 0;
+    const capPts = S._constrCap;
+    const privShare = S.privQueue.length ? (S.queue.length ? clamp(M(S, 'privShare'), 0, 1) : 1) : 0;
+    let privPts = capPts * privShare, govPts = capPts - privPts;
+    const ptCost = constructionPointCost(S);
+    // 빚이 한도를 넘으면 정부 건설 중단
+    const credit = creditLimit(S);
+    if (S.treasury < -credit) govPts = 0;
+    if (S.pool <= 0) privPts = 0;
+    govConstrPts = advanceQueue(S, S.queue, govPts, 'gov');
+    privConstrPts = advanceQueue(S, S.privQueue, privPts, 'priv');
+    constrUsed = govConstrPts + privConstrPts;
+    S._constrUtil = capPts > 0 ? constrUsed / capPts : 0;
+    const govConstrCost = govConstrPts * ptCost, privConstrCost = privConstrPts * ptCost;
+    S.pool += poolIn - privConstrCost;
+
+    /* 교육·보건 */
+    const eduCost = S.pop * M(S, 'eduCost');
+    const healthCost = S.pop * M(S, 'healthCost');
+
+    /* 이자·차관 */
+    const debt = Math.max(0, -S.treasury);
+    const interest = debt * (0.05 + M(S, 'interest')) / 52;
+    let loanInt = 0;
+    for (const ln of S.loans) loanInt += ln.amount * 0.06 / 52;
+
+    /* 재정 */
+    const inc = st.budget.inc, exp = st.budget.exp;
+    inc['소득세'] = incomeTax; inc['배당세'] = divTaxInc; inc['소비세'] = consTaxInc; inc['관세'] = tariffInc; inc['국영 기업 이윤'] = stateProfit;
+    exp['정부 시설'] = govCost; exp['건설'] = govConstrCost; exp['교육'] = eduCost; exp['보건'] = healthCost;
+    exp['복지'] = welfareCost; exp['보조금'] = subsidy; exp['이자'] = interest + loanInt;
+    const net = sum(inc) - sum(exp);
+    S.treasury += net;
+    st.budget.net = net;
+
+    /* 채무 불이행 */
+    if (S.treasury < -credit * 1.25 && !S._warm) {
+      S.treasury = -credit * 0.6;
+      S.stability = Math.max(0, S.stability - 25);
+      S.prestige -= 30;
+      addTimed(S, 'prod', -0.1, 52, '채무 불이행 후유증');
+      log(S, 'pol', '국가가 채무 불이행을 선언했습니다! 빚 일부가 탕감됐지만 안정도와 위신이 폭락했습니다.', 'bad');
+    }
+
+    /* 통계 저장 */
+    S._unempRate = unemployed / W;
+    st.W = W; st.employed = employed; st.peasants = peasants; st.unemployed = unemployed; st.workers = workers;
+    st.cap = cap; st.sol = sol; st.solP = solP; st.income = income; st.spend = spend; st.needUse = needUse;
+    st.gdpW = gdpW + peasants * 0.034; st.gdp = st.gdpW * 52;
+    st.innovation = innovation; st.army = army; st.bureauSup = bureauSup; st.bureauDem = bureauDem; st.taxEff = taxEff;
+    st.infraSup = infraSup; st.infraDem = infraDem; st.convoySup = convoySup; st.convoyDem = convoyDem;
+    st.constrCap = capPts; st.constrUsed = constrUsed; st.ptCost = ptCost; st.credit = credit;
+    st.wageTarget = wageTarget; st.poolIn = poolIn;
+    st.taxRate = taxRate; st.divTax = divTax;
+    for (const id of order) {
+      const r = R[id];
+      S.b[id].last = { hired: r.hired, staff: r.staff, fin: r.fin, in: r.in, out: r.out, rev: r.rev, inCost: r.inCost, wages: r.wages, profit: r.profit, act: r.act };
+    }
+    for (const id in S.b) if (S.b[id].levels === 0) S.b[id].last = null;
+    S.stats = st;
+
+    politics(S);
+    population(S);
+    research(S);
+    diplomacy(S);
+    privateInvest(S);
+    S.timed = S.timed.filter(x => x.until > S.week);
+    if (!S._warm) {
+      events(S);
+      if (S.week % 4 === 0) { computeRank(S); record(S); checkGoals(S); }
+    }
+    S.week++;
+  }
+
+  function prio(S, id) {
+    if (isState(id)) return 1e9 + (id === 'admin' ? 3 : id === 'construction' ? 2 : 1);
+    const l = S.b[id].last;
+    if (!l) return 0;
+    const w = sum(l.hired) || 1;
+    return (l.rev - l.inCost) / w;
+  }
+
+  /* ── 건설 진행 ────────────────────────── */
+  function advanceQueue(S, Q, pts, who) {
+    let used = 0;
+    while (pts > 0.001 && Q.length) {
+      const q = Q[0], need = BUILDINGS[q.b].cost - q.prog;
+      const use = Math.min(need, pts);
+      q.prog += use; pts -= use; used += use;
+      if (q.prog >= BUILDINGS[q.b].cost - 1e-6) {
+        Q.shift();
+        const b = S.b[q.b];
+        b.levels++;
+        if (b.levels === 1) b.activity = 1;
+        if (who === 'gov' && !isState(q.b) && M(S, 'govOwn') > 0) b.stateLv++;
+        if (!S._warm) log(S, 'build', `${BUILDINGS[q.b].name} 건설 완료 (${b.levels}레벨)${who === 'priv' ? ' — 민간 투자' : ''}`, who === 'priv' ? '' : 'good');
+      }
+    }
+    return used;
+  }
+  function constructionPointCost(S) {
+    const sp = spec(S, 'construction');
+    let c = 0;
+    for (const g in sp.in) c += sp.in[g] * S.prices[g];
+    return c / (sp.special.construction || 1) / (1 + M(S, 'constrMult'));
+  }
+  function creditLimit(S) {
+    return Math.max(50000, (S.stats.gdp || S.startGdp) * 0.25 * (1 + M(S, 'creditMult')));
+  }
+
+  /* ── 민간 투자 ────────────────────────── */
+  function privateInvest(S) {
+    if (S._warm) return;
+    if (M(S, 'privShare') <= 0) return;
+    const maxQ = 1 + Math.floor((S._constrCap || 0) * (S.queue.length ? M(S, 'privShare') : 1) / 120);
+    for (let k = 0; k < 3 && S.privQueue.length < maxQ; k++) if (!pickInvest(S)) break;
+  }
+  function pickInvest(S) {
+    let committed = 0;
+    for (const q of S.privQueue) committed += (BUILDINGS[q.b].cost - q.prog);
+    const ptCost = constructionPointCost(S);
+    let best = null, bestScore = 0;
+    for (const id in BUILDINGS) {
+      const B = BUILDINGS[id];
+      if (B.owner === 'state' || !canBuild(S, id).ok) continue;
+      const cost = B.cost * ptCost;
+      if (S.pool - committed * ptCost < cost * 0.6) continue;
+      // 지난주 실적(없으면 기준가로 추정)
+      const sp = spec(S, id);
+      let rev = 0, inc = 0;
+      for (const g in sp.out) { if (!goodOk(S, g)) { rev = -1e9; break; } rev += sp.out[g] * S.prices[g]; }
+      for (const g in sp.in) { if (!goodOk(S, g)) { rev = -1e9; break; } inc += sp.in[g] * S.prices[g] * (S.ratio[g] < 0.8 ? 2 : 1); }
+      let wages = 0;
+      for (const p in sp.jobs) wages += sp.jobs[p] * BASE_WAGE * S.wageIdx * PROFS[p].wage;
+      const profit = rev - inc - wages;
+      const b = S.b[id];
+      if (b.levels > 0 && b.activity < 0.9) continue;
+      // 이미 짓고 있으면 그만큼 공급이 늘 것을 감안
+      const pend = S.privQueue.filter(q => q.b === id).length + S.queue.filter(q => q.b === id).length;
+      let over = false;
+      for (const g in sp.out) { const x = S.stats.goods && S.stats.goods[g]; if (x && x.dem > 0 && (x.sup + sp.out[g] * (pend + 1)) / x.dem > 1.15) over = true; }
+      if (over) continue;
+      const score = profit / B.cost;
+      if (score > bestScore) { bestScore = score; best = id; }
+    }
+    if (best && bestScore > 0.08) { S.privQueue.push({ b: best, prog: 0 }); return true; }
+    return false;
+  }
+
+  /* ── 정치 ─────────────────────────────── */
+  function politics(S) {
+    const st = S.stats, L = S.literacy;
+    const vote = LAWS.power.opts[S.laws.power].vote;
+    const igMult = {
+      unions: 1 + M(S, 'unionMult'), devout: 1 + M(S, 'devoutMult'),
+      intelligentsia: S.laws.education === 'public' ? 1.3 : 1, armed: S.laws.army === 'conscription' ? 1.2 : 1
+    };
+    const raw = {};
+    let tot = 0;
+    for (const ig in IGS) {
+      let v = 0;
+      for (const p in IGS[ig].members) {
+        const s = PROFS[p].strata;
+        const pp = (st.workers[p] || 0) * POP_PER_WORKER;
+        const solF = clamp((st.solP[p] || 8) / 12, 0.5, 2.5);
+        const litF = s === 'lower' ? 0.5 + L : 1;
+        v += pp * IGS[ig].members[p] * STRATA_POWER[s] * vote[s] * solF * litF;
+      }
+      raw[ig] = v * (igMult[ig] || 1); tot += raw[ig];
+    }
+    for (const ig in IGS) S.clout[ig] = tot > 0 ? raw[ig] / tot : 0;
+
+    // 지지도
+    for (const ig in IGS) {
+      let a = 0;
+      for (const g in S.laws) a += (LAWS[g].opts[S.laws[g]].ig || {})[ig] || 0;
+      a = a * 0.8;
+      if (S.gov[ig]) a += 2;
+      // 구성원 생활 수준
+      let sv = 0, sw = 0;
+      for (const p in IGS[ig].members) {
+        const pp = (st.workers[p] || 0) * IGS[ig].members[p];
+        if (st.solP[p] != null) { sv += st.solP[p] * pp; sw += pp; }
+      }
+      if (sw > 0) {
+        const solAvg = sv / sw;
+        const expect = { landowners: 30, industrialists: 30 }[ig] || 13;
+        a += clamp((solAvg - expect) * 0.3, -3, 3);
+      }
+      if (S.enacting) a += ((LAWS[S.enacting.g].opts[S.enacting.o].ig || {})[ig] || 0) * 0.5;
+      a += M(S, 'ig_' + ig);
+      S.approval[ig] = clamp(Math.round(a * 10) / 10, -10, 10);
+    }
+
+    // 정당성
+    let lg = 0, govN = 0;
+    for (const ig in S.gov) if (S.gov[ig]) { lg += S.clout[ig] * 100; govN++; if (S.approval[ig] < -2) lg -= 5; }
+    lg += M(S, 'legit') - Math.max(0, govN - 3) * 5;
+    S.legitimacy = clamp(Math.round(lg), 0, 100);
+
+    // 안정도
+    let tgt = 50;
+    for (const ig in IGS) tgt += S.clout[ig] * S.approval[ig] * 3.5;
+    tgt += M(S, 'stability') + TAX_LEVELS[S.taxLevel].stab;
+    tgt += (S.legitimacy - 40) * 0.15;
+    tgt -= st.unemployed / Math.max(1, st.W) * 40;
+    tgt = clamp(tgt, 0, 100);
+    S.stability += (tgt - S.stability) * 0.06;
+    S.stabTarget = tgt;
+
+    // 법 제정
+    if (S.enacting && !S._warm) {
+      const E = S.enacting;
+      const speed = (100 / 30) * (1 + M(S, 'lawSpeed')) * (0.6 + S.legitimacy / 125);
+      const before = E.prog;
+      E.prog += speed;
+      for (const cp of [25, 50, 75]) {
+        if (before < cp && E.prog >= cp) {
+          const ch = lawChance(S, E.g, E.o);
+          if (rnd() < ch) log(S, 'pol', `「${LAWS[E.g].opts[E.o].name}」 법안이 ${cp}% 고비를 넘겼습니다.`, '');
+          else {
+            E.stalls++; E.prog = cp - 12;
+            if (E.stalls >= 3) {
+              log(S, 'pol', `「${LAWS[E.g].opts[E.o].name}」 법안이 의회에서 끝내 부결됐습니다.`, 'bad');
+              S.enacting = null; addTimed(S, 'legit', -5, 26, '법안 부결');
+              return;
+            }
+            log(S, 'pol', `「${LAWS[E.g].opts[E.o].name}」 법안 논의가 교착 상태에 빠졌습니다 (실패 ${E.stalls}/3).`, 'warn');
+          }
+          break;
+        }
+      }
+      if (E.prog >= 100) {
+        S.laws[E.g] = E.o;
+        log(S, 'pol', `새 법 제정: ${LAWS[E.g].name} → 「${LAWS[E.g].opts[E.o].name}」`, 'good');
+        S.enacting = null;
+        if (E.g === 'tax') trimConsTax(S);
+      }
+    }
+    if (S.govCooldown > 0) S.govCooldown--;
+  }
+  function lawSupport(S, g, o) {
+    let s = 0;
+    for (const ig in IGS) s += S.clout[ig] * ((LAWS[g].opts[o].ig || {})[ig] || 0) * (S.gov[ig] ? 0.5 : 0.2);
+    return s;
+  }
+  function lawChance(S, g, o) { return clamp(0.55 + lawSupport(S, g, o) + (S.legitimacy - 50) / 250, 0.1, 0.95); }
+
+  /* ── 인구·문해율 ─────────────────────── */
+  function population(S) {
+    const st = S.stats;
+    const solAvg = (st.sol.lower * 0.85 + st.sol.middle * 0.12 + st.sol.upper * 0.03);
+    let g = 0.004 + (solAvg - 8) * 0.001 + M(S, 'growth');
+    const ur = st.unemployed / st.W;
+    if (ur > 0.05) g -= (ur - 0.05) * 0.05;
+    if (M(S, 'migration') > 0 && solAvg > 10 && ur < 0.08) g += Math.min(0.005, (solAvg - 10) * 0.001);
+    g = clamp(g, -0.02, 0.03);
+    S.popGrowth = g;
+    S.pop *= 1 + g / 52;
+    const tgt = clamp(0.1 + M(S, 'litTarget') + (S.techs.s_mass_media ? 0.05 : 0), 0.05, 0.98);
+    const rate = 0.0012 * (1 + M(S, 'litRate'));
+    S.literacy += clamp(tgt - S.literacy, -rate, rate);
+    S.litTarget = tgt;
+  }
+
+  /* ── 연구 ─────────────────────────────── */
+  function research(S) {
+    if (S._warm) return;
+    if (!S.research) {
+      const nx = S.techQueue.find(t => techAvailable(S, t));
+      if (nx) { S.research = nx; S.techQueue = S.techQueue.filter(t => t !== nx); }
+      else return;
+    }
+    S.researchProg += S.stats.innovation;
+    const cost = techCost(S, S.research);
+    if (S.researchProg >= cost) {
+      const t = S.research;
+      S.techs[t] = true;
+      S.researchProg -= cost;
+      S.research = null;
+      log(S, 'tech', `기술 개발 완료: ${TECHS[t].name} — ${TECHS[t].desc}`, 'good');
+      if (t === 'p_combustion' && S.res.oil === 0) {
+        S.res.oil = 12;
+        log(S, 'tech', '지질 조사로 유전 12곳을 찾았습니다.', 'good');
+      }
+      if (t === 'p_rubber' && S.res.plantation < 14) {
+        S.res.plantation += 4;
+        log(S, 'tech', '남부 저지대가 고무 재배에 알맞다는 조사 결과가 나왔습니다 (플랜테이션 적지 +4).', 'good');
+      }
+      const nx = S.techQueue.find(x => techAvailable(S, x));
+      if (nx) { S.research = nx; S.techQueue = S.techQueue.filter(x => x !== nx); }
+      else S.researchProg = Math.min(S.researchProg, 500);
+    }
+  }
+
+  /* ── 외교 ─────────────────────────────── */
+  function foreignPrice(S, n, g) {
+    const f = (NATIONS[n].prices[g] || 1) * S.world[g];
+    return GOODS[g].base * f;
+  }
+  function treatyTariffMult(S, n) {
+    const T = S.nations[n].treaties;
+    return T.customs ? 0 : T.trade ? 0.5 : 1;
+  }
+  function routeConvoy(S, rt) {
+    const T = S.nations[rt.nation].treaties;
+    return T.customs || T.trade ? 0.5 : 1;
+  }
+  function countTreaties(S) {
+    let n = 0;
+    for (const k in S.nations) n += Object.keys(S.nations[k].treaties).length;
+    return n;
+  }
+  function influence(S) {
+    const capBy = S.rank <= 3 ? 120 : S.rank <= 6 ? 80 : 50;
+    const cap = capBy + M(S, 'influence');
+    let used = 0;
+    for (const n in S.nations) {
+      const N = S.nations[n];
+      for (const t in N.treaties) used += TREATIES[t].upkeep;
+      if (N.improving) used += 6;
+    }
+    return { cap, used };
+  }
+  function attitude(rel) {
+    return rel >= 60 ? ['우호적', 'good'] : rel >= 25 ? ['협력적', 'good'] : rel >= -10 ? ['중립', ''] : rel >= -40 ? ['경계', 'warn'] : ['적대', 'bad'];
+  }
+  function diplomacy(S) {
+    if (S._warm) return;
+    const routeLv = {};
+    for (const rt of S.routes) routeLv[rt.nation] = (routeLv[rt.nation] || 0) + rt.level;
+    for (const n in S.nations) {
+      const N = S.nations[n], D = NATIONS[n];
+      // 경제 성장
+      N.gdp *= 1 + (D.growth + (rnd() - 0.5) * 0.01) / 52;
+      N.army *= 1 + (0.008 + (rnd() - 0.5) * 0.004) / 52;
+      // 관계 변화
+      let d = (D.rel - N.rel) * 0.004;
+      if (N.improving) d += N.rel < 100 ? 0.7 : 0;
+      if (N.treaties.trade && N.rel < 60) d += 0.05;
+      if (N.treaties.alliance && N.rel < 100) d += 0.08;
+      if (N.treaties.customs && N.rel < 80) d += 0.05;
+      if ((routeLv[n] || 0) > 0 && N.rel < 40) d += Math.min(0.06, routeLv[n] * 0.01);
+      if (N.embargo) d -= 0.3;
+      N.rel = clamp(N.rel + d, -100, 100);
+      // 조약 만료
+      for (const t in N.treaties) {
+        if (N.treaties[t].until <= S.week) {
+          const ac = acceptance(S, n, t, true);
+          if (N.treaties[t].renew && ac.total >= 0 && t !== 'loan') {
+            N.treaties[t].until = S.week + TREATIES[t].years * 52;
+            log(S, 'dip', `${D.name}와(과)의 ${TREATIES[t].name}이(가) 갱신됐습니다.`, '');
+          } else {
+            if (t === 'loan') repayLoan(S, n);
+            delete N.treaties[t];
+            log(S, 'dip', `${D.name}와(과)의 ${TREATIES[t].name}이(가) 만료됐습니다.`, 'warn');
+          }
+        }
+      }
+      // 적대국의 금수 조치
+      if (!N.aiEmbargo && N.rel < -60 && rnd() < 0.01) { N.aiEmbargo = true; log(S, 'dip', `${D.name}이(가) 우리에게 금수 조치를 내렸습니다! 이 나라와의 무역이 막힙니다.`, 'bad'); }
+      if (N.aiEmbargo && N.rel > -30) { N.aiEmbargo = false; log(S, 'dip', `${D.name}이(가) 금수 조치를 풀었습니다.`, 'good'); }
+    }
+    // 영향력 초과 시 관계 개선부터 멈춤
+    const inf = influence(S);
+    if (inf.used > inf.cap) {
+      for (const n in S.nations) if (S.nations[n].improving) { S.nations[n].improving = false; log(S, 'dip', `영향력이 모자라 ${NATIONS[n].name}과(와)의 관계 개선을 멈췄습니다.`, 'warn'); break; }
+    }
+    // 세계 가격 변동
+    for (const g in S.world) {
+      S.world[g] += (1 - S.world[g]) * 0.01 + (rnd() - 0.5) * 0.025;
+      S.world[g] = clamp(S.world[g], 0.7, 1.4);
+    }
+  }
+  function nationScore(S, n) {
+    if (n === 'me') return (S.stats.gdp || 0) / 1e5 + (S.stats.army || 0) * 0.5 + S.prestige + M(S, 'prestige');
+    const N = S.nations[n];
+    return N.gdp / 1e5 + N.army * 0.5;
+  }
+  function computeRank(S) {
+    const list = ['me', ...Object.keys(S.nations)].map(n => ({ n, s: nationScore(S, n) })).sort((a, b) => b.s - a.s);
+    const before = S.rank;
+    S.rank = list.findIndex(x => x.n === 'me') + 1;
+    S.ranking = list;
+    if (!S._warm && before && S.rank !== before && S.week > 0) {
+      const tier = r => r <= 3 ? '열강' : r <= 6 ? '강대국' : '소국';
+      if (tier(S.rank) !== tier(before)) log(S, 'dip', `국가 순위 ${S.rank}위 — 이제 ${S.name}은(는) ${tier(S.rank)}입니다.`, S.rank < before ? 'good' : 'bad');
+    }
+  }
+  const rankTier = r => r <= 3 ? '열강' : r <= 6 ? '강대국' : '소국';
+
+  function acceptance(S, n, t, renewing) {
+    const N = S.nations[n], D = NATIONS[n], T = TREATIES[t];
+    const parts = [];
+    parts.push(['관계', Math.round((N.rel - T.minRel) * 0.6)]);
+    const ratio = nationScore(S, 'me') / Math.max(1, nationScore(S, n));
+    parts.push(['국력 비교', Math.round(clamp((ratio - 1) * 12, -15, 15))]);
+    if (t === 'defense' || t === 'alliance') parts.push(['성향', -Math.round(D.temper * 12)]);
+    if (t === 'trade') parts.push(['무역 성향', D.tariff <= 0.1 ? 6 : D.tariff >= 0.2 ? -4 : 0]);
+    if (t === 'research') parts.push(['기술 유출 우려', ratio < 0.6 ? -4 : -8]);
+    if (t === 'investment') parts.push(['투자 매력', Math.round(clamp((S.popGrowth || 0) * 300 + (S.stability - 50) * 0.2, -10, 10))]);
+    if (t === 'loan') parts.push(['상환 능력', Math.round(clamp(-Math.max(0, -S.treasury) / Math.max(1, S.stats.gdp) * 60 + 5, -30, 8))]);
+    if (t === 'customs') parts.push(['시장 규모', ratio > 1.2 ? -15 : ratio < 0.7 ? 8 : 0]);
+    const others = Object.keys(N.treaties).filter(x => x !== t).length;
+    if (others) parts.push(['기존 조약', -others * 2]);
+    if (N.embargo || N.aiEmbargo) parts.push(['금수 조치', -100]);
+    if (renewing) parts.push(['관례', 5]);
+    if (N.rel < T.minRel) parts.push([`최소 관계 ${T.minRel}`, -50]);
+    const total = parts.reduce((a, p) => a + p[1], 0);
+    return { parts, total };
+  }
+
+  /* ── 사건 ─────────────────────────────── */
+  const COND = {
+    unionsAngry: S => (S.approval.unions || 0) <= -3 && S.clout.unions > 0.05,
+    noHealth: S => S.laws.health === 'none',
+    hasPool: S => S.pool > 30000,
+    openMigration: S => S.laws.migration === 'open',
+    hasRail: S => S.b.railway.levels > 0,
+    crisisOk: S => S.week > 150,
+    intelAngry: S => (S.approval.intelligentsia || 0) <= -3
+  };
+  const weeklyRev = S => Math.max(2000, sum(S.stats.budget.inc));
+  const FX = {
+    none() {},
+    famine_aid(S) { S.treasury -= weeklyRev(S) * 4; addTimed(S, 'out_grain', -0.15, 26, '흉작(구호)'); },
+    famine_ignore(S) { addTimed(S, 'out_grain', -0.3, 26, '흉작'); S.stability -= 6; addTimed(S, 'ig_rural', -3, 52, '흉작 방치'); },
+    strike_concede(S) { S.wageIdx *= 1.06; addTimed(S, 'ig_unions', 3, 52, '파업 양보'); addTimed(S, 'ig_industrialists', -2, 52, '파업 양보'); },
+    strike_suppress(S) { S.stability -= 8; addTimed(S, 'ig_unions', -4, 104, '파업 진압'); addTimed(S, 'ig_armed', 2, 52, '파업 진압'); },
+    inventor_fund(S) { S.treasury -= weeklyRev(S); if (S.research) S.researchProg += S.stats.innovation * 10; else S.researchProg += S.stats.innovation * 10; },
+    gold_state(S) { S.treasury += weeklyRev(S) * 8; addTimed(S, 'ig_landowners', -2, 52, '금광 국유화'); },
+    gold_private(S) { S.pool += weeklyRev(S) * 10; addTimed(S, 'ig_industrialists', 2, 52, '금광 민영화'); },
+    cholera_aid(S) { S.treasury -= weeklyRev(S) * 3; S.pop *= 0.997; },
+    cholera_ignore(S) { S.pop *= 0.99; S.stability -= 4; },
+    expo_host(S) { S.treasury -= weeklyRev(S) * 5; S.prestige += 15; addTimed(S, 'innovMult', 0.1, 52, '박람회'); },
+    bank_bailout(S) { S.treasury -= S.pool * 0.5; },
+    bank_fail(S) { S.pool *= 0.4; addTimed(S, 'ig_industrialists', -3, 52, '은행 파산'); },
+    migrants_yes(S) { S.pop *= 1.015; },
+    migrants_no(S) { addTimed(S, 'ig_industrialists', -2, 52, '이민 거부'); },
+    rail_boom(S) { S.pool += weeklyRev(S) * 6; S.railBust = S.week + 52; },
+    rail_calm(S) { S.stability += 2; },
+    crisis_resist(S) {
+      const foe = S.crisisFoe || 'tsardom';
+      let mine = S.stats.army;
+      for (const n in S.nations) {
+        const T = S.nations[n].treaties;
+        if (T.alliance) mine += S.nations[n].army * 0.5; else if (T.defense) mine += S.nations[n].army * 0.3;
+      }
+      const theirs = S.nations[foe].army * (0.35 + rnd() * 0.5);
+      if (mine >= theirs) {
+        S.prestige += 15; S.stability += 3;
+        log(S, 'dip', `${NATIONS[foe].name}이(가) 물러섰습니다. 우리 군사력 ${Math.round(mine)} 대 ${Math.round(theirs)}. 위신 +15`, 'good');
+      } else {
+        S.prestige -= 25; S.stability -= 8; S.treasury -= weeklyRev(S) * 10;
+        S.nations[foe].rel -= 20;
+        log(S, 'dip', `${NATIONS[foe].name}과(와)의 국경 분쟁에서 밀렸습니다. 우리 군사력 ${Math.round(mine)} 대 ${Math.round(theirs)}. 배상금을 물었습니다.`, 'bad');
+      }
+    },
+    crisis_yield(S) { S.prestige -= 15; S.stability -= 5; },
+    reform_accept(S) { S.researchProg += S.stats.innovation * 6; addTimed(S, 'ig_intelligentsia', 3, 52, '개혁 수용'); addTimed(S, 'ig_landowners', -2, 52, '개혁 수용'); },
+    reform_reject(S) { S.stability -= 3; addTimed(S, 'ig_intelligentsia', -4, 104, '개혁 탄압'); },
+    // 외교 제안
+    prop_accept(S) { const p = S.pending; signTreaty(S, p.nation, p.treaty); },
+    prop_decline(S) { const p = S.pending; S.nations[p.nation].rel -= 5; }
+  };
+  function addTimed(S, key, val, weeks, label) { S.timed.push({ key, val, until: S.week + weeks, label }); }
+
+  function events(S) {
+    if (S.pending) return;
+    // 철도 투기 붕괴
+    if (S.railBust && S.week >= S.railBust) {
+      S.railBust = null;
+      if (rnd() < 0.5) { S.pool *= 0.5; S.stability -= 5; log(S, 'event', '철도 투기 거품이 꺼졌습니다! 투자 자금이 반 토막 났습니다.', 'bad'); }
+      else log(S, 'event', '철도 투기 열풍이 무사히 가라앉았습니다.', '');
+    }
+    // 불안
+    if (S.stability < 15 && rnd() < 0.04) {
+      S.treasury -= weeklyRev(S) * 3;
+      for (const id in S.b) if (!isState(id)) S.b[id].activity = Math.max(0.3, S.b[id].activity - 0.15);
+      log(S, 'event', '전국에서 폭동이 일어나 공장과 관청이 습격당했습니다!', 'bad');
+    }
+    if (S.week >= S.nextEvent) {
+      S.nextEvent = S.week + 26 + Math.floor(rnd() * 30);
+      const list = EVENTS.filter(e => !e.when || COND[e.when](S));
+      let tw = list.reduce((a, e) => a + e.w, 0), r = rnd() * tw;
+      for (const e of list) {
+        r -= e.w;
+        if (r <= 0) {
+          if (e.id === 'crisis') {
+            const foes = Object.keys(S.nations).filter(n => !S.nations[n].treaties.nonaggr && !S.nations[n].treaties.alliance && S.nations[n].rel < 30);
+            if (!foes.length) break;
+            S.crisisFoe = foes[Math.floor(rnd() * foes.length)];
+            S.pending = { id: e.id, title: e.title, text: `${NATIONS[S.crisisFoe].name}이(가) 국경 지역 양보를 요구합니다. 상대 군사력 약 ${Math.round(S.nations[S.crisisFoe].army)}, 우리 ${Math.round(S.stats.army)}.`, opts: e.opts };
+          } else S.pending = { id: e.id, title: e.title, text: e.text, opts: e.opts };
+          log(S, 'event', `사건: ${e.title}`, 'warn');
+          break;
+        }
+      }
+    }
+    if (!S.pending && S.week >= S.nextProposal) {
+      S.nextProposal = S.week + 30 + Math.floor(rnd() * 40);
+      const cands = [];
+      for (const n in S.nations) {
+        const N = S.nations[n];
+        if (N.rel < 15 || N.embargo || N.aiEmbargo) continue;
+        for (const t of ['trade', 'research', 'nonaggr', 'investment', 'defense']) {
+          if (N.treaties[t] || !known(S, TREATIES[t].unlock) || N.rel < TREATIES[t].minRel) continue;
+          cands.push([n, t]);
+        }
+      }
+      if (cands.length) {
+        const [n, t] = cands[Math.floor(rnd() * cands.length)];
+        S.pending = { id: 'proposal', nation: n, treaty: t, title: '외교 제안', text: `${NATIONS[n].name}이(가) ${TREATIES[t].name}을(를) 제안해 왔습니다. (${TREATIES[t].desc}, 영향력 ${TREATIES[t].upkeep} 사용)`,
+          opts: [{ t: '수락한다', fx: 'prop_accept' }, { t: '거절한다 (관계 −5)', fx: 'prop_decline' }] };
+        log(S, 'dip', `${NATIONS[n].name}의 ${TREATIES[t].name} 제안`, '');
+      }
+    }
+  }
+
+  /* ── 기록·목표 ────────────────────────── */
+  function record(S) {
+    const st = S.stats;
+    S.hist.push({ w: S.week, gdp: st.gdp, pop: S.pop, tr: S.treasury, sol: st.sol ? st.sol.lower : 0, lit: S.literacy, inn: st.innovation });
+    if (S.hist.length > 1400) S.hist.shift();
+  }
+  function checkGoals(S) {
+    for (const g of GOALS) if (!S.goals[g.id] && g.test(S)) { S.goals[g.id] = S.week; log(S, 'sys', `목표 달성: ${g.name} 🎉`, 'good'); }
+  }
+
+  /* ── 플레이어 행동 ───────────────────── */
+  const A = {
+    build(S, id, n = 1) {
+      let k = 0;
+      for (let i = 0; i < n; i++) { if (!canBuild(S, id).ok) break; S.queue.push({ b: id, prog: 0 }); k++; }
+      return k;
+    },
+    cancel(S, i, priv) {
+      const Q = priv ? S.privQueue : S.queue;
+      if (Q[i]) Q.splice(i, 1);
+    },
+    moveUp(S, i) { if (i > 0) { const q = S.queue; [q[i - 1], q[i]] = [q[i], q[i - 1]]; } },
+    demolish(S, id) {
+      const b = S.b[id];
+      if (b.levels <= 0) return;
+      b.levels--; if (b.stateLv > b.levels) b.stateLv = b.levels;
+      log(S, 'build', `${BUILDINGS[id].name} 1레벨을 철거했습니다.`, '');
+    },
+    setPM(S, id, gi, pi) {
+      const pm = BUILDINGS[id].groups[gi].pms[pi];
+      if (!known(S, pm.unlock)) return;
+      S.b[id].pm[gi] = pi;
+    },
+    toggleSub(S, id) { S.b[id].sub = !S.b[id].sub; },
+    enact(S, g, o) {
+      if (S.enacting || S.laws[g] === o || !lawOk(S, g, o)) return false;
+      S.enacting = { g, o, prog: 0, stalls: 0 };
+      log(S, 'pol', `「${LAWS[g].opts[o].name}」 법안 제정을 시작했습니다.`, '');
+      return true;
+    },
+    cancelLaw(S) { if (S.enacting) { log(S, 'pol', `「${LAWS[S.enacting.g].opts[S.enacting.o].name}」 법안을 철회했습니다.`, ''); S.enacting = null; } },
+    toggleGov(S, ig) {
+      if (S.govCooldown > 0) return false;
+      if (S.gov[ig]) { if (Object.values(S.gov).filter(Boolean).length <= 1) return false; delete S.gov[ig]; }
+      else S.gov[ig] = true;
+      S.govCooldown = 8;
+      log(S, 'pol', `${IGS[ig].name}이(가) 정부${S.gov[ig] ? '에 들어왔습니다' : '에서 나갔습니다'}.`, '');
+      return true;
+    },
+    setTax(S, i) { S.taxLevel = clamp(i, 0, TAX_LEVELS.length - 1); },
+    toggleConsTax(S, g) {
+      if (S.consTax[g]) { delete S.consTax[g]; return true; }
+      const slots = M2(S, 'consSlots');
+      if (Object.keys(S.consTax).length >= slots) return false;
+      S.consTax[g] = true; return true;
+    },
+    setResearch(S, t) {
+      if (!techAvailable(S, t)) { if (!S.techs[t] && !S.techQueue.includes(t)) S.techQueue.push(t); return; }
+      if (S.research && S.research !== t) S.researchProg *= 0.9;
+      S.research = t;
+      S.techQueue = S.techQueue.filter(x => x !== t);
+    },
+    unqueue(S, t) { S.techQueue = S.techQueue.filter(x => x !== t); },
+    addRoute(S, good, nation, dir) {
+      const ex = S.routes.find(r => r.good === good && r.nation === nation && r.dir === dir);
+      if (ex) { ex.level++; return ex; }
+      if (S.routes.some(r => r.good === good && r.dir !== dir)) return null;
+      const rt = { id: S.routeSeq++, good, nation, dir, level: 1, loss: 0 };
+      S.routes.push(rt);
+      log(S, 'econ', `${NATIONS[nation].name}과(와) ${GOODS[good].name} ${dir === 'imp' ? '수입' : '수출'} 무역로를 열었습니다.`, '');
+      return rt;
+    },
+    routeLevel(S, id, d) {
+      const rt = S.routes.find(r => r.id === id);
+      if (!rt) return;
+      rt.level += d;
+      if (rt.level <= 0) S.routes = S.routes.filter(r => r !== rt);
+    },
+    propose(S, n, t) {
+      const N = S.nations[n];
+      if (N.treaties[t] || !known(S, TREATIES[t].unlock)) return { ok: false };
+      const inf = influence(S);
+      if (inf.used + TREATIES[t].upkeep > inf.cap) return { ok: false, why: '영향력이 부족합니다' };
+      const ac = acceptance(S, n, t);
+      if (ac.total < 0) { N.rel -= 2; log(S, 'dip', `${NATIONS[n].name}이(가) ${TREATIES[t].name} 제안을 거절했습니다.`, 'warn'); return { ok: false, why: '거절당했습니다' }; }
+      signTreaty(S, n, t);
+      return { ok: true };
+    },
+    breakTreaty(S, n, t) {
+      const N = S.nations[n];
+      if (!N.treaties[t]) return;
+      if (t === 'loan') { repayLoan(S, n); }
+      delete N.treaties[t];
+      N.rel -= 25; S.prestige -= 5;
+      log(S, 'dip', `${NATIONS[n].name}과(와)의 ${TREATIES[t].name}을(를) 파기했습니다. (관계 −25, 위신 −5)`, 'bad');
+    },
+    toggleRenew(S, n, t) { const x = S.nations[n].treaties[t]; if (x) x.renew = !x.renew; },
+    toggleImprove(S, n) {
+      const N = S.nations[n];
+      if (!N.improving) { const inf = influence(S); if (inf.used + 6 > inf.cap) return false; }
+      N.improving = !N.improving; return true;
+    },
+    toggleEmbargo(S, n) {
+      const N = S.nations[n];
+      N.embargo = !N.embargo;
+      if (N.embargo) { N.rel -= 15; log(S, 'dip', `${NATIONS[n].name}에 금수 조치를 내렸습니다.`, 'warn'); }
+      else log(S, 'dip', `${NATIONS[n].name}에 대한 금수 조치를 풀었습니다.`, '');
+    },
+    resolve(S, i) {
+      const p = S.pending; if (!p) return;
+      const o = p.opts[i];
+      FX[o.fx](S);
+      log(S, 'event', `${p.title}: ${o.t.replace(/ \(.*\)$/, '')}`, '');
+      S.pending = null;
+    }
+  };
+  const M2 = (S, k) => { S._m = S._m || mods(S); return S._m[k] || 0; };
+  function trimConsTax(S) {
+    S._m = mods(S);
+    const slots = M(S, 'consSlots');
+    const ks = Object.keys(S.consTax);
+    while (ks.length > slots) delete S.consTax[ks.pop()];
+  }
+  function signTreaty(S, n, t) {
+    const N = S.nations[n];
+    N.treaties[t] = { since: S.week, until: S.week + TREATIES[t].years * 52, renew: true };
+    if (t === 'loan') {
+      const amt = N.gdp * 0.02;
+      S.treasury += amt; S.loans.push({ n, amount: amt });
+      log(S, 'dip', `${NATIONS[n].name}에서 £${fmt(amt)}을(를) 빌렸습니다.`, 'good');
+    }
+    N.rel = Math.min(100, N.rel + 5);
+    log(S, 'dip', `${NATIONS[n].name}과(와) ${TREATIES[t].name}을(를) 맺었습니다.`, 'good');
+  }
+  function repayLoan(S, n) {
+    const i = S.loans.findIndex(l => l.n === n);
+    if (i >= 0) { S.treasury -= S.loans[i].amount; log(S, 'dip', `${NATIONS[n].name}에 차관 원금 £${fmt(S.loans[i].amount)}을(를) 갚았습니다.`, ''); S.loans.splice(i, 1); }
+  }
+
+  function fmt(x) {
+    const a = Math.abs(x), s = x < 0 ? '−' : '';
+    if (a >= 1e9) return s + (a / 1e9).toFixed(2) + 'B';
+    if (a >= 1e6) return s + (a / 1e6).toFixed(2) + 'M';
+    if (a >= 1e4) return s + (a / 1e3).toFixed(1) + 'K';
+    if (a >= 100) return s + Math.round(a);
+    if (a >= 10) return s + a.toFixed(1);
+    return s + a.toFixed(2);
+  }
+
+  return {
+    create, tick, A, spec, canBuild, resUsed, queued, techAvailable, techCost, known, goodOk, buildingOk, lawOk,
+    lawSupport, lawChance, influence, attitude, acceptance, foreignPrice, treatyTariffMult, routeConvoy, rankTier,
+    nationScore, dateStr, dateOf, year, fmt, mods, constructionPointCost, creditLimit, clamp, isState
+  };
+})();
+if (typeof module !== 'undefined') module.exports = SIM;
