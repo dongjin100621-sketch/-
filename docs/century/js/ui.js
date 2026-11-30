@@ -13,7 +13,7 @@ const UI = (() => {
   const cls = (x, good, bad) => x >= good ? 'good' : x <= bad ? 'bad' : '';
 
   const V = {
-    tab: 'overview', logF: 'all', devOpen: false, modal: null, selGood: null, selLaw: null, chart: 'gdp', marketCat: 'all',
+    tab: 'overview', logF: 'all', devOpen: false, buildRegion: null, selRegion: 0, rMetric: 'gdpPc', modal: null, selGood: null, selLaw: null, chart: 'gdp', marketCat: 'all',
     hovered: null, leftCollapsed: typeof matchMedia !== 'undefined' && matchMedia('(max-width: 760px)').matches
   };
   let S = null, hooks = {};
@@ -70,7 +70,11 @@ const UI = (() => {
     h += r('문해율', pct(S.literacy), `<span class="dim">→${pct(S.litTarget || 0)}</span>`, '문해율이 높아야 사무원·기술자·학자·관료를 구할 수 있다. 교육법으로 목표치를 올린다.');
     const cyc = S.cycle || 0;
     h += r('경기', `<span class="${cyc > 0.12 ? 'good' : cyc < -0.12 ? 'bad' : cyc < 0 ? 'warn' : ''}">${S.cycLabel || '확장'}</span>`, `<span class="${cyc >= 0 ? 'good' : 'bad'}">${sgn(cyc * 100, x => x.toFixed(0))}%</span>`, '경기 순환(약 9년 주기 + 무작위 충격). 호황이면 민간 투자율·상류층 소비·생산이 늘고, 불황이면 준다. 관리 통화·거시 경제학으로 진폭을 줄인다.');
-    h += r('주가 지수', f(S.stockIdx || 100), '', '민간 기업 이윤 추세 × 경기 심리 (시작 = 100)');
+    h += r('주가 지수', f(S.stockIdx || 100), '', '민간 기업 이윤 추세 × 경기 심리 × 금리 (시작 = 100)');
+    const infl = S.inflation || 0;
+    h += r('기준 금리', `${pct(S.rateEff || 0, 1)}`, `<span class="dim">→${pct(S.policy ? S.policy.rate : 0, 1)}</span>`, '정책 탭에서 정한다. 오른쪽은 목표치(실효 금리는 주 0.1%p씩 따라감).');
+    h += r('물가', `<span class="${infl > 0.08 ? 'bad' : infl > 0.04 || infl < -0.01 ? 'warn' : ''}">${sgn(infl * 100, x => x.toFixed(1))}%</span>`, `<span class="dim">${f(S.cpi || 100)}</span>`, '연간 물가 상승률 / 물가 지수(시작 = 100). 3%를 넘으면 생활 수준, 5%를 넘으면 안정도가 떨어지고, 디플레이션이면 생산이 위축된다.');
+    h += r('지역 격차', `<span class="${(S.disparity || 0) > 0.45 ? 'bad' : (S.disparity || 0) > 0.35 ? 'warn' : ''}">${(S.disparity || 0).toFixed(2)}</span>`, `<span class="dim">${(S.regions || []).length}곳</span>`, '지역별 1인당 GDP의 인구 가중 변동 계수. 0.35를 넘으면 안정도가 떨어지고, 0.45를 넘으면 낙후 지역의 불만 사건이 생긴다.');
     h += r('금융력', f(S._finPts || 0), `<span class="dim">+${pct(Math.min(0.15, (S._finPts || 0) / 400))}</span>`, '금융 지구가 만든다. 민간 투자율(최대 +15%p)과 신용 한도를 올린다.');
     h += r('보건', `<span class="${st.healthSup < st.healthDem ? 'warn' : ''}">${f(st.healthSup || 0)}/${f(st.healthDem || 0)}</span>`, pct(Math.min(1, S._healthR || 0)), '병원이 만든다. 충분하면 인구 증가 +0.25%p, 하층 생활 수준 +1.');
     h += r('교육', `<span class="${st.eduSup < st.eduDem ? 'warn' : ''}">${f(st.eduSup || 0)}/${f(st.eduDem || 0)}</span>`, pct(Math.min(1, S._eduR || 0)), '학교가 만든다. 충분하면 문해율 목표 +30%p, 상승 속도 +50%.');
@@ -102,7 +106,7 @@ const UI = (() => {
   const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
 
   /* ── 탭 ───────────────────────────────── */
-  const TABS = [['overview', '개요'], ['build', '건물'], ['corp', '기업'], ['market', '시장'], ['trade', '무역'], ['pops', '인구'], ['politics', '정치'], ['laws', '법'], ['tech', '기술'], ['dip', '외교'], ['budget', '예산']];
+  const TABS = [['overview', '개요'], ['build', '건물'], ['region', '지역'], ['corp', '기업'], ['market', '시장'], ['trade', '무역'], ['pops', '인구'], ['politics', '정치'], ['laws', '법'], ['tech', '기술'], ['dip', '외교'], ['budget', '예산'], ['policy', '정책']];
   function tabs() {
     const badge = { tech: !S.research ? '!' : '', laws: S.enacting ? '…' : '', build: S.queue.length ? String(S.queue.length) : '' };
     return TABS.map(([id, n]) => `<button class="${V.tab === id ? 'on' : ''}" data-a="tab" data-v="${id}">${n}${badge[id] ? `<span class="badge" style="${id === 'build' ? 'background:#3b6c4c' : id === 'laws' ? 'background:#3b5c8c' : ''}">${badge[id]}</span>` : ''}</button>`).join('');
@@ -118,6 +122,10 @@ const UI = (() => {
     if (st.bureauSup < st.bureauDem) a.push(['warn', `행정력 부족 (${f(st.bureauSup)}/${f(st.bureauDem)}) — 세금 징수 ${pct(st.taxEff)}. 정부 청사를 지으세요.`, 'build']);
     if (st.infraSup < st.infraDem) a.push(['warn', `인프라 부족 (${f(st.infraSup)}/${f(st.infraDem)}) — 철도나 항구가 필요합니다.`, 'build']);
     if (st.convoyDem > st.convoySup) a.push(['warn', '수송선 부족 — 무역로 물량이 줄었습니다. 항구를 지으세요.', 'trade']);
+    if ((S.inflation || 0) > 0.08) a.push(['bad', `물가 상승률이 연 ${((S.inflation || 0) * 100).toFixed(1)}%입니다. 금리를 올리거나 화폐 발행을 줄이세요.`, 'policy']);
+    if ((S.inflation || 0) < -0.01) a.push(['warn', `디플레이션(연 ${((S.inflation || 0) * 100).toFixed(1)}%) — 금리를 내리는 것을 고려하세요.`, 'policy']);
+    if ((S.bubble || 0) > 0.4) a.push(['warn', `자산 거품 ${pct(Math.min(1, (S.bubble || 0) / 0.6))} — 저금리가 오래가면 금융 위기가 납니다.`, 'policy']);
+    if ((S.disparity || 0) > 0.35) a.push(['warn', `지역 격차가 큽니다 (지수 ${(S.disparity || 0).toFixed(2)}). 낙후 지역에 건설하거나 개발 거점을 지정하세요.`, 'region']);
     if (st.unemployed / st.W > 0.03) a.push(['bad', `실업률 ${pct(st.unemployed / st.W, 1)} — 일자리가 필요합니다.`, 'pops']);
     const short = Object.keys(GOODS).filter(g => SIM.goodOk(S, g) && st.goods[g].dem > 1 && S.ratio[g] < 0.85).map(g => GOODS[g].name);
     if (short.length) a.push(['warn', `품귀: ${short.slice(0, 8).join(', ')}${short.length > 8 ? ' 외' : ''}`, 'market']);
@@ -128,7 +136,7 @@ const UI = (() => {
     if (!a.length) a.push(['good', '특별한 문제가 없습니다.', null]);
     return a;
   }
-  const SERIES = { gdp: ['GDP(연)', h => h.gdp, money], pop: ['인구', h => h.pop, f], tr: ['국고', h => h.tr, money], sol: ['하층 생활 수준', h => h.sol, x => x.toFixed(1)], lit: ['문해율', h => h.lit, x => pct(x)], inn: ['혁신', h => h.inn, f], stk: ['주가 지수', h => h.stk || 100, f] };
+  const SERIES = { gdp: ['GDP(연)', h => h.gdp, money], pop: ['인구', h => h.pop, f], tr: ['국고', h => h.tr, money], sol: ['하층 생활 수준', h => h.sol, x => x.toFixed(1)], lit: ['문해율', h => h.lit, x => pct(x)], inn: ['혁신', h => h.inn, f], stk: ['주가 지수', h => h.stk || 100, f], inf: ['물가 상승률', h => (h.inf || 0), x => (x * 100).toFixed(1) + '%'], rate: ['기준 금리', h => (h.rate || 0), x => (x * 100).toFixed(1) + '%'] };
   function overview() {
     const st = S.stats;
     const solAll = (st.sol.lower * 0.9 + st.sol.middle * 0.09 + st.sol.upper * 0.01);
@@ -141,6 +149,7 @@ const UI = (() => {
       <span class="k">문해율</span><span>${pct(S.literacy)}</span>
       <span class="k">안정도 / 정당성</span><span class="${cls(S.stability, 60, 30)}">${S.stability.toFixed(0)} <span class="dim">/</span> <span class="${cls(S.legitimacy, 50, 25)}">${S.legitimacy}</span></span>
       <span class="k">임금 수준</span><span>×${S.wageIdx.toFixed(2)} <span class="dim">(노동자 주급 ${money(BASE_WAGE * S.wageIdx)})</span></span>
+      <span class="k">금리 / 물가</span><span>${pct(S.rateEff || 0, 1)} · ${sgn((S.inflation || 0) * 100, x => x.toFixed(1))}%/년 <span class="dim">(물가 지수 ${f(S.cpi || 100)})</span></span>
       <span class="k">경기 / 주가 지수</span><span>${S.cycLabel || '확장'} <span class="dim">(${sgn((S.cycle || 0) * 100, x => x.toFixed(0))}%)</span> · ${f(S.stockIdx || 100)}</span>
     </div></div>
     <div class="box"><h3>알림</h3>${alerts().map(([c, t, go]) => `<p class="${c}${go ? ' click' : ''}" ${go ? `data-a="tab" data-v="${go}" style="cursor:pointer"` : ''}>• ${t}</p>`).join('')}</div></div>`;
@@ -164,7 +173,7 @@ const UI = (() => {
     const data = S.hist.map(get);
     if (data.length < 2) { c.fillStyle = '#8b9597'; c.font = '12px sans-serif'; c.fillText('기록이 쌓이는 중…', 12, 22); return; }
     let lo = Math.min(...data), hi = Math.max(...data);
-    if (V.chart !== 'tr') lo = Math.min(lo, 0);
+    if (V.chart !== 'tr' && V.chart !== 'inf') lo = Math.min(lo, 0);
     if (hi === lo) hi = lo + 1;
     const pad = { l: 58, r: 10, t: 12, b: 20 };
     const X = i => pad.l + (w - pad.l - pad.r) * i / (data.length - 1), Y = v => pad.t + (hh - pad.t - pad.b) * (1 - (v - lo) / (hi - lo));
@@ -192,15 +201,18 @@ const UI = (() => {
     if (!S.queue.length) h += `<p class="note">비어 있습니다. 아래 건물의 <b class="good">+</b> 버튼으로 건설을 주문하세요.</p>`;
     h += '<div class="queue">' + S.queue.slice(0, 12).map((q, i) => {
       const c = BUILDINGS[q.b].cost;
-      return `<div class="qi"><span>${i + 1}. ${BUILDINGS[q.b].name} <span class="dim">${f(q.prog)}/${c}</span></span>${bar(q.prog / c, 'gold')}<span><button class="btn xs" data-a="qup" data-i="${i}"${tip('앞으로')}>▲</button> <button class="btn xs danger" data-a="qcancel" data-i="${i}"${tip('취소')}>✕</button></span></div>`;
+      return `<div class="qi"><span>${i + 1}. ${BUILDINGS[q.b].name} <span class="violet small">${q.r != null && S.regions[q.r] ? S.regions[q.r].name : '자동'}</span> <span class="dim">${f(q.prog)}/${c}</span></span>${bar(q.prog / c, 'gold')}<span><button class="btn xs" data-a="qup" data-i="${i}"${tip('앞으로')}>▲</button> <button class="btn xs danger" data-a="qcancel" data-i="${i}"${tip('취소')}>✕</button></span></div>`;
     }).join('') + (S.queue.length > 12 ? `<p class="dim small">… 외 ${S.queue.length - 12}건</p>` : '') + '</div>';
     if (S.privQueue.length) {
       h += `<p class="small dim" style="margin-top:8px">민간 투자 (${pct(Math.min(1, SIM.mods(S).privShare || 0))} 몫):</p><div class="queue">` + S.privQueue.map(q => {
         const c = BUILDINGS[q.b].cost;
-        return `<div class="qi"><span class="dim">${BUILDINGS[q.b].name} ${f(q.prog)}/${c}</span>${bar(q.prog / c, 'info')}<span></span></div>`;
+        return `<div class="qi"><span class="dim">${BUILDINGS[q.b].name} · ${q.r != null && S.regions[q.r] ? S.regions[q.r].name : ''} ${f(q.prog)}/${c}</span>${bar(q.prog / c, 'info')}<span></span></div>`;
       }).join('') + '</div>';
     }
     h += '</div>';
+    const BR = V.buildRegion;
+    h += `<div class="regsel"><span class="dim small">건설 지역:</span><button class="btn xs ${BR == null ? 'on' : ''}" data-a="breg" data-v=""${tip('자동: 특성·인프라·남는 일손·개발 거점을 보고 가장 알맞은 지역을 고른다')}>자동</button>${S.regions.map((g, i) => `<button class="btn xs ${BR === i ? 'on' : ''}" data-a="breg" data-v="${i}"${tip(regionTip(g))}>${g.focus ? '★' : ''}${esc(g.name)}</button>`).join('')}
+      ${BR != null ? `<span class="small dim">· ${TERRAINS[S.regions[BR].terrain].icon} ${TERRAINS[S.regions[BR].terrain].name} ${S.regions[BR].traits.map(t => REGION_TRAITS[t].name).join('·')}</span>` : ''}</div>`;
     h += develop();
     for (const [c, cn] of BUILD_CATS) {
       h += `<h2 class="sec">${cn}</h2><div class="grid-b">`;
@@ -209,7 +221,9 @@ const UI = (() => {
         if (B.cat !== c) continue;
         const b = S.b[id], ok = SIM.buildingOk(S, id), cb = SIM.canBuild(S, id), l = b.last, q = SIM.queued(S, id);
         let sub;
+        const cbr = BR != null ? SIM.canBuildIn(S, id, BR) : cb;
         if (!ok) sub = `🔒 ${TECHS[B.unlock].name}`;
+        else if (BR != null) sub = `이 지역 ${b.rl[BR] || 0}레벨${B.res ? ` · ${RESOURCES[B.res]} ${SIM.resUsedIn(S, B.res, BR)}/${S.regions[BR].res[B.res] || 0}` : ''}${B.coastal && !S.regions[BR].coastal ? ' · 내륙' : ''}${SIM.regionCat(S.regions[BR], B.cat) ? ` · <span class="${SIM.regionCat(S.regions[BR], B.cat) > 0 ? 'good' : 'bad'}">${sgn(SIM.regionCat(S.regions[BR], B.cat) * 100, x => x.toFixed(0))}%</span>` : ''}`;
         else if (b.levels > 0 && l) {
           if (SIM.isState(id)) {
             const sp = SIM.spec(S, id);
@@ -218,24 +232,25 @@ const UI = (() => {
         } else sub = `${B.cost}pt${B.res ? ` · ${RESOURCES[B.res]} ${SIM.resUsed(S, B.res)}/${S.res[B.res]}` : ''}`;
         const warn = ok && b.levels > 0 && l && !SIM.isState(id) && (b.activity < 0.6 ? 'badc' : b.activity < 0.9 ? 'warnc' : '');
         const co = SIM.companyOf(S, id);
-        const t = `${B.name}: ${B.desc}\n${B.res ? `${RESOURCES[B.res]} 사용 ${SIM.resUsed(S, B.res)}/${S.res[B.res]}\n` : ''}${cb.ok ? '' : '건설 불가: ' + cb.why}`;
+        const t = `${B.name}: ${B.desc}\n${B.res ? `${RESOURCES[B.res]} 사용 ${SIM.resUsed(S, B.res)}/${S.res[B.res]}\n` : ''}${Object.keys(b.rl || {}).filter(i => b.rl[i] > 0).map(i => `${S.regions[i].name} ${b.rl[i]}`).join(', ')}${cbr.ok ? '' : '\n건설 불가: ' + cbr.why}`;
         h += `<div class="card ${ok ? '' : 'locked'} ${warn || ''}" data-a="bld" data-id="${id}"${tip(t)}>
           <span class="t">${B.name}${co ? ` <span class="violet small"${tip(co.name)}>◆</span>` : ''}</span><span class="s">${sub}</span>
           ${b.levels ? `<span class="cnt">${b.levels}</span>` : ''}${q ? `<span class="q">+${q}</span>` : ''}
-          <button class="plus" data-a="build" data-id="${id}" data-n="1" ${cb.ok ? '' : 'disabled style="opacity:.3"'}${tip(cb.ok ? `${B.name} 1레벨 건설 주문 (${B.cost}pt ≈ ${money(B.cost * st.ptCost)})\nShift+클릭: 5레벨` : cb.why)}>+</button></div>`;
+          <button class="plus" data-a="build" data-id="${id}" data-n="1" ${BR != null ? `data-r="${BR}"` : ''} ${cbr.ok ? '' : 'disabled style="opacity:.3"'}${tip(cbr.ok ? `${B.name} 1레벨 건설 주문 → ${BR != null ? S.regions[BR].name : '자동 지역'} (${B.cost}pt ≈ ${money(B.cost * st.ptCost)})\nShift+클릭: 5레벨` : cbr.why)}>+</button></div>`;
       }
       h += '</div>';
     }
     return h;
   }
   function develop() {
-    let h = `<details class="box" ${V.devOpen ? 'open' : ''}><summary data-a="devToggle" style="cursor:pointer"><b>자원 개발</b> <span class="dim small">개간·탐사로 자원 한도를 늘립니다 · 진행 중 ${S.devs.length}/3</span></summary>`;
-    if (S.devs.length) h += '<div class="queue" style="margin:6px 0">' + S.devs.map(d => `<div class="qi"><span>${DEVELOP[d.r].name} <span class="dim">${d.left}주 남음</span></span>${bar(1 - d.left / d.total, 'info')}<span></span></div>`).join('') + '</div>';
+    const DR = V.buildRegion;
+    let h = `<details class="box" ${V.devOpen ? 'open' : ''}><summary data-a="devToggle" style="cursor:pointer"><b>자원 개발</b> <span class="dim small">개간·탐사로 자원 한도를 늘립니다 · 대상: ${DR != null ? esc(S.regions[DR].name) : '자원이 가장 많은 지역(위 「건설 지역」으로 지정)'} · 진행 중 ${S.devs.length}/3</span></summary>`;
+    if (S.devs.length) h += '<div class="queue" style="margin:6px 0">' + S.devs.map(d => `<div class="qi"><span>${d.reg != null && S.regions[d.reg] ? esc(S.regions[d.reg].name) + ' ' : ''}${DEVELOP[d.r].name} <span class="dim">${d.left}주 남음</span></span>${bar(1 - d.left / d.total, 'info')}<span></span></div>`).join('') + '</div>';
     h += '<div class="tblwrap"><table class="t"><tr><th>자원</th><th class="r">사용/한도</th><th>사업</th><th class="r">비용</th><th class="r">기간</th><th class="r">효과</th><th class="r">횟수</th><th></th></tr>';
     for (const r in DEVELOP) {
-      const D = DEVELOP[r], c = SIM.canDevelop(S, r), used = SIM.resUsed(S, r);
-      h += `<tr><td class="n">${RESOURCES[r]}</td><td class="r ${used >= S.res[r] ? 'warn' : ''}">${used}/${S.res[r]}</td><td>${D.name}</td><td class="r">${money(SIM.devCost(S, r))}</td><td class="r">${D.weeks}주</td><td class="r">+${D.gain}</td><td class="r dim">${S.devDone[r] || 0}/${D.max}</td>
-        <td><button class="btn xs ${c.ok ? '' : 'off'}" data-a="develop" data-r="${r}"${tip(c.ok ? '시작' : c.why)}>시작</button></td></tr>`;
+      const D = DEVELOP[r], c = SIM.canDevelop(S, r), used = DR != null ? SIM.resUsedIn(S, r, DR) : SIM.resUsed(S, r), capv = DR != null ? (S.regions[DR].res[r] || 0) : S.res[r];
+      h += `<tr><td class="n">${RESOURCES[r]}</td><td class="r ${used >= capv ? 'warn' : ''}">${used}/${capv}</td><td>${D.name}</td><td class="r">${money(SIM.devCost(S, r))}</td><td class="r">${D.weeks}주</td><td class="r">+${D.gain}</td><td class="r dim">${S.devDone[r] || 0}/${D.max}</td>
+        <td><button class="btn xs ${c.ok ? '' : 'off'}" data-a="develop" data-r="${r}" ${DR != null ? `data-reg="${DR}"` : ''}${tip(c.ok ? '시작' : c.why)}>시작</button></td></tr>`;
     }
     return h + '</table></div></details>';
   }
@@ -269,6 +284,7 @@ const UI = (() => {
         <span class="k">매출</span><span>${money(l.rev)}</span>
         <span class="k">투입재 비용</span><span>${money(l.inCost)}</span>
         <span class="k">임금</span><span>${money(l.wages)}</span>
+        ${l.capCost ? `<span class="k">자본 비용(이자)</span><span>${money(l.capCost)} <span class="dim">(금리 ${pct(S.rateEff || 0, 1)})</span></span>` : ''}
         ${l.fee ? `<span class="k">금융 수수료</span><span>${money(l.fee)} <span class="dim">(매출에 포함)</span></span>` : ''}
         <span class="k">이윤</span><span class="${l.profit >= 0 ? 'good' : 'bad'}">${money(l.profit)} <span class="dim">(${money(l.profit / b.levels)}/레벨)</span></span>`}
       </div></div><div class="box small">
@@ -277,6 +293,15 @@ const UI = (() => {
         <p><b>고용</b> ${Object.entries(l.hired).filter(([, v]) => v > 0).map(([p, v]) => `${PROFS[p].name} ${f(v)}`).join(', ')}</p>
       </div></div>`;
     }
+    h += `<h2 class="sec">지역별 <span class="dim">특성 보너스와 인프라는 그 지역 레벨에만 적용</span></h2><div class="tblwrap"><table class="t"><tr><th>지역</th><th class="r">레벨</th>${B.res ? `<th class="r">${RESOURCES[B.res]}</th>` : ''}<th class="r">특성</th><th class="r">인프라</th><th class="r">실업</th><th></th></tr>`;
+    S.regions.forEach((g, i) => {
+      const lv = b.rl[i] || 0, cbi = SIM.canBuildIn(S, id, i), rc = SIM.regionCat(g, B.cat), x = g.st || {};
+      if (!lv && !cbi.ok && !B.res) return;
+      h += `<tr><td class="n">${g.focus ? '★' : ''}${esc(g.name)} <span class="dim small">${TERRAINS[g.terrain].name}</span></td><td class="r">${lv || ''}</td>${B.res ? `<td class="r">${SIM.resUsedIn(S, B.res, i)}/${g.res[B.res] || 0}</td>` : ''}
+        <td class="r ${rc > 0 ? 'good' : rc < 0 ? 'bad' : 'dim'}">${rc ? sgn(rc * 100, v => v.toFixed(0)) + '%' : '—'}</td><td class="r ${x.infraD > x.infraS ? 'warn' : ''}">${f(x.infraS || 0)}/${f(x.infraD || 0)}</td><td class="r">${x.W ? pct(x.unemp / x.W, 1) : ''}</td>
+        <td><button class="btn xs" data-a="build" data-id="${id}" data-n="1" data-r="${i}" ${cbi.ok ? '' : 'disabled'}${tip(cbi.ok ? '이 지역에 1레벨 건설' : cbi.why)}>+</button> <button class="btn xs danger" data-a="demolish" data-id="${id}" data-r="${i}" ${lv ? '' : 'disabled'}>−</button></td></tr>`;
+    });
+    h += '</table></div>';
     h += `<h2 class="sec">생산 방식 <span class="dim">레벨당 주간 값 · 바꾸면 즉시 적용</span></h2>`;
     B.groups.forEach((g, gi) => {
       h += `<div class="pmg"><div class="gname">${g.name}</div><div class="pms">`;
@@ -289,6 +314,135 @@ const UI = (() => {
       h += '</div></div>';
     });
     return h;
+  }
+
+  /* ── 지역 ─────────────────────────────── */
+  function regionTip(g) {
+    const x = g.st || {};
+    return `${g.name} (${TERRAINS[g.terrain].name})\n특성: ${g.traits.map(t => REGION_TRAITS[t].name).join(', ') || '없음'}\n인구 ${f(g.pop)} · 1인당 GDP ${money(x.gdpPc || 0)} · 생활 수준 ${(x.sol || 0).toFixed(1)}\n문해율 ${pct(g.lit)} · 실업 ${x.W ? pct(x.unemp / x.W, 1) : '—'}`;
+  }
+  const RMET = {
+    gdpPc: ['1인당 GDP', g => (g.st || {}).gdpPc || 0, v => money(v)],
+    sol:   ['생활 수준', g => (g.st || {}).sol || 0, v => v.toFixed(1)],
+    lit:   ['문해율', g => g.lit, v => pct(v)],
+    unemp: ['실업률', g => { const x = g.st || {}; return x.W ? x.unemp / x.W : 0; }, v => pct(v, 1), true],
+    infra: ['인프라 충족', g => { const x = g.st || {}; return x.infraD ? Math.min(2, x.infraS / x.infraD) : 2; }, v => pct(Math.min(v, 2))],
+    pop:   ['인구', g => g.pop, v => f(v)],
+    edu:   ['교육 충족', g => Math.min(1.5, (g.st || {}).eR || 0), v => pct(v)],
+    health:['보건 충족', g => Math.min(1.5, (g.st || {}).hR || 0), v => pct(v)]
+  };
+  function region() {
+    const RG = S.regions, [mn, getv, fm, inv] = RMET[V.rMetric];
+    const vals = RG.map(getv), lo = Math.min(...vals), hi = Math.max(...vals);
+    const col = v => { let t = hi > lo ? (v - lo) / (hi - lo) : 0.5; if (inv) t = 1 - t; return `hsl(${Math.round(8 + t * 112)}, 55%, ${48 + t * 8}%)`; };
+    const rich = RG.reduce((a, g) => ((g.st || {}).gdpPc || 0) > ((a.st || {}).gdpPc || 0) ? g : a, RG[0]);
+    const poor = RG.reduce((a, g) => ((g.st || {}).gdpPc || 0) < ((a.st || {}).gdpPc || 0) ? g : a, RG[0]);
+    const D = S.disparity || 0;
+    let h = `<div class="cols2"><div class="box"><h3>지역 격차</h3><div class="kv">
+      <span class="k">격차 지수</span><span class="${D > 0.45 ? 'bad' : D > 0.35 ? 'warn' : 'good'}"><b>${D.toFixed(2)}</b> <span class="dim">(1인당 GDP 변동 계수 · 0.35 초과 시 안정도 −${Math.max(0, (D - 0.35) * 25).toFixed(1)})</span></span>
+      <span class="k">가장 부유한 곳</span><span>${esc(rich.name)} ${money((rich.st || {}).gdpPc || 0)}</span>
+      <span class="k">가장 가난한 곳</span><span>${esc(poor.name)} ${money((poor.st || {}).gdpPc || 0)} <span class="dim">(${(((rich.st || {}).gdpPc || 0) / Math.max(1e-9, (poor.st || {}).gdpPc || 1e-9)).toFixed(1)}배 차이)</span></span>
+      <span class="k">생활 수준 격차</span><span>${(S.solGap || 0).toFixed(1)}</span>
+      <span class="k">문해율 격차</span><span>${pct(S.litGap || 0)}p</span>
+      <span class="k">개발 거점</span><span>${RG.filter(g => g.focus).map(g => esc(g.name)).join(', ') || '없음'} <span class="dim">(최대 2곳)</span></span>
+    </div></div><div class="box note">
+      지역마다 지형·특성·자원이 다르고, 건물은 지역에 짓습니다. 고용·인프라·학교·병원·자급 농지는 지역 단위로 돌아가며, 일손이 귀한 지역은 임금을 더 줍니다(최대 +30%).
+      사람들은 생활 수준·일자리·임금이 나은 지역으로 이주합니다. 격차가 크면 안정도가 떨어지고 낙후 지역의 불만 사건이 생깁니다.
+      <b>개발 거점</b>으로 지정하면 주간 비용을 내는 대신 인프라 +6·문해율 목표 +5%p이고, 민간·기업 투자가 그 지역을 우선합니다.</div></div>`;
+    h += `<div class="sub">${Object.entries(RMET).map(([k, [n]]) => `<button class="${V.rMetric === k ? 'on' : ''}" data-a="rmetric" data-v="${k}">${n}</button>`).join('')}</div>`;
+    const cells = RG.slice().sort((a, b) => (a.y * 4 + a.x) - (b.y * 4 + b.x));
+    h += `<div class="rmap">${cells.map(g => `<div class="rtile ${g.coastal ? 'coastal' : ''} ${V.selRegion === g.id ? 'sel' : ''}" data-a="rsel" data-v="${g.id}" style="background:${col(getv(g))}"${tip(regionTip(g))}>
+      ${g.focus ? '<span class="rf">★</span>' : ''}<span class="rn">${TERRAINS[g.terrain].icon} ${esc(g.name)}</span><span class="rt">${TERRAINS[g.terrain].name}${g.traits.includes('capital') ? ' · 수도' : ''}</span><span class="rv">${fm(getv(g))}</span></div>`).join('')}</div>`;
+    h += `<div class="tblwrap"><table class="t"><tr><th>지역</th><th>특성</th><th class="r">인구</th><th class="r">이주/년</th><th class="r">1인당 GDP</th><th class="r">생활 수준</th><th class="r">하층</th><th class="r">문해율</th><th class="r">실업</th><th class="r">임금</th><th class="r">인프라</th><th class="r">교육</th><th class="r">보건</th><th class="r">건물</th></tr>`;
+    for (const g of RG) {
+      const x = g.st || {}, nb = Object.keys(S.b).reduce((a, id) => a + (S.b[id].rl[g.id] || 0), 0);
+      h += `<tr class="click ${V.selRegion === g.id ? 'sel' : ''}" data-a="rsel" data-v="${g.id}"><td class="n">${g.focus ? '★' : ''}${esc(g.name)}</td><td class="small">${g.traits.map(t => REGION_TRAITS[t].name).join(', ')}</td>
+        <td class="r">${f(g.pop)}</td><td class="r ${(g.migW || 0) >= 0 ? 'good' : 'bad'}">${sgn((g.migW || 0) / Math.max(1, g.pop) * 100, v => v.toFixed(2))}%</td>
+        <td class="r">${money(x.gdpPc || 0)}</td><td class="r">${(x.sol || 0).toFixed(1)}</td><td class="r">${(x.solLower || 0).toFixed(1)}</td><td class="r">${pct(g.lit)}</td>
+        <td class="r ${x.W && x.unemp / x.W > 0.05 ? 'bad' : ''}">${x.W ? pct(x.unemp / x.W, 1) : ''}</td><td class="r">×${(x.wp || 1).toFixed(2)}</td>
+        <td class="r ${x.infraD > x.infraS ? 'warn' : ''}">${f(x.infraS || 0)}/${f(x.infraD || 0)}</td><td class="r ${(x.eR || 0) < 0.5 ? 'warn' : ''}">${pct(Math.min(1, x.eR || 0))}</td><td class="r ${(x.hR || 0) < 0.5 ? 'warn' : ''}">${pct(Math.min(1, x.hR || 0))}</td><td class="r">${nb}</td></tr>`;
+    }
+    h += '</table></div>';
+    // 선택한 지역 상세
+    const g = RG[V.selRegion] || RG[0], x = g.st || {};
+    h += `<div class="box" style="margin-top:10px"><div class="row"><h3 style="margin:0">${TERRAINS[g.terrain].icon} ${esc(g.name)}</h3><span class="dim small">${TERRAINS[g.terrain].name}${g.coastal ? ' · 해안' : ' · 내륙'}</span><span class="grow"></span>
+      <button class="btn sm ${g.focus ? 'on' : ''}" data-a="focus" data-v="${g.id}"${tip(`개발 거점: 주 ${money(SIM.focusCost(S, g))}`)}>${g.focus ? '★ 개발 거점' : '개발 거점 지정'}</button>
+      <button class="btn sm pri" data-a="buildhere" data-v="${g.id}">이 지역에 건설 →</button></div>
+      <p class="small">${g.traits.map(t => `<span class="chip" style="margin:2px"${tip(REGION_TRAITS[t].desc)}>${REGION_TRAITS[t].name}</span> <span class="dim">${REGION_TRAITS[t].desc}</span>`).join('<br>') || '<span class="dim">특성 없음</span>'}</p>
+      <div class="cols3" style="margin-top:8px"><div><b class="small">경제</b><div class="kv small">
+        <span class="k">GDP</span><span>${money(x.gdp || 0)}/년</span><span class="k">고용</span><span>${f(x.emp || 0)}/${f(x.W || 0)}</span>
+        <span class="k">자급농·실업</span><span>${f(x.peas || 0)} · ${f(x.unemp || 0)}</span><span class="k">임금 프리미엄</span><span>×${(x.wp || 1).toFixed(2)}</span></div></div>
+      <div><b class="small">생활·교육</b><div class="kv small">
+        <span class="k">생활 수준</span><span>${(x.sol || 0).toFixed(1)} (하층 ${(x.solLower || 0).toFixed(1)})</span><span class="k">문해율</span><span>${pct(g.lit)} → ${pct(g.litT || 0)}</span>
+        <span class="k">교육·보건 충족</span><span>${pct(Math.min(1, x.eR || 0))} · ${pct(Math.min(1, x.hR || 0))}</span><span class="k">인구 증가</span><span>${sgn((g.growth || 0) * 100, v => v.toFixed(2))}%/년</span></div></div>
+      <div><b class="small">자원 (사용/한도)</b><div class="kv small">${Object.keys(RESOURCES).filter(k => (g.res[k] || 0) > 0 || SIM.resUsedIn(S, k, g.id) > 0).map(k => `<span class="k">${RESOURCES[k]}</span><span>${SIM.resUsedIn(S, k, g.id)}/${g.res[k] || 0}</span>`).join('') || '<span class="dim">없음</span>'}</div></div></div>
+      <p class="small" style="margin-top:6px"><b>건물</b> ${Object.keys(BUILDINGS).filter(id => S.b[id].rl[g.id] > 0).map(id => `<a class="info" style="cursor:pointer" data-a="bld" data-id="${id}">${BUILDINGS[id].name}</a> ${S.b[id].rl[g.id]}`).join(', ') || '<span class="dim">없음</span>'}</p></div>`;
+    return h;
+  }
+
+  /* ── 정책 ─────────────────────────────── */
+  function policy() {
+    const st = S.stats, P = S.policy, [lo, hi] = SIM.rateRange(S);
+    const rate = S.rateEff || 0, gap = rate - NEUTRAL_RATE, infl = S.inflation || 0;
+    const ic = infl > 0.08 ? 'bad' : infl > 0.04 || infl < -0.01 ? 'warn' : 'good';
+    let h = `<div class="cols2"><div class="box"><h3>지표</h3><div class="kv">
+      <span class="k">기준 금리</span><span><b>${pct(rate, 1)}</b> <span class="dim">→ 목표 ${pct(P.rate, 1)} (중립 ${pct(NEUTRAL_RATE)})</span></span>
+      <span class="k">국채 금리</span><span>${pct(st.bondRate || 0, 1)} <span class="dim">(위험 가산 ${pct(st.premium || 0, 1)})</span></span>
+      <span class="k">물가 상승률</span><span class="${ic}"><b>${sgn(infl * 100, x => x.toFixed(1))}%</b> <span class="dim">→ 압력 ${sgn((S.inflTarget || 0) * 100, x => x.toFixed(1))}%</span></span>
+      <span class="k">물가 지수</span><span>${f(S.cpi || 100)} <span class="dim">(시작 = 100)</span></span>
+      <span class="k">자산 거품</span><span class="${(S.bubble || 0) > 0.4 ? 'warn' : ''}">${pct(Math.min(1, (S.bubble || 0) / 0.6))} <span class="dim">(100%에 가까우면 금융 위기 위험)</span></span>
+      <span class="k">주가 지수</span><span>${f(S.stockIdx || 100)}</span>
+      <span class="k">실업률</span><span class="${st.unemployed / st.W > 0.03 ? 'bad' : ''}">${pct(st.unemployed / st.W, 1)}</span>
+      <span class="k">임금 수준</span><span>×${S.wageIdx.toFixed(2)}</span>
+    </div></div>
+    <div class="box"><h3>금리가 지금 미치는 영향</h3><div class="kv small">
+      <span class="k">민간 투자율</span><span class="${gap > 0 ? 'bad' : 'good'}">×${(st.rateInvMult || 1).toFixed(2)}</span>
+      <span class="k">상류층·중산층 소비</span><span class="${gap > 0 ? 'bad' : 'good'}">×${((st.rateSpend || {}).upper || 1).toFixed(2)} · ×${((st.rateSpend || {}).middle || 1).toFixed(2)}</span>
+      <span class="k">기업 자본 비용</span><span>${money(st.capCost || 0)}/주 <span class="dim">(건물 가치 × 금리, 이윤에서 빠짐)</span></span>
+      <span class="k">해외 자본</span><span class="${(st.hotMoney || 0) >= 0 ? 'good' : 'bad'}">${sgn(st.hotMoney || 0, money)}/주 <span class="dim">(투자 자금)</span></span>
+      <span class="k">물가 압력</span><span>${sgn((NEUTRAL_RATE - rate) * 50, x => x.toFixed(1))}%p</span>
+      <span class="k">국고 예금 이자 / 국채 이자</span><span>${money(st.budget.inc['예금 이자'] || 0)} / ${money(st.budget.exp['이자'] || 0)} /주</span>
+    </div><p class="note">금리를 내리면 투자·소비·주가가 살아나지만 물가가 오르고 거품이 쌓입니다. 올리면 물가가 잡히고 해외 자본이 들어오지만 기업 이윤과 투자가 줄고, 너무 높으면 디플레이션이 옵니다.</p></div></div>`;
+    h += `<div class="box"><div class="row"><b>기준 금리 목표</b><span class="gold" style="font-size:18px;margin:0 8px">${pct(P.rate, 1)}</span>
+      ${[-0.01, -0.005, 0.005, 0.01].map(d => `<button class="btn sm" data-a="rate" data-d="${d}" ${(d < 0 ? P.rate <= lo + 1e-9 : P.rate >= hi - 1e-9) ? 'disabled' : ''}>${d > 0 ? '+' : '−'}${Math.abs(d * 100)}%p</button>`).join('')}
+      <button class="btn sm" data-a="rate" data-d="neutral"${tip('중립 금리로')}>중립</button>
+      <span class="dim small">범위 ${pct(lo, 1)}~${pct(hi, 1)}${S.techs.s_central_bank ? '' : ' · 중앙은행 기술을 연구하면 0~12%'}</span></div>
+      <div style="margin-top:8px">${bar((P.rate - lo) / (hi - lo || 1), 'info')}</div></div>`;
+    h += '<div class="cols3">';
+    for (const k in POLICY) {
+      const D = POLICY[k];
+      const lock = k === 'print' ? SIM.printMax(S) : k === 'minWage' && S.laws.labor === 'none' ? 0 : 3;
+      h += `<div class="box" style="margin:0"><b>${D.name}</b> <span class="gold small">${D.levels[P[k]]}</span>
+        <div class="row" style="gap:4px;margin:6px 0">${D.levels.map((n, i) => `<button class="btn xs ${P[k] === i ? 'on' : ''} ${i > lock ? 'off' : ''}" data-a="policy" data-k="${k}" data-v="${i}">${n}</button>`).join('')}</div>
+        <p class="small dim">${D.desc}</p>
+        ${k === 'works' ? `<p class="small">고용 ${f(st.pwHired || 0)}명 · 비용 ${money(st.pwCost || 0)}/주</p>` : ''}
+        ${k === 'print' ? `<p class="small">발행 수입 ${money(st.budget.inc['화폐 발행'] || 0)}/주 · 허용 ${D.levels[SIM.printMax(S)]}까지</p>` : ''}
+        ${k === 'minWage' ? `<p class="small">임금 목표 ×${(st.wageTarget || 0).toFixed(2)}${S.laws.labor === 'none' ? ' · <span class="warn">노동권 법 개정 필요</span>' : ''}</p>` : ''}</div>`;
+    }
+    h += `<div class="box" style="margin:0"><b>품목별 관세</b><p class="small dim" style="margin-top:6px">시장 탭 표의 「수입 관세」 칸에서 상품마다 보호(+25%p)·면세를 정합니다.</p>
+      <p class="small">보호 ${Object.values(S.tariffOv || {}).filter(x => x === 'protect').length}개 · 면세 ${Object.values(S.tariffOv || {}).filter(x => x === 'free').length}개</p>
+      <button class="btn xs" data-a="tab" data-v="market">시장 탭으로</button></div>`;
+    h += '</div>';
+    h += `<h2 class="sec">금리와 물가 추이</h2><canvas class="chart" id="pchart"></canvas>`;
+    return h;
+  }
+  function drawPolicyChart() {
+    const cv = $('#pchart'); if (!cv) return;
+    const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, hh = cv.clientHeight;
+    cv.width = w * dpr; cv.height = hh * dpr;
+    const c = cv.getContext('2d'); c.scale(dpr, dpr);
+    const H = S.hist.filter(x => x.inf != null);
+    if (H.length < 2) { c.fillStyle = '#8b9597'; c.font = '12px sans-serif'; c.fillText('기록이 쌓이는 중…', 12, 22); return; }
+    const vals = H.flatMap(x => [x.inf, x.rate]);
+    let lo = Math.min(0, ...vals), hi = Math.max(0.06, ...vals);
+    const pad = { l: 48, r: 10, t: 14, b: 20 };
+    const X = i => pad.l + (w - pad.l - pad.r) * i / (H.length - 1), Y = v => pad.t + (hh - pad.t - pad.b) * (1 - (v - lo) / (hi - lo));
+    c.font = '11px "IBM Plex Sans KR", sans-serif'; c.strokeStyle = '#3a4345'; c.fillStyle = '#8b9597'; c.lineWidth = 1;
+    for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4, y = Y(v); c.beginPath(); c.moveTo(pad.l, y); c.lineTo(w - pad.r, y); c.stroke(); c.textAlign = 'right'; c.fillText((v * 100).toFixed(1) + '%', pad.l - 6, y + 4); }
+    c.strokeStyle = '#8b9597'; c.beginPath(); c.moveTo(pad.l, Y(0)); c.lineTo(w - pad.r, Y(0)); c.stroke();
+    const line = (key, col) => { c.strokeStyle = col; c.lineWidth = 2; c.beginPath(); H.forEach((x, i) => i ? c.lineTo(X(i), Y(x[key])) : c.moveTo(X(i), Y(x[key]))); c.stroke(); };
+    line('rate', '#62b6ff'); line('inf', '#f1c45b');
+    c.textAlign = 'left'; c.fillStyle = '#62b6ff'; c.fillText('기준 금리', pad.l + 6, pad.t + 8); c.fillStyle = '#f1c45b'; c.fillText('물가 상승률', pad.l + 70, pad.t + 8);
   }
 
   /* ── 기업 ─────────────────────────────── */
@@ -350,7 +504,7 @@ const UI = (() => {
     h += `<div class="sub">${[['all', '전체'], ...GOOD_CATS].map(([k, n]) => `<button class="${V.marketCat === k ? 'on' : ''}" data-a="mcat" data-v="${k}">${n}</button>`).join('')}</div>`;
     const slots = SIM.mods(S).consSlots || 0, used = Object.keys(S.consTax).length;
     h += `<p class="note">가격은 수요와 공급으로 정해집니다(기준가의 25%~175%). 품귀(충족률 &lt; 100%)면 그 상품을 쓰는 건물의 생산이 줄고 생활 수준이 떨어집니다. 행을 누르면 생산자·소비자·해외 가격이 보입니다. 소비세 ${used}/${slots}칸.</p>`;
-    h += `<div class="tblwrap"><table class="t"><tr><th>상품</th><th class="r">가격</th><th class="r">기준가 대비</th><th class="r">생산</th><th class="r">수입</th><th class="r">인구 소비</th><th class="r">산업 소비</th><th class="r">수출</th><th class="r">균형</th><th class="r">충족</th><th class="c">소비세</th></tr>`;
+    h += `<div class="tblwrap"><table class="t"><tr><th>상품</th><th class="r">가격</th><th class="r">기준가 대비</th><th class="r">생산</th><th class="r">수입</th><th class="r">인구 소비</th><th class="r">산업 소비</th><th class="r">수출</th><th class="r">균형</th><th class="r">충족</th><th class="c">소비세</th><th class="c">수입 관세</th></tr>`;
     for (const g in GOODS) {
       if (V.marketCat !== 'all' && GOODS[g].cat !== V.marketCat) continue;
       if (!SIM.goodOk(S, g)) continue;
@@ -359,7 +513,8 @@ const UI = (() => {
         <td class="r ${r > 1.25 ? 'bad' : r > 1.08 ? 'warn' : r < 0.8 ? 'info' : ''}">${pct(r)}</td>
         <td class="r">${f(x.prod)}</td><td class="r">${x.imp ? f(x.imp) : ''}</td><td class="r">${f(x.pop)}</td><td class="r">${f(x.bld)}</td><td class="r">${x.exp ? f(x.exp) : ''}</td>
         <td class="r ${bal >= 0 ? 'good' : 'bad'}">${sgn(bal)}</td><td class="r ${S.ratio[g] < 0.9 ? 'bad' : ''}">${pct(S.ratio[g])}</td>
-        <td class="c"><button class="btn xs ${S.consTax[g] ? 'on' : ''}" data-a="constax" data-g="${g}"${tip('소비세: 인구가 살 때 가격 +' + pct(0.15 * TAX_LEVELS[S.taxLevel].mult) + ', 세수가 됨')}>${S.consTax[g] ? '부과' : '—'}</button></td></tr>`;
+        <td class="c"><button class="btn xs ${S.consTax[g] ? 'on' : ''}" data-a="constax" data-g="${g}"${tip('소비세: 인구가 살 때 가격 +' + pct(0.15 * TAX_LEVELS[S.taxLevel].mult) + ', 세수가 됨')}>${S.consTax[g] ? '부과' : '—'}</button></td>
+        <td class="c">${(() => { const ov = (S.tariffOv || {})[g]; return `<button class="btn xs ${ov === 'protect' ? 'on' : ''}" data-a="tariff" data-g="${g}"${tip('누를 때마다 기본 → 보호(수입 관세 +25%p) → 면세 → 기본. 보호하면 국내 생산자가 유리하고, 면세면 싸게 들여온다.')}>${ov === 'protect' ? '보호' : ov === 'free' ? '면세' : '기본'}</button>`; })()}</td></tr>`;
     }
     h += '</table></div>';
     return h;
@@ -613,7 +768,7 @@ const UI = (() => {
       <div class="box"><div class="kv"><span class="k">주간 수지</span><span class="${B.net >= 0 ? 'good' : 'bad'}">${sgn(B.net, money)}</span>
         <span class="k">국고</span><span class="${S.treasury < 0 ? 'bad' : 'gold'}">${money(S.treasury)}</span>
         <span class="k">부채 한도</span><span>${money(st.credit)} <span class="dim">(GDP의 25% × 신용 배수, 한도의 125%를 넘으면 채무 불이행)</span></span>
-        <span class="k">이자율</span><span>${pct(0.05 + (m.interest || 0), 1)}/년</span>
+        <span class="k">국채 금리</span><span>${pct(st.bondRate || 0, 1)}/년 <span class="dim">(기준 금리 + 1%p + 위험 가산 ${pct(st.premium || 0, 1)})</span></span>
         <span class="k">차관</span><span>${S.loans.length ? S.loans.map(l => `${NATIONS[l.n].name} ${money(l.amount)}`).join(', ') : '없음'}</span>
         <span class="k">민간 투자 자금</span><span>${money(S.pool)} <span class="dim">(+${money(st.poolIn)}/주, 실효 투자율 ${pct(st.reinvest || 0)}, 민간 건설 몫 ${pct(Math.max(0, m.privShare || 0))})</span></span>
         <span class="k">경기</span><span>${S.cycLabel || '확장'} ${sgn((S.cycle || 0) * 100, x => x.toFixed(0))}% <span class="dim">(투자율 ×${(1 + (S.cycle || 0) * 1.5).toFixed(2)})</span></span>
@@ -667,7 +822,7 @@ const UI = (() => {
   }
 
   /* ── 전체 그리기 ──────────────────────── */
-  const VIEWS = { overview, build, corp, market, trade, pops, politics, laws, tech, dip, budget };
+  const VIEWS = { overview, build, region, corp, policy, market, trade, pops, politics, laws, tech, dip, budget };
   let lastLogLen = -1, lastLogF = null;
   function render(state) {
     S = state;
@@ -680,6 +835,7 @@ const UI = (() => {
     if (lk !== lastLogLen || lastLogF !== V.logF) { patch($('#right'), right()); lastLogLen = lk; lastLogF = V.logF; }
     patch($('#modal'), modal());
     if (V.tab === 'overview') drawChart();
+    if (V.tab === 'policy') drawPolicyChart();
     refreshTip();
   }
 

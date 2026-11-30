@@ -43,6 +43,15 @@ const SIM = (() => {
       if (c.charter === 'monopoly') add({ ig_petite: -1, ig_unions: -0.5 });
     }
     if (privCo) add({ ig_industrialists: Math.min(2, privCo * 0.4) });
+    const P = S.policy;
+    if (P) {
+      const gap = (S.rateEff == null ? P.rate : S.rateEff) - NEUTRAL_RATE, inf = S.inflation || 0;
+      add({ ig_landowners: clamp(gap * 25 - Math.max(0, inf - 0.03) * 25, -4, 3), ig_industrialists: clamp(-gap * 25 - Math.max(0, inf - 0.04) * 20, -4, 3),
+            ig_unions: clamp(P.minWage * 1 + P.works * 0.7 - Math.max(0, inf - 0.03) * 30, -5, 4), ig_rural: clamp(P.works * 0.5 - gap * 15 - Math.max(0, inf - 0.03) * 25, -4, 3),
+            ig_petite: clamp(-P.minWage * 0.5 - Math.max(0, inf - 0.03) * 30, -4, 2), ig_intelligentsia: -P.print * 0.5 });
+      if (P.minWage) add({ ig_industrialists: -P.minWage * 0.7 });
+      if (P.works) add({ ig_industrialists: -P.works * 0.3 });
+    }
     return m;
   }
   const M = (S, k) => S._m[k] || 0;
@@ -93,6 +102,7 @@ const SIM = (() => {
     const B = BUILDINGS[id];
     if (!buildingOk(S, id)) return { ok: false, why: '기술 필요: ' + TECHS[B.unlock].name };
     if (B.res && resUsed(S, B.res) >= S.res[B.res]) return { ok: false, why: RESOURCES[B.res] + ' 부족 (' + S.res[B.res] + ' 중 모두 사용)' };
+    if (S.regions && !S.regions.some((g, i) => canBuildIn(S, id, i).ok)) return { ok: false, why: B.coastal ? '지을 수 있는 해안 지역이 없습니다' : '모든 지역의 ' + (RESOURCES[B.res] || '자리') + '가 찼습니다' };
     return { ok: true };
   }
 
@@ -110,12 +120,14 @@ const SIM = (() => {
       timed: [], log: [], hist: [], goals: {}, pending: null,
       nextEvent: 30 + Math.floor(rnd() * 20), nextProposal: 40 + Math.floor(rnd() * 30),
       stability: 60, legitimacy: 50, approval: {}, clout: {}, rank: 6, stats: {}, startGdp: 1,
-      cycPh: rnd() * Math.PI * 2, cycShock: 0, cycle: 0, cycLabel: '확장', stockIdx: 100, startProfit: 1, devs: [], devDone: {}, companies: [], coSeq: 1
+      cycPh: rnd() * Math.PI * 2, cycShock: 0, cycle: 0, cycLabel: '확장', stockIdx: 100, startProfit: 1, devs: [], devDone: {}, companies: [], coSeq: 1,
+      policy: { rate: 0.05, print: 0, minWage: 0, works: 0 }, rateEff: 0.05, inflation: 0.015, cpi: 100, bubble: 0, tariffOv: {}
     };
     for (const t of START_TECHS) S.techs[t] = true;
     for (const id in BUILDINGS) S.b[id] = { levels: START_BUILDINGS[id] || 0, pm: BUILDINGS[id].groups.map((g, i) => (START_PM[id] || [])[i] || 0), activity: 1, sub: false, stateLv: 0, last: null };
     for (const g in GOODS) { S.prices[g] = GOODS[g].base; S.ratio[g] = 1; S.world[g] = 1; }
     for (const g of START_CONS_TAX) S.consTax[g] = true;
+    setupRegions(S, START_RES);
     for (const n in NATIONS) S.nations[n] = { rel: NATIONS[n].rel, treaties: {}, improving: false, embargo: false, aiEmbargo: false, gdp: 0, army: 0 };
     // 시작 시장이 자리 잡도록 미리 돌린다
     S._warm = true;
@@ -145,52 +157,80 @@ const SIM = (() => {
     for (const g in GOODS) st.goods[g] = { prod: 0, imp: 0, pop: 0, bld: 0, exp: 0, sup: 0, dem: 0 };
     const G = st.goods;
 
-    /* 노동 인구와 자격 */
+    /* 노동 인구와 자격: 지역마다 그 지역 인구·문해율로 */
     const L = S.literacy;
     const share = clamp(1 / POP_PER_WORKER + M(S, 'workforce'), 0.3, 0.55);
-    const W = S.pop * share;
-    const cap = {
-      machinists: W * (0.04 + 0.22 * L), clerks: W * 0.12 * L, bureaucrats: W * 0.05 * L,
-      engineers: W * 0.05 * L * L, academics: W * 0.03 * L * L, officers: W * (0.003 + 0.012 * L),
-      shopkeepers: W * 0.05, aristocrats: W * 0.02, capitalists: W * 0.02
-    };
-    const hiredTot = {};
-    let remaining = W;
+    const RG = S.regions, NR = RG.length;
+    const Wr = RG.map(g => g.pop * share);
+    const W = Wr.reduce((a, b) => a + b, 0);
+    const capR = RG.map((g, i) => { const l = g.lit, w = Wr[i]; return {
+      machinists: w * (0.04 + 0.22 * l), clerks: w * 0.12 * l, bureaucrats: w * 0.05 * l,
+      engineers: w * 0.05 * l * l, academics: w * 0.03 * l * l, officers: w * (0.003 + 0.012 * l),
+      shopkeepers: w * 0.05, aristocrats: w * 0.02, capitalists: w * 0.02 }; });
+    const cap = {}; for (const c of capR) for (const k in c) cap[k] = (cap[k] || 0) + c[k];
+    const hiredR = RG.map(() => ({}));
+    const remR = Wr.slice();
+    const wpR = S._wpR || RG.map(() => 1);         // 지역 임금 프리미엄(지난주)
+    const infraRat = S._infraR || RG.map(() => 1);  // 지역 인프라 충족(지난주)
 
-    /* 인프라·안정도에 따른 생산 배수 */
+    /* 안정도에 따른 생산 배수 */
     const stabF = S.stability < 30 ? 1 - (30 - S.stability) / 100 : S.stability > 70 ? 1.03 : 1;
-    const infraF = S._infraRatio == null ? 1 : 0.7 + 0.3 * Math.min(1, S._infraRatio);
 
     /* 고용: 국가 시설 먼저, 그다음 지난주 이윤이 높은 순 */
     const ids = Object.keys(BUILDINGS).filter(id => S.b[id].levels > 0);
     const order = ids.slice().sort((a, b) => prio(S, b) - prio(S, a));
     const R = {};
     for (const id of order) {
-      const b = S.b[id], sp = spec(S, id);
+      const b = S.b[id], sp = spec(S, id), B = BUILDINGS[id];
       const act = id === 'construction' ? clamp(S._constrUtil == null ? 1 : S._constrUtil + 0.1, 0.15, 1) : isState(id) || b.sub ? 1 : b.activity;
-      let wantW = 0, gotW = 0;
-      const hired = {};
-      for (const p in sp.jobs) {
-        const want = sp.jobs[p] * b.levels * act;
-        let can = Math.min(want, remaining);
-        if (cap[p] != null) can = Math.min(can, Math.max(0, cap[p] - (hiredTot[p] || 0)));
-        hired[p] = can; hiredTot[p] = (hiredTot[p] || 0) + can; remaining -= can;
-        const wt = PROFS[p].wage; wantW += want * wt; gotW += can * wt;
+      let wantW = 0, gotW = 0, tm = 0, infF = 0;
+      const hired = {}, hr = {};
+      for (let i = 0; i < NR; i++) {
+        const lv = b.rl[i] || 0;
+        if (!lv) continue;
+        hr[i] = {};
+        for (const p in sp.jobs) {
+          const want = sp.jobs[p] * lv * act;
+          let can = Math.min(want, remR[i]);
+          if (capR[i][p] != null) can = Math.min(can, Math.max(0, capR[i][p] - (hiredR[i][p] || 0)));
+          hr[i][p] = can; hired[p] = (hired[p] || 0) + can; hiredR[i][p] = (hiredR[i][p] || 0) + can; remR[i] -= can;
+          const wt = PROFS[p].wage; wantW += want * wt; gotW += can * wt;
+        }
+        tm += lv * (1 + regionCat(RG[i], B.cat));
+        infF += lv * (0.7 + 0.3 * Math.min(1, infraRat[i] == null ? 1 : infraRat[i]));
       }
-      R[id] = { sp, hired, staff: wantW > 0 ? gotW / wantW : 0, act };
+      R[id] = { sp, hired, hr, staff: wantW > 0 ? gotW / wantW : 0, act, tm: b.levels ? tm / b.levels : 1, infF: b.levels ? infF / b.levels : 1 };
     }
+    // 공공 사업: 지역마다 남은 노동력(실업자 우선, 자급농은 목표의 30%까지)
+    const P = S.policy || { rate: 0.05, print: 0, minWage: 0, works: 0 };
+    const pwR = RG.map((g, i) => {
+      const tgt = Wr[i] * POLICY.works.share[P.works || 0];
+      const h = Math.min(remR[i], tgt, ((S._unempR && S._unempR[i]) || 0) * Wr[i] + tgt * 0.3);
+      remR[i] -= h; hiredR[i].laborers = (hiredR[i].laborers || 0) + h;
+      return h;
+    });
+    const pwHired = pwR.reduce((a, b) => a + b, 0);
+    const hiredTot = {};
+    for (const h of hiredR) for (const p in h) hiredTot[p] = (hiredTot[p] || 0) + h[p];
+    const remaining = remR.reduce((a, b) => a + b, 0);
     const employed = W - remaining;
 
-    /* 자급농·실업자 */
-    let arUsed = 0;
-    for (const id in BUILDINGS) if (BUILDINGS[id].res === 'arable') arUsed += S.b[id].levels;
-    const peasantSlots = W * 0.68 + Math.max(0, S.res.arable - arUsed) * 40000;
+    /* 자급농·실업자: 지역마다 남은 농지만큼 자급 */
+    const peasR = [], unR = [];
+    RG.forEach((g, i) => {
+      let arUsed = 0;
+      for (const id in BUILDINGS) if (BUILDINGS[id].res === 'arable') arUsed += S.b[id].rl[i] || 0;
+      const slots = Wr[i] * 0.68 + Math.max(0, (g.res.arable || 0) - arUsed) * 40000;
+      const pe = Math.min(remR[i], slots);
+      peasR.push(pe); unR.push(remR[i] - pe);
+    });
     const idle = remaining;
-    const peasants = Math.min(idle, peasantSlots);
-    const unemployed = idle - peasants;
+    const peasants = peasR.reduce((a, b) => a + b, 0);
+    const unemployed = unR.reduce((a, b) => a + b, 0);
 
     /* 생산 */
     const out = {}; // special 합계
+    const outR = RG.map(() => ({})), incR = RG.map(() => ({})), gdpR = RG.map(() => 0);
     let gdpW = 0, vaSum = 0, vaWorkers = 0, finFees = 0;
     const constrNeed = S.queue.length + S.privQueue.length > 0;
     for (const id of order) {
@@ -204,7 +244,7 @@ const SIM = (() => {
       if (id === 'construction') util = r.act > 0 ? clamp((S._constrUtil == null ? 1 : S._constrUtil) / r.act, 0, 1) : 0;
       let pm = 1 + M(S, 'prod') + M(S, 'prod_' + B.cat);
       const scale = isState(id) ? 1 : scaleBonus(S, id) * (1 + coThroughput(S, id));
-      const eff = base * (0.35 + 0.65 * fin) * stabF * (isState(id) ? 1 : infraF * (1 + (S.cycle || 0) * 0.08)) * pm * scale;
+      const eff = base * (0.35 + 0.65 * fin) * stabF * (isState(id) ? 1 : r.infF * (1 + (S.cycle || 0) * 0.08) * (1 + Math.min(0, S.inflation || 0) * 1.5)) * pm * scale * r.tm;
       r.in = {}; r.out = {}; r.fin = fin;
       let inCost = 0, rev = 0;
       for (const g in sp.in) {
@@ -221,9 +261,14 @@ const SIM = (() => {
         // 인프라·수송선은 시설이 있는 것만으로 제공(가동률 무관)
         const amt = k === 'infra' || k === 'convoys' ? b.levels * (0.5 + 0.5 * r.staff) : base * (0.35 + 0.65 * fin);
         out[k] = (out[k] || 0) + sp.special[k] * amt;
+        for (const i in r.hr) outR[i][k] = (outR[i][k] || 0) + sp.special[k] * amt * b.rl[i] / b.levels;
       }
       let wages = 0;
-      for (const p in r.hired) wages += r.hired[p] * BASE_WAGE * S.wageIdx * PROFS[p].wage;
+      for (const i in r.hr) for (const p in r.hr[i]) {
+        const wg = r.hr[i][p] * BASE_WAGE * S.wageIdx * PROFS[p].wage * wpR[i];
+        wages += wg; incR[i][p] = (incR[i][p] || 0) + wg;
+      }
+      for (const i in r.hr) gdpR[i] += rev * b.rl[i] / b.levels;
       r.rev = rev; r.inCost = inCost; r.wages = wages; r.profit = rev - inCost - wages; r.scale = scale;
       gdpW += rev;
       if (!isState(id)) { vaSum += rev - inCost; vaWorkers += sum(r.hired); }
@@ -236,13 +281,18 @@ const SIM = (() => {
     const bureauSup = (out.bureaucracy || 0) * (1 + M(S, 'bureauMult')) + 20;
     const bureauDem = S.pop / 1e5 * 1.5 * (1 + M(S, 'bureauDemand')) + countTreaties(S) * 2;
     const taxEff = 0.5 + 0.5 * Math.min(1, bureauSup / bureauDem);
-    const infraSup = 30 + M(S, 'infra') + (out.infra || 0);
-    let infraDem = 0;
-    for (const id of ids) if (!isState(id)) infraDem += S.b[id].levels * 0.6;
+    const pwUnits = pwHired / 1000;
+    const pwIn = goodOk(S, 'cement') ? { wood: pwUnits * 0.15, cement: pwUnits * 0.15 } : { wood: pwUnits * 0.3 };
+    let pwCost = pwHired * BASE_WAGE * S.wageIdx;
+    for (const g in pwIn) { G[g].bld += pwIn[g]; pwCost += pwIn[g] * S.prices[g] * S.ratio[g]; }
+    const infraSupR = RG.map((g, i) => TERRAINS[g.terrain].infra + regionSum(g, 'infra') + M(S, 'infra') / NR + (outR[i].infra || 0) + pwR[i] / 1000 * 0.12 + (g.focus ? 6 : 0));
+    const infraDemR = RG.map((g, i) => { let d = 0; for (const id of ids) if (!isState(id)) d += (S.b[id].rl[i] || 0) * 0.6; return d; });
+    S._infraR = RG.map((g, i) => infraDemR[i] > 0 ? infraSupR[i] / infraDemR[i] : 2);
+    const infraSup = infraSupR.reduce((a, b) => a + b, 0), infraDem = infraDemR.reduce((a, b) => a + b, 0);
     S._infraRatio = infraDem > 0 ? infraSup / infraDem : 1;
     const army = (out.army || 0) * (1 + M(S, 'armyMult'));
-    const innovation = (20 + (out.innovation || 0) + L * 40 + (S._coInnov || 0)) * (1 + M(S, 'innovMult'));
-    const convoySup = (6 + (out.convoys || 0) + M(S, 'convoys')) * Math.max(0.1, 1 + M(S, 'convoyMult'));
+    const innovation = (20 + (out.innovation || 0) + L * 40 + (S._coInnov || 0) + RG.reduce((a, g) => a + regionSum(g, 'innov'), 0)) * (1 + M(S, 'innovMult'));
+    const convoySup = (6 + (out.convoys || 0) + M(S, 'convoys') + RG.reduce((a, g) => a + regionSum(g, 'convoys'), 0)) * Math.max(0.1, 1 + M(S, 'convoyMult'));
     S._finPts = out.finance || 0;
     const healthSup = out.health || 0, healthDem = S.pop / 1e5;
     const eduSup = out.education || 0, eduDem = S.pop / 1e5 * 2;
@@ -252,23 +302,33 @@ const SIM = (() => {
     /* 임금 수준: 민간 부가가치의 일부 + 노동 시장 압박 */
     const vaPer = vaWorkers > 0 ? vaSum / vaWorkers : BASE_WAGE;
     const tight = 1 + Math.max(0, employed / W - 0.55) * 1.5 - Math.min(0.5, (S._unempRate || 0) * 2);
-    const wageTarget = clamp(vaPer * 0.55 / BASE_WAGE * tight, M(S, 'wageFloor') || 0.6, 8);
+    const wageFloor = M(S, 'wageFloor') || 0.6;
+    const mwUp = S.laws.labor === 'none' ? 0 : POLICY.minWage.floor[P.minWage || 0];
+    const wageTarget = clamp(vaPer * 0.55 / BASE_WAGE * tight * (1 + mwUp), wageFloor, 8);
     S.wageIdx += (wageTarget - S.wageIdx) * 0.03;
+    if (S.wageIdx < wageFloor) S.wageIdx += (wageFloor - S.wageIdx) * 0.2;
 
     /* 소유·배당 */
     const nationalize = M(S, 'nationalize') > 0;
     const divTax = Math.max(0, M(S, 'tax_div') * (1 + M(S, 'taxDivMult'))) * TAX_LEVELS[S.taxLevel].mult;
-    const reinvest = clamp((M(S, 'reinvest') + Math.min(0.15, (S._finPts || 0) / 400)) * (1 + (S.cycle || 0) * 1.5), 0, 0.7);
+    const rate = S.rateEff == null ? 0.05 : S.rateEff, gap = rate - NEUTRAL_RATE;
+    const rateInvMult = clamp(1 - gap * 6, 0.3, 1.6);
+    const reinvest = clamp((M(S, 'reinvest') + Math.min(0.15, (S._finPts || 0) / 400)) * (1 + (S.cycle || 0) * 1.5) * rateInvMult, 0, 0.7);
+    const ptCostNow = constructionPointCost(S);
+    let capCostTot = 0;
     let privProfit = 0;
     const income = {}; for (const p in PROFS) income[p] = 0;
     let govCost = 0, stateProfit = 0, subsidy = 0, divTaxInc = 0, poolIn = 0;
     for (const id of order) {
       const r = R[id], b = S.b[id], B = BUILDINGS[id];
-      for (const p in r.hired) income[p] += r.hired[p] * BASE_WAGE * S.wageIdx * PROFS[p].wage;
+      for (const i in r.hr) for (const p in r.hr[i]) income[p] += r.hr[i][p] * BASE_WAGE * S.wageIdx * PROFS[p].wage * wpR[i];
       if (B.owner === 'state') {
         if (id !== 'construction') govCost += r.inCost + r.wages; else govCost += r.wages;
         continue;
       }
+      // 자본 비용: 건물 가치만큼 빌린 돈의 이자(금리가 오르면 이윤이 준다)
+      const capCost = b.levels * B.cost * ptCostNow * rate / 52;
+      r.capCost = capCost; r.profit -= capCost; capCostTot += capCost;
       let profit = r.profit;
       if (profit < 0 && b.sub) { subsidy += -profit; profit = 0; }
       if (profit > 0) {
@@ -283,6 +343,7 @@ const SIM = (() => {
         const net = priv - tx;
         poolIn += net * reinvest;
         income[B.owner] += net * (1 - reinvest);
+        for (const i in r.hr) incR[i][B.owner] = (incR[i][B.owner] || 0) + net * (1 - reinvest) * b.rl[i] / b.levels;
       }
       // 가동률: 적자면 줄이고 흑자면 늘린다
       if (!b.sub) {
@@ -300,6 +361,20 @@ const SIM = (() => {
     if (pension) for (const p of ['laborers', 'farmers', 'soldiers', 'machinists']) income[p] += (hiredTot[p] || 0) * pension * 0.3;
     // 투자 협정: 외국 자본 유입
     for (const n in S.nations) if (S.nations[n].treaties.investment) poolIn += S.nations[n].gdp / 52 * 0.0015;
+    // 자본 비용(이자)은 은행을 가진 상류층 소득·투자 자금으로
+    income.capitalists += capCostTot * 0.5; income.aristocrats += capCostTot * 0.2; poolIn += capCostTot * 0.3;
+    // 고금리는 해외 자본을, 저금리는 자본 유출을 부른다
+    const hotMoney = (S.stats.gdpW || 0) * clamp(gap, -0.04, 0.06) * 0.04;
+    poolIn += hotMoney;
+    income.laborers += pwHired * BASE_WAGE * S.wageIdx;
+    RG.forEach((g, i) => {
+      incR[i].laborers = (incR[i].laborers || 0) + pwR[i] * BASE_WAGE * S.wageIdx;
+      incR[i].peasants = peasR[i] * (0.034 + welfare * 0.5);
+      incR[i].unemployed = unR[i] * welfare;
+      gdpR[i] += peasR[i] * 0.034 + pwR[i] * BASE_WAGE * S.wageIdx;
+    });
+    // 지역에 직접 배분하지 않은 소득(연금·이자·무역 이윤 등)은 그 직업 인원 비율로 나눈다
+    const workersR = RG.map((g, i) => Object.assign({}, hiredR[i], { peasants: peasR[i], unemployed: unR[i] }));
 
     /* 직업별 인원 */
     const workers = Object.assign({}, hiredTot);
@@ -328,6 +403,10 @@ const SIM = (() => {
     const leak = S._warm ? 0 : Math.max(0, S.pool) * 0.006;
     S.pool -= leak; spend.upper += leak;
     spend.upper *= 1 + (S.cycle || 0) * 0.5; spend.middle *= 1 + (S.cycle || 0) * 0.2;
+    // 금리가 높으면 저축이 늘고 소비가 준다
+    const rateSpend = { upper: clamp(1 - gap * 3, 0.7, 1.15), middle: clamp(1 - gap * 1.5, 0.8, 1.08) };
+    S.pool += spend.upper * (1 - rateSpend.upper) * 0.5;
+    spend.upper *= rateSpend.upper; spend.middle *= rateSpend.middle;
 
     /* 소비 수요(계층별) */
     const consRate = 0.15 * tl.mult;
@@ -360,8 +439,9 @@ const SIM = (() => {
 
     /* 생활 수준 */
     const hR = Math.min(1, S._healthR || 0);
-    const solMod = { lower: M(S, 'sol_lower') + hR, middle: M(S, 'sol_middle') + hR * 0.5, upper: 0 };
-    const sol = {}, solP = {};
+    const infl = S.inflation || 0, inflPen = Math.max(0, infl - 0.03);
+    const solMod = { lower: M(S, 'sol_lower') + hR - inflPen * 40, middle: M(S, 'sol_middle') + hR * 0.5 - inflPen * 30, upper: -inflPen * 10 };
+    const sol = {}, solP = {}, realP = {};
     for (const s of ['lower', 'middle', 'upper']) {
       let popS = 0; for (const p in PROFS) if (PROFS[p].strata === s) popS += workers[p] * POP_PER_WORKER;
       sol[s] = 0;
@@ -372,10 +452,33 @@ const SIM = (() => {
         let real = spend[s] > 0 ? realBy[s] * spendP[p] / spend[s] / pp : 0;
         if (p === 'peasants') real += income.peasants * 0.6 / pp;
         const v = clamp(5 + 4.5 * Math.log2(Math.max(real, 1e-6) / SOL_REF) + solMod[s] + tl.sol, 0, 60);
-        solP[p] = v; sol[s] += v * pp;
+        solP[p] = v; sol[s] += v * pp; realP[p] = real;
       }
       sol[s] = popS > 0 ? sol[s] / popS : 0;
     }
+    /* 지역 생활 수준: 같은 직업이라도 지역 소득 차(임금 프리미엄·배당 위치)와 지역 보건·특성으로 갈린다 */
+    for (const p in PROFS) {
+      const tot = workers[p] || 0, assigned = RG.reduce((a, g, i) => a + (incR[i][p] || 0), 0);
+      const extra = (income[p] || 0) - assigned;
+      if (tot > 0 && Math.abs(extra) > 1e-6) RG.forEach((g, i) => { incR[i][p] = (incR[i][p] || 0) + extra * (workersR[i][p] || 0) / tot; });
+    }
+    const regSt = RG.map((g, i) => {
+      const hRi = Math.min(1, (outR[i].health || 0) / Math.max(1, g.pop / 1e5));
+      const eRi = Math.min(1, (outR[i].education || 0) / Math.max(1, g.pop / 1e5 * 2));
+      let sv = 0, sw = 0, lv = 0, lw = 0;
+      for (const p in PROFS) {
+        const w = workersR[i][p] || 0;
+        if (w < 1 || realP[p] == null || !workers[p]) continue;
+        const rel = (incR[i][p] / w) / Math.max(1e-9, income[p] / workers[p]);
+        const s2 = PROFS[p].strata;
+        const v = clamp(5 + 4.5 * Math.log2(Math.max(realP[p] * rel, 1e-6) / SOL_REF) + solMod[s2] - (s2 === 'lower' ? hR : s2 === 'middle' ? hR * 0.5 : 0) + (s2 === 'lower' ? hRi : s2 === 'middle' ? hRi * 0.5 : 0) + regionSum(g, 'sol') + tl.sol, 0, 60);
+        sv += v * w; sw += w;
+        if (s2 === 'lower') { lv += v * w; lw += w; }
+      }
+      const emp = Wr[i] - remR[i];
+      return { W: Wr[i], emp, peas: peasR[i], unemp: unR[i], sol: sw ? sv / sw : 0, solLower: lw ? lv / lw : 0, gdp: gdpR[i] * 52, gdpPc: gdpR[i] * 52 / Math.max(1, g.pop),
+        infraS: infraSupR[i], infraD: infraDemR[i], hR: hRi, eR: eRi, wp: wpR[i], empRate: Wr[i] > 0 ? emp / Wr[i] : 0 };
+    });
 
     /* 무역로 */
     const tarImp = M(S, 'tarImp'), tarExp = M(S, 'tarExp');
@@ -394,7 +497,8 @@ const SIM = (() => {
       let profit;
       if (rt.dir === 'imp') {
         G[rt.good].imp += q;
-        const tar = q * dp * tarImp * tm;
+        const ov = (S.tariffOv || {})[rt.good];
+        const tar = ov === 'free' ? 0 : q * dp * (tarImp + (ov === 'protect' ? TARIFF_OV.protect.add : 0)) * tm;
         profit = q * dp - q * fp * (1 + transport) - tar;
         tariffInc += tar;
       } else {
@@ -459,15 +563,19 @@ const SIM = (() => {
 
     /* 이자·차관 */
     const debt = Math.max(0, -S.treasury);
-    const interest = debt * (0.05 + M(S, 'interest')) / 52;
+    const premium = clamp(debt / Math.max(1, creditLimit(S)), 0, 1.5) * 0.03;
+    const bondRate = Math.max(0.005, rate + 0.01 + premium + M(S, 'interest'));
+    const interest = debt * bondRate / 52;
+    const deposit = Math.max(0, S.treasury) * rate * 0.5 / 52;
+    const seigniorage = (S.stats.gdpW || 0) * 0.004 * (P.print || 0);
     let loanInt = 0;
     for (const ln of S.loans) loanInt += ln.amount * 0.06 / 52;
 
     /* 재정 */
     const inc = st.budget.inc, exp = st.budget.exp;
-    inc['소득세'] = incomeTax; inc['배당세'] = divTaxInc; inc['소비세'] = consTaxInc; inc['관세'] = tariffInc; inc['국영 기업 이윤'] = stateProfit; inc['금 채굴'] = goldInc;
+    inc['소득세'] = incomeTax; inc['배당세'] = divTaxInc; inc['소비세'] = consTaxInc; inc['관세'] = tariffInc; inc['국영 기업 이윤'] = stateProfit; inc['금 채굴'] = goldInc; inc['예금 이자'] = deposit; inc['화폐 발행'] = seigniorage;
     exp['정부 시설'] = govCost; exp['건설'] = govConstrCost; exp['교육'] = eduCost; exp['보건'] = healthCost;
-    exp['복지'] = welfareCost; exp['보조금'] = subsidy; exp['이자'] = interest + loanInt;
+    exp['복지'] = welfareCost; exp['보조금'] = subsidy; exp['공공 사업'] = pwCost; exp['지역 개발'] = RG.reduce((a, g) => a + (g.focus ? focusCost(S, g) : 0), 0); exp['이자'] = interest + loanInt;
     const net = sum(inc) - sum(exp);
     S.treasury += net;
     st.budget.net = net;
@@ -483,27 +591,41 @@ const SIM = (() => {
 
     /* 통계 저장 */
     S._unempRate = unemployed / W;
+    S._unempR = RG.map((g, i) => Wr[i] > 0 ? unR[i] / Wr[i] : 0);
+    // 일손이 귀한 지역은 임금을 더 준다
+    const empAvg = W > 0 ? employed / W : 0;
+    S._wpR = regSt.map(x => clamp(1 + (x.empRate - empAvg) * 0.8, 0.85, 1.3));
+    RG.forEach((g, i) => { g.st = regSt[i]; });
+    // 지역 격차: 1인당 GDP의 인구 가중 변동 계수
+    const popT = RG.reduce((a, g) => a + g.pop, 0);
+    const mPc = RG.reduce((a, g) => a + g.st.gdpPc * g.pop, 0) / Math.max(1, popT);
+    const varPc = RG.reduce((a, g) => a + g.pop * Math.pow(g.st.gdpPc - mPc, 2), 0) / Math.max(1, popT);
+    S.disparity = mPc > 0 ? Math.sqrt(varPc) / mPc : 0;
+    const sols = RG.map(g => g.st.sol), lits = RG.map(g => g.lit);
+    S.solGap = Math.max(...sols) - Math.min(...sols); S.litGap = Math.max(...lits) - Math.min(...lits);
     st.W = W; st.employed = employed; st.peasants = peasants; st.unemployed = unemployed; st.workers = workers;
     st.cap = cap; st.sol = sol; st.solP = solP; st.income = income; st.spend = spend; st.needUse = needUse;
-    st.gdpW = gdpW + peasants * 0.034; st.gdp = st.gdpW * 52;
+    st.gdpW = gdpW + peasants * 0.034 + pwHired * BASE_WAGE * S.wageIdx; st.gdp = st.gdpW * 52;
     st.innovation = innovation; st.army = army; st.bureauSup = bureauSup; st.bureauDem = bureauDem; st.taxEff = taxEff;
     st.infraSup = infraSup; st.infraDem = infraDem; st.convoySup = convoySup; st.convoyDem = convoyDem;
     st.constrCap = capPts; st.constrUsed = constrUsed; st.ptCost = ptCost; st.credit = credit;
     st.wageTarget = wageTarget; st.poolIn = poolIn;
     st.taxRate = taxRate; st.divTax = divTax;
+    st.bondRate = bondRate; st.premium = premium; st.pwHired = pwHired; st.pwCost = pwCost; st.capCost = capCostTot; st.hotMoney = hotMoney; st.rateInvMult = rateInvMult; st.rateSpend = rateSpend;
     st.healthSup = healthSup; st.healthDem = healthDem; st.eduSup = eduSup; st.eduDem = eduDem; st.reinvest = reinvest; st.privProfit = privProfit;
     // 주가 지수: 민간 이윤 추세 × 경기 심리
     S._privProfit = privProfit;
     if (S._needStockBase && privProfit > 0 && !S._warm) { S.startProfit = privProfit; S._profitSm = privProfit; delete S._needStockBase; }
     S._profitSm = (S._profitSm || privProfit) * 0.95 + privProfit * 0.05;
-    S.stockIdx = 100 * S._profitSm / Math.max(1, S.startProfit || 1) * (1 + (S.cycle || 0) * 0.6);
+    S.stockIdx = 100 * S._profitSm / Math.max(1, S.startProfit || 1) * (1 + (S.cycle || 0) * 0.6) * clamp(1 - gap * 5, 0.6, 1.3) * (1 + Math.min(1, S.bubble || 0) * 0.5);
     for (const id of order) {
       const r = R[id];
-      S.b[id].last = { hired: r.hired, staff: r.staff, fin: r.fin, in: r.in, out: r.out, rev: r.rev, inCost: r.inCost, wages: r.wages, profit: r.profit, act: r.act };
+      S.b[id].last = { hired: r.hired, staff: r.staff, fin: r.fin, in: r.in, out: r.out, rev: r.rev, inCost: r.inCost, wages: r.wages, profit: r.profit, act: r.act, capCost: r.capCost || 0 };
     }
     for (const id in S.b) if (S.b[id].levels === 0) S.b[id].last = null;
     S.stats = st;
 
+    monetary(S, G);
     if (!S._warm) { businessCycle(S); developTick(S); companiesTick(S, R); }
     politics(S);
     population(S);
@@ -537,11 +659,14 @@ const SIM = (() => {
       if (q.prog >= BUILDINGS[q.b].cost - 1e-6) {
         Q.shift();
         const b = S.b[q.b];
+        let ri = q.r != null && S.regions[q.r] ? q.r : bestRegion(S, q.b);
+        if (ri == null) ri = S.regions.findIndex(g => !BUILDINGS[q.b].coastal || g.coastal);
         b.levels++;
+        b.rl[ri] = (b.rl[ri] || 0) + 1;
         if (b.levels === 1) b.activity = 1;
         if (who === 'gov' && !isState(q.b) && M(S, 'govOwn') > 0) b.stateLv++;
         const qc = q.co && (S.companies || []).find(x => x.id === q.co);
-        if (!S._warm) log(S, 'build', `${BUILDINGS[q.b].name} 건설 완료 (${b.levels}레벨)${qc ? ' — ' + qc.name : who === 'priv' ? ' — 민간 투자' : ''}`, who === 'priv' ? '' : 'good');
+        if (!S._warm) log(S, 'build', `${S.regions[ri].name}: ${BUILDINGS[q.b].name} 건설 완료 (전국 ${b.levels}레벨)${qc ? ' — ' + qc.name : who === 'priv' ? ' — 민간 투자' : ''}`, who === 'priv' ? '' : 'good');
       }
     }
     return used;
@@ -576,6 +701,141 @@ const SIM = (() => {
       if (lb === '불황') log(S, 'econ', '경기가 불황에 빠졌습니다. 민간 투자와 상류층 소비가 줄어듭니다.', 'bad');
       else if (lb === '호황') log(S, 'econ', '경기가 호황입니다! 민간 투자가 활발해집니다.', 'good');
       S.cycLabel = lb;
+    }
+  }
+
+  /* ── 지역 ─────────────────────────────── */
+  function regionCat(g, cat) {
+    let v = (TERRAINS[g.terrain].cat || {})[cat] || 0;
+    for (const t of g.traits) v += ((REGION_TRAITS[t].cat || {})[cat]) || 0;
+    return v;
+  }
+  function regionSum(g, k) { let v = 0; for (const t of g.traits) v += REGION_TRAITS[t][k] || 0; return v; }
+  function focusCost(S, g) { return Math.round(1500 + g.pop * 0.0004); }
+  // 나라 합계(인구·자원·문해율)를 지역 값에서 다시 계산
+  function syncRegions(S) {
+    const RG = S.regions;
+    S.pop = RG.reduce((a, g) => a + g.pop, 0);
+    S.literacy = RG.reduce((a, g) => a + g.lit * g.pop, 0) / Math.max(1, S.pop);
+    for (const k in RESOURCES) S.res[k] = RG.reduce((a, g) => a + (g.res[k] || 0), 0);
+  }
+  function scalePop(S, f) { for (const g of S.regions) g.pop *= f; syncRegions(S); }
+  function resUsedIn(S, res, ri) {
+    let n = 0;
+    for (const id in BUILDINGS) if (BUILDINGS[id].res === res) {
+      n += S.b[id].rl[ri] || 0;
+      for (const q of S.queue) if (q.b === id && q.r === ri) n++;
+      for (const q of S.privQueue) if (q.b === id && q.r === ri) n++;
+    }
+    return n;
+  }
+  function canBuildIn(S, id, ri) {
+    const B = BUILDINGS[id], g = S.regions[ri];
+    if (!g) return { ok: false, why: '지역 없음' };
+    if (!buildingOk(S, id)) return { ok: false, why: '기술 필요: ' + TECHS[B.unlock].name };
+    if (B.coastal && !g.coastal) return { ok: false, why: `${g.name}은(는) 바다에 닿지 않습니다` };
+    if (B.res && resUsedIn(S, B.res, ri) >= (g.res[B.res] || 0)) return { ok: false, why: `${g.name}의 ${RESOURCES[B.res]} 부족 (${resUsedIn(S, B.res, ri)}/${g.res[B.res] || 0})` };
+    return { ok: true };
+  }
+  // 자동으로 고를 때: 특성·인프라·남는 일손·개발 거점을 본다
+  function bestRegion(S, id) {
+    const B = BUILDINGS[id];
+    let best = null, bs = -1e9;
+    S.regions.forEach((g, i) => {
+      if (!canBuildIn(S, id, i).ok) return;
+      const x = g.st || {};
+      const idle = x.W ? (x.peas + x.unemp) / x.W : 0.5;
+      let sc = regionCat(g, B.cat) * 25 + Math.min(1.2, (S._infraR && S._infraR[i]) || 1) * 4 + idle * 6 + (x.W ? x.unemp / x.W : 0) * 15 + (g.focus ? 6 : 0);
+      if (B.res) sc += Math.min(4, (g.res[B.res] || 0) - resUsedIn(S, B.res, i)) * 0.5;
+      // 인프라를 주는 건물(철도·항구·전신국)은 인프라가 모자란 곳으로
+      const sp = spec(S, id);
+      if (sp.special.infra) sc += (1.2 - Math.min(1.2, (S._infraR && S._infraR[i]) || 1)) * 30 - Math.min(1.2, (S._infraR && S._infraR[i]) || 1) * 4;
+      if (B.owner === 'state' && (B.cat === 'gov')) sc += (x.W ? 0 : 0) + (1 - g.lit) * 2 + (id === 'school' ? (1 - Math.min(1, x.eR || 0)) * 10 : 0) + (id === 'hospital' ? (1 - Math.min(1, x.hR || 0)) * 10 : 0);
+      if (sc > bs) { bs = sc; best = i; }
+    });
+    return best;
+  }
+  function addRegionRes(S, res, n, pref) {
+    const RG = S.regions;
+    let g = RG.filter(x => !pref || pref.includes(x.terrain)).sort((a, b) => (b.res[res] || 0) - (a.res[res] || 0))[0] || RG[0];
+    g.res[res] = (g.res[res] || 0) + n;
+    syncRegions(S);
+    return g;
+  }
+  // 지역 생성 + 인구·건물 배치(새 게임과 옛 저장 파일 변환에 쓴다)
+  function setupRegions(S, targets, seed) {
+    S.seed = seed != null ? seed : Math.floor(rnd() * 1e9);
+    S.regions = REGION_GEN.generate(S.seed, targets);
+    const wT = S.regions.reduce((a, g) => a + g.popW, 0), pop0 = S.pop;
+    for (const g of S.regions) { g.pop = pop0 * g.popW / wT; delete g.popW; if (S.literacy != null && S._litBase) g.lit = clamp(g.lit + (S.literacy - 0.18), 0.05, 0.98); }
+    for (const id in BUILDINGS) {
+      const B = BUILDINGS[id], b = S.b[id];
+      b.rl = {};
+      for (let k = 0; k < b.levels; k++) {
+        let best = -1, bs = -1e9;
+        S.regions.forEach((g, i) => {
+          if (B.coastal && !g.coastal) return;
+          let sc;
+          if (B.res) {
+            let used = 0; for (const o in BUILDINGS) if (BUILDINGS[o].res === B.res) used += S.b[o].rl ? (S.b[o].rl[i] || 0) : 0;
+            const free = (g.res[B.res] || 0) - used;
+            if (free <= 0) return;
+            sc = free;
+          } else sc = g.pop / 1e6 * (g.traits.includes('capital') ? 1.8 : 1) * (1 + regionCat(g, B.cat) * 3) / ((b.rl[i] || 0) + 1);
+          if (sc > bs) { bs = sc; best = i; }
+        });
+        if (best < 0) best = S.regions.findIndex(g => !B.coastal || g.coastal);
+        b.rl[best] = (b.rl[best] || 0) + 1;
+      }
+    }
+    syncRegions(S);
+  }
+
+  /* ── 통화·물가 ────────────────────────── */
+  function rateRange(S) { return S.techs.s_central_bank ? [0, 0.12] : [0.03, 0.08]; }
+  function printMax(S) { return S.laws.currency === 'gold' ? 0 : S.laws.currency === 'fiat' ? 3 : 1; }
+  function inflationTarget(S, G) {
+    const P = S.policy;
+    // 소비재 평균 가격(기준가 대비)이 높으면 물가 압력
+    let a = 0, b = 0;
+    for (const g in G) { a += G[g].pop * S.prices[g]; b += G[g].pop * GOODS[g].base; }
+    const pressure = b > 0 ? (a / b - 1) * 0.08 : 0;
+    let t = 0.015 + pressure + (NEUTRAL_RATE - S.rateEff) * 0.5 + P.print * 0.035 + (S.cycle || 0) * 0.05;
+    if (S.laws.currency === 'gold') t = t * 0.6 - 0.01;
+    if (S.inflation > 0.2 && P.print > 0) t += (S.inflation - 0.2) * 0.6;   // 악순환
+    return clamp(t, -0.1, 0.8);
+  }
+  function monetary(S, G) {
+    if (!S.policy) return;
+    const P = S.policy, [lo, hi] = rateRange(S);
+    P.rate = clamp(P.rate, lo, hi);
+    P.print = Math.min(P.print, printMax(S));
+    // 실효 금리는 목표를 천천히 따라간다(주 0.1%p)
+    S.rateEff = S.rateEff + clamp(P.rate - S.rateEff, -0.001, 0.001);
+    const tgt = inflationTarget(S, G);
+    S.inflTarget = tgt;
+    S.inflation += (tgt - S.inflation) * 0.04;
+    S.cpi *= 1 + S.inflation / 52;
+    if (S._warm) return;
+    const wk = S.inflation / 52;
+    // 물가가 오르면 빚의 실질 가치가 줄고(디플레이션이면 반대), 저축도 깎인다
+    if (S.treasury < 0) S.treasury *= 1 - wk;
+    for (const ln of S.loans) ln.amount *= 1 - wk;
+    if (S.pool > 0 && S.inflation > 0) S.pool *= 1 - wk * 0.5;
+    // 저금리가 이어지면 자산 거품이 쌓인다
+    S.bubble = clamp((S.bubble || 0) * 0.995 + (NEUTRAL_RATE - S.rateEff) * 0.25, 0, 2);
+    if (S.bubble > 0.6 && (S.rateEff > NEUTRAL_RATE || rnd() < (S.bubble - 0.6) * 0.02)) {
+      S.pool *= 0.5; S.cycShock = (S.cycShock || 0) - 0.25; S.stability -= 6; S.bubble = 0;
+      for (const c of S.companies || []) c.prosperity = Math.max(0, c.prosperity - 25);
+      log(S, 'econ', '금융 위기! 자산 거품이 터져 투자 자금이 반 토막 나고 경기가 급락했습니다.', 'bad');
+    }
+    const st = S.inflation > 0.2 ? 'hyper' : S.inflation > 0.08 ? 'high' : S.inflation < -0.01 ? 'defl' : 'ok';
+    if (st !== S._inflState) {
+      if (st === 'hyper') log(S, 'econ', `물가가 폭등하고 있습니다(연 ${(S.inflation * 100).toFixed(0)}%)! 화폐 발행을 멈추고 금리를 올리세요.`, 'bad');
+      else if (st === 'high') log(S, 'econ', `물가 상승률이 높습니다(연 ${(S.inflation * 100).toFixed(1)}%). 생활 수준과 안정도가 떨어집니다.`, 'warn');
+      else if (st === 'defl') log(S, 'econ', `디플레이션입니다(연 ${(S.inflation * 100).toFixed(1)}%). 생산이 위축되고 빚 부담이 커집니다.`, 'warn');
+      else if (S._inflState) log(S, 'econ', '물가가 안정됐습니다.', 'good');
+      S._inflState = st;
     }
   }
 
@@ -666,7 +926,7 @@ const SIM = (() => {
       const score = (l && b.levels ? l.profit / b.levels : 0) / B.cost + pr * 0.1;
       if (score > bestScore) { bestScore = score; best = bid; }
     }
-    if (best) S.privQueue.unshift({ b: best, prog: 0, co: c.id });
+    if (best) { const r = bestRegion(S, best); if (r != null) S.privQueue.unshift({ b: best, prog: 0, co: c.id, r }); }
   }
 
   /* ── 자원 개발 사업 ───────────────────── */
@@ -682,10 +942,11 @@ const SIM = (() => {
   function developTick(S) {
     for (const d of S.devs) d.left--;
     for (const d of S.devs.filter(x => x.left <= 0)) {
-      const D = DEVELOP[d.r];
-      S.res[d.r] = (S.res[d.r] || 0) + D.gain;
+      const D = DEVELOP[d.r], g = S.regions[d.reg] || S.regions[0];
+      g.res[d.r] = (g.res[d.r] || 0) + D.gain;
+      syncRegions(S);
       S.devDone[d.r] = (S.devDone[d.r] || 0) + 1;
-      log(S, 'build', `${D.name} 완료: ${RESOURCES[d.r]} +${D.gain} (이제 ${S.res[d.r]})`, 'good');
+      log(S, 'build', `${g.name} ${D.name} 완료: ${RESOURCES[d.r]} +${D.gain} (지역 ${g.res[d.r]}, 전국 ${S.res[d.r]})`, 'good');
     }
     S.devs = S.devs.filter(x => x.left > 0);
   }
@@ -726,7 +987,7 @@ const SIM = (() => {
       const score = profit / B.cost;
       if (score > bestScore) { bestScore = score; best = id; }
     }
-    if (best && bestScore > 0.08) { S.privQueue.push({ b: best, prog: 0 }); return true; }
+    if (best && bestScore > 0.08) { const r = bestRegion(S, best); if (r == null) return false; S.privQueue.push({ b: best, prog: 0, r }); return true; }
     return false;
   }
 
@@ -785,6 +1046,8 @@ const SIM = (() => {
     let tgt = 50;
     for (const ig in IGS) tgt += S.clout[ig] * S.approval[ig] * 3.5;
     tgt += M(S, 'stability') + TAX_LEVELS[S.taxLevel].stab;
+    tgt -= Math.max(0, (S.disparity || 0) - 0.35) * 25;
+    tgt -= Math.max(0, (S.inflation || 0) - 0.05) * 60 + Math.max(0, -(S.inflation || 0) - 0.02) * 40;
     tgt += (S.legitimacy - 40) * 0.15;
     tgt -= st.unemployed / Math.max(1, st.W) * 40;
     tgt = clamp(tgt, 0, 100);
@@ -831,22 +1094,37 @@ const SIM = (() => {
 
   /* ── 인구·문해율 ─────────────────────── */
   function population(S) {
-    const st = S.stats;
+    const st = S.stats, RG = S.regions;
     const solAvg = (st.sol.lower * 0.85 + st.sol.middle * 0.12 + st.sol.upper * 0.03);
-    let g = 0.004 + (solAvg - 8) * 0.001 + M(S, 'growth');
-    const ur = st.unemployed / st.W;
-    if (ur > 0.04) g -= (ur - 0.04) * 0.12;
-    if (M(S, 'migration') > 0 && solAvg > 10 && ur < 0.08) g += Math.min(0.005, (solAvg - 10) * 0.001);
-    g = clamp(g, -0.02, 0.03);
-    S.popGrowth = g;
-    const eR = Math.min(1, S._eduR || 0);
-    g += 0.0025 * Math.min(1, S._healthR || 0);
-    S.popGrowth = g;
-    const tgt = clamp(0.1 + M(S, 'litTarget') + (S.techs.s_mass_media ? 0.05 : 0) + 0.3 * eR, 0.05, 0.98);
-    const rate = 0.0012 * (1 + M(S, 'litRate') + 0.5 * eR);
-    S.pop *= 1 + clamp(S.popGrowth, -0.02, 0.03) / 52;
-    S.literacy += clamp(tgt - S.literacy, -rate, rate);
-    S.litTarget = tgt;
+    const ext = M(S, 'migration') > 0 && solAvg > 10 && st.unemployed / st.W < 0.08 ? Math.min(0.005, (solAvg - 10) * 0.001) : 0;
+    // 지역 매력: 생활 수준·일자리·임금
+    const attr = RG.map(g => { const x = g.st || {}; return (x.sol || 0) + 6 * (1 - (x.W ? x.unemp / x.W : 0)) + ((x.wp || 1) - 1) * 10 + regionSum(g, 'attract'); });
+    const popT = RG.reduce((a, g) => a + g.pop, 0);
+    const attrM = RG.reduce((a, g, i) => a + attr[i] * g.pop, 0) / Math.max(1, popT);
+    const flows = RG.map((g, i) => g.pop * clamp((attr[i] - attrM) * 0.003, -0.03, 0.03) / 52);
+    const fSum = flows.reduce((a, b) => a + b, 0);
+    let gW = 0, tW = 0;
+    RG.forEach((g, i) => {
+      const x = g.st || {};
+      const sl = x.solLower != null ? x.solLower * 0.85 + solAvg * 0.15 : solAvg;
+      let gr = 0.004 + (sl - 8) * 0.001 + M(S, 'growth') + regionSum(g, 'growth');
+      const ur = x.W ? x.unemp / x.W : 0;
+      if (ur > 0.04) gr -= (ur - 0.04) * 0.12;
+      gr = clamp(gr + ext, -0.02, 0.03) + 0.0025 * Math.min(1, x.hR || 0);
+      gW += gr * g.pop;
+      const mig = flows[i] - g.pop / Math.max(1, popT) * fSum;
+      g.migW = mig * 52;
+      g.pop = Math.max(10000, g.pop * (1 + gr / 52) + mig);
+      g.growth = gr;
+      const eR = Math.min(1, x.eR || 0);
+      const tgt = clamp(0.1 + M(S, 'litTarget') + (S.techs.s_mass_media ? 0.05 : 0) + 0.3 * eR + regionSum(g, 'lit') + (g.focus ? 0.05 : 0), 0.05, 0.98);
+      const rate = 0.0012 * (1 + M(S, 'litRate') + 0.5 * eR);
+      g.lit += clamp(tgt - g.lit, -rate, rate);
+      g.litT = tgt; tW += tgt * g.pop;
+    });
+    syncRegions(S);
+    S.popGrowth = gW / Math.max(1, popT);
+    S.litTarget = tW / Math.max(1, popT);
   }
 
   /* ── 연구 ─────────────────────────────── */
@@ -866,12 +1144,15 @@ const SIM = (() => {
       S.research = null;
       log(S, 'tech', `기술 개발 완료: ${TECHS[t].name} — ${TECHS[t].desc}`, 'good');
       if (t === 'p_combustion' && S.res.oil === 0) {
-        S.res.oil = 12;
-        log(S, 'tech', '지질 조사로 유전 12곳을 찾았습니다.', 'good');
+        let found = S.regions.filter(g => g.oilPot > 0);
+        if (!found.length) found = [S.regions.reduce((a, g) => g.res.arable < a.res.arable ? g : a, S.regions[0])];
+        for (const g of found) g.res.oil = g.oilPot || 4;
+        syncRegions(S);
+        log(S, 'tech', `지질 조사로 유전을 찾았습니다: ${found.map(g => `${g.name} ${g.res.oil}`).join(', ')}`, 'good');
       }
-      if (t === 'p_rubber' && S.res.plantation < 14) {
-        S.res.plantation += 4;
-        log(S, 'tech', '남부 저지대가 고무 재배에 알맞다는 조사 결과가 나왔습니다 (플랜테이션 적지 +4).', 'good');
+      if (t === 'p_rubber' && S.res.plantation < 16) {
+        const g = addRegionRes(S, 'plantation', 4, ['tropical', 'coast']);
+        log(S, 'tech', `${g.name}이(가) 고무 재배에 알맞다는 조사 결과가 나왔습니다 (플랜테이션 적지 +4).`, 'good');
       }
       const nx = S.techQueue.find(x => techAvailable(S, x));
       if (nx) { S.research = nx; S.techQueue = S.techQueue.filter(x => x !== nx); }
@@ -1006,6 +1287,7 @@ const SIM = (() => {
     hasRail: S => S.b.railway.levels > 0,
     crisisOk: S => S.week > 150,
     intelAngry: S => (S.approval.intelligentsia || 0) <= -3,
+    bigGap: S => (S.disparity || 0) > 0.45 && S.week > 100,
     hasMonopoly: S => (S.companies || []).some(c => c.charter === 'monopoly'),
     hasProsperousCo: S => (S.companies || []).some(c => c.prosperity >= 70)
   };
@@ -1017,14 +1299,14 @@ const SIM = (() => {
     strike_concede(S) { S.wageIdx *= 1.06; addTimed(S, 'ig_unions', 3, 52, '파업 양보'); addTimed(S, 'ig_industrialists', -2, 52, '파업 양보'); },
     strike_suppress(S) { S.stability -= 8; addTimed(S, 'ig_unions', -4, 104, '파업 진압'); addTimed(S, 'ig_armed', 2, 52, '파업 진압'); },
     inventor_fund(S) { S.treasury -= weeklyRev(S); if (S.research) S.researchProg += S.stats.innovation * 10; else S.researchProg += S.stats.innovation * 10; },
-    gold_state(S) { S.res.gold += 1; S.treasury += weeklyRev(S) * 8; addTimed(S, 'ig_landowners', -2, 52, '금광 국유화'); },
-    gold_private(S) { S.res.gold += 1; S.pool += weeklyRev(S) * 10; addTimed(S, 'ig_industrialists', 2, 52, '금광 민영화'); },
-    cholera_aid(S) { S.treasury -= weeklyRev(S) * 3; S.pop *= 0.997; },
-    cholera_ignore(S) { S.pop *= 0.99; S.stability -= 4; },
+    gold_state(S) { addRegionRes(S, 'gold', 1, ['mountains', 'plateau', 'hills']); S.treasury += weeklyRev(S) * 8; addTimed(S, 'ig_landowners', -2, 52, '금광 국유화'); },
+    gold_private(S) { addRegionRes(S, 'gold', 1, ['mountains', 'plateau', 'hills']); S.pool += weeklyRev(S) * 10; addTimed(S, 'ig_industrialists', 2, 52, '금광 민영화'); },
+    cholera_aid(S) { S.treasury -= weeklyRev(S) * 3; scalePop(S, 0.997); },
+    cholera_ignore(S) { scalePop(S, 0.99); S.stability -= 4; },
     expo_host(S) { S.treasury -= weeklyRev(S) * 5; S.prestige += 15; addTimed(S, 'innovMult', 0.1, 52, '박람회'); },
     bank_bailout(S) { S.treasury -= S.pool * 0.5; },
     bank_fail(S) { S.pool *= 0.4; addTimed(S, 'ig_industrialists', -3, 52, '은행 파산'); },
-    migrants_yes(S) { S.pop *= 1.015; },
+    migrants_yes(S) { scalePop(S, 1.015); },
     migrants_no(S) { addTimed(S, 'ig_industrialists', -2, 52, '이민 거부'); },
     rail_boom(S) { S.pool += weeklyRev(S) * 6; S.railBust = S.week + 52; },
     rail_calm(S) { S.stability += 2; },
@@ -1048,6 +1330,12 @@ const SIM = (() => {
     crisis_yield(S) { S.prestige -= 15; S.stability -= 5; },
     reform_accept(S) { S.researchProg += S.stats.innovation * 6; addTimed(S, 'ig_intelligentsia', 3, 52, '개혁 수용'); addTimed(S, 'ig_landowners', -2, 52, '개혁 수용'); },
     reform_reject(S) { S.stability -= 3; addTimed(S, 'ig_intelligentsia', -4, 104, '개혁 탄압'); },
+    gap_fund(S) {
+      const g = S.regions.reduce((a, x) => (x.st && a.st && x.st.sol < a.st.sol) ? x : a, S.regions[0]);
+      S.treasury -= weeklyRev(S) * 4; g.lit = Math.min(0.98, g.lit + 0.04); g.focus = true;
+      addTimed(S, 'ig_rural', 2, 52, '지역 개발 기금'); log(S, 'econ', `${g.name}에 지역 개발 기금을 풀고 개발 거점으로 지정했습니다.`, 'good');
+    },
+    gap_ignore(S) { S.stability -= 5; addTimed(S, 'ig_rural', -3, 52, '낙후 지역 방치'); addTimed(S, 'ig_unions', -1, 52, '낙후 지역 방치'); },
     trust_break(S) { for (const c of S.companies) if (c.charter === 'monopoly') { c.charter = 'none'; c.charterCd = 52; } addTimed(S, 'ig_petite', 2, 52, '독점 해체'); addTimed(S, 'ig_unions', 1, 52, '독점 해체'); addTimed(S, 'ig_industrialists', -2, 52, '독점 해체'); },
     trust_keep(S) { S.stability -= 4; addTimed(S, 'ig_industrialists', 1.5, 52, '독점 옹호'); addTimed(S, 'ig_petite', -1.5, 52, '독점 옹호'); },
     ipo_yes(S) { S.pool += weeklyRev(S) * 5; },
@@ -1113,7 +1401,7 @@ const SIM = (() => {
   /* ── 기록·목표 ────────────────────────── */
   function record(S) {
     const st = S.stats;
-    S.hist.push({ w: S.week, gdp: st.gdp, pop: S.pop, tr: S.treasury, sol: st.sol ? st.sol.lower : 0, lit: S.literacy, inn: st.innovation, stk: S.stockIdx || 100 });
+    S.hist.push({ w: S.week, gdp: st.gdp, pop: S.pop, tr: S.treasury, sol: st.sol ? st.sol.lower : 0, lit: S.literacy, inn: st.innovation, stk: S.stockIdx || 100, inf: S.inflation || 0, rate: S.rateEff || 0 });
     if (S.hist.length > 1400) S.hist.shift();
   }
   function checkGoals(S) {
@@ -1122,19 +1410,34 @@ const SIM = (() => {
 
   /* ── 플레이어 행동 ───────────────────── */
   const A = {
-    build(S, id, n = 1) {
+    build(S, id, n = 1, reg) {
       let k = 0;
-      for (let i = 0; i < n; i++) { if (!canBuild(S, id).ok) break; S.queue.push({ b: id, prog: 0 }); k++; }
+      for (let i = 0; i < n; i++) {
+        const r = reg != null ? reg : bestRegion(S, id);
+        if (r == null || !canBuildIn(S, id, r).ok) break;
+        S.queue.push({ b: id, prog: 0, r }); k++;
+      }
       return k;
+    },
+    toggleFocus(S, ri) {
+      const g = S.regions[ri];
+      if (!g) return { ok: false };
+      if (!g.focus && S.regions.filter(x => x.focus).length >= 2) return { ok: false, why: '개발 거점은 두 곳까지입니다' };
+      g.focus = !g.focus;
+      log(S, 'econ', `${g.name}을(를) 개발 거점${g.focus ? '으로 지정했습니다' : '에서 해제했습니다'}.`, '');
+      return { ok: true };
     },
     cancel(S, i, priv) {
       const Q = priv ? S.privQueue : S.queue;
       if (Q[i]) Q.splice(i, 1);
     },
     moveUp(S, i) { if (i > 0) { const q = S.queue; [q[i - 1], q[i]] = [q[i], q[i - 1]]; } },
-    demolish(S, id) {
+    demolish(S, id, reg) {
       const b = S.b[id];
       if (b.levels <= 0) return;
+      if (reg == null || !(b.rl[reg] > 0)) reg = Object.keys(b.rl).reduce((m, i) => (b.rl[i] || 0) > (b.rl[m] || 0) ? i : m, Object.keys(b.rl)[0]);
+      if (!(b.rl[reg] > 0)) return;
+      b.rl[reg]--;
       b.levels--; if (b.stateLv > b.levels) b.stateLv = b.levels;
       log(S, 'build', `${BUILDINGS[id].name} 1레벨을 철거했습니다.`, '');
     },
@@ -1144,6 +1447,24 @@ const SIM = (() => {
       S.b[id].pm[gi] = pi;
     },
     toggleSub(S, id) { S.b[id].sub = !S.b[id].sub; },
+    setRate(S, r) {
+      const [lo, hi] = rateRange(S);
+      const v = clamp(Math.round(r / RATE_STEP) * RATE_STEP, lo, hi);
+      if (Math.abs(v - S.policy.rate) < 1e-9) return false;
+      log(S, 'econ', `기준 금리 목표를 ${(v * 100).toFixed(1)}%로 ${v > S.policy.rate ? '올렸습니다' : '내렸습니다'}.`, '');
+      S.policy.rate = v; return true;
+    },
+    setPolicy(S, k, v) {
+      if (k === 'print' && v > printMax(S)) return { ok: false, why: S.laws.currency === 'gold' ? '금본위제에서는 화폐를 찍을 수 없습니다' : '통화 제도가 허락하지 않습니다 (관리 통화 필요)' };
+      if (k === 'minWage' && v > 0 && S.laws.labor === 'none') return { ok: false, why: '노동권 법이 「노동권 없음」이면 최저 임금을 정할 수 없습니다' };
+      S.policy[k] = v;
+      log(S, 'econ', `${POLICY[k].name}: ${POLICY[k].levels[v]}`, '');
+      return { ok: true };
+    },
+    cycleTariff(S, g) {
+      const cur = S.tariffOv[g];
+      if (!cur) S.tariffOv[g] = 'protect'; else if (cur === 'protect') S.tariffOv[g] = 'free'; else delete S.tariffOv[g];
+    },
     found(S, type, state) {
       const c = canFound(S, type, state);
       if (!c.ok) return c;
@@ -1174,13 +1495,16 @@ const SIM = (() => {
       log(S, 'econ', `${c.name}에 「${CHARTERS[ch].name}」 특권을 줬습니다.`, '');
       return { ok: true };
     },
-    develop(S, r) {
+    develop(S, r, reg) {
       const c = canDevelop(S, r);
       if (!c.ok) return c;
+      if (reg == null || !S.regions[reg]) reg = S.regions.reduce((bi, g, i) => (g.res[r] || 0) > (S.regions[bi].res[r] || 0) ? i : bi, 0);
+      if (r === 'fish' && !S.regions[reg].coastal && !(S.regions[reg].res.fish > 0)) return { ok: false, why: '바다나 큰 강이 없는 지역입니다' };
+      if (r === 'oil' && !(S.regions[reg].oilPot > 0) && !(S.regions[reg].res.oil > 0)) return { ok: false, why: '이 지역에는 석유 징후가 없습니다' };
       const cost = devCost(S, r);
       S.treasury -= cost;
-      S.devs.push({ r, left: DEVELOP[r].weeks, total: DEVELOP[r].weeks });
-      log(S, 'build', `${DEVELOP[r].name} 사업을 시작했습니다 (£${fmt(cost)}, ${DEVELOP[r].weeks}주).`, '');
+      S.devs.push({ r, reg, left: DEVELOP[r].weeks, total: DEVELOP[r].weeks });
+      log(S, 'build', `${S.regions[reg].name} ${DEVELOP[r].name} 사업을 시작했습니다 (£${fmt(cost)}, ${DEVELOP[r].weeks}주).`, '');
       return { ok: true };
     },
     nationalize(S, id) {
@@ -1322,6 +1646,7 @@ const SIM = (() => {
     lawSupport, lawChance, influence, attitude, acceptance, foreignPrice, treatyTariffMult, routeConvoy, rankTier,
     nationScore, dateStr, dateOf, year, fmt, mods, constructionPointCost, creditLimit, clamp, isState,
     scaleBonus, cycleLabel, devCost, canDevelop, ownershipValue,
+    rateRange, printMax, inflationTarget, regionCat, regionSum, canBuildIn, bestRegion, resUsedIn, focusCost, setupRegions, syncRegions,
     companyOf, coThroughput, companySlots, companyFoundCost, canFound, freeIndustries
   };
 })();
