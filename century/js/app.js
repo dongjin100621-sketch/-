@@ -33,6 +33,8 @@
       o._litBase = true; SIM.setupRegions(o, Object.assign({}, o.res)); delete o._litBase;
     }
     for (const id in o.b) if (!o.b[id].rl) o.b[id].rl = {};
+    if (!o.profile) o.profile = Object.fromEntries(PROFILE_KEYS.concat(['arable']).map(k => [k, 1]));
+    if (!o.nations.albion.res) SIM.setupNations(o);
     if (!o.policy) { o.policy = { rate: 0.05, print: 0, minWage: 0, works: 0 }; o.rateEff = 0.05; o.inflation = 0.015; o.cpi = 100; o.bubble = 0; o.tariffOv = {}; }
     if (!o.devs) o.devs = []; if (!o.devDone) o.devDone = {};
     if (o.cycPh == null) { o.cycPh = Math.random() * Math.PI * 2; o.cycShock = 0; o.cycle = 0; o.cycLabel = '확장'; }
@@ -44,6 +46,7 @@
     try { const raw = localStorage.getItem(KEY); return raw ? migrate(JSON.parse(raw)) : null; }
     catch (e) { return null; }
   }
+  function scrollTop() { const c = document.getElementById('center'); if (c) c.scrollTop = 0; window.scrollTo(0, 0); }
   const enc = s => btoa(unescape(encodeURIComponent(s)));
   const dec = s => decodeURIComponent(escape(atob(s.trim())));
 
@@ -60,7 +63,9 @@
     out.push(t);
   }
   const ACT = {
-    tab(d) { V.tab = d.v; document.getElementById('center').scrollTop = 0; },
+    tab(d) { V.tab = d.v; V.lastTab[UI.groupOf(d.v).id] = d.v; V.drawer = false; scrollTop(); },
+    group(d) { const G = UI.GROUPS.find(g => g.id === d.v); const wide = !matchMedia('(max-width: 760px)').matches; let t = V.lastTab[d.v] || G.tabs[0][0]; if (t === 'log' && wide) t = G.tabs[0][0]; V.tab = t; V.drawer = false; scrollTop(); },
+    drawer() { V.drawer = !V.drawer; },
     speed(d) { S.speed = +d.v; },
     bld(d) { V.modal = { type: 'bld', id: d.id }; },
     build(d, el, e) {
@@ -81,7 +86,7 @@
     rsel(d) { V.selRegion = +d.v; },
     rmetric(d) { V.rMetric = d.v; },
     focus(d) { const r = SIM.A.toggleFocus(S, +d.v); if (!r.ok && r.why) UI.toast(r.why); },
-    buildhere(d) { V.buildRegion = +d.v; V.tab = 'build'; document.getElementById('center').scrollTop = 0; },
+    buildhere(d) { V.buildRegion = +d.v; V.tab = 'build'; scrollTop(); },
     rate(d) { SIM.A.setRate(S, d.d === 'neutral' ? NEUTRAL_RATE : S.policy.rate + +d.d); },
     policy(d) { const r = SIM.A.setPolicy(S, d.k, +d.v); if (!r.ok) UI.toast(r.why); },
     tariff(d) { SIM.A.cycleTariff(S, d.g); },
@@ -96,7 +101,7 @@
     qup(d) { SIM.A.moveUp(S, +d.i); },
     close() { V.modal = null; },
     backdrop(d, el, e) { if (e.target === el && V.modal && V.modal.type !== 'welcome') V.modal = null; },
-    good(d) { V.selGood = d.g || null; if (d.g) { V.tab = 'market'; V.modal = null; document.getElementById('center').scrollTop = 0; } },
+    good(d) { V.selGood = d.g || null; if (d.g) { V.tab = 'market'; V.modal = null; V.drawer = false; scrollTop(); } },
     mcat(d) { V.marketCat = d.v; },
     route(d) {
       const r = SIM.A.addRoute(S, d.g, d.n, d.d);
@@ -143,8 +148,9 @@
     },
     newgame() { if (confirm('지금 게임을 버리고 새로 시작할까요?')) { newGame(S.name); V.modal = { type: 'welcome' }; save(true); } },
     rename() { const v = (document.getElementById('nm') || {}).value; if (v && v.trim()) { S.name = v.trim().slice(0, 20); UI.toast('나라 이름을 바꿨습니다'); } },
+    reroll() { const v = (document.getElementById('nm') || {}).value; newGame(v && v.trim() ? v.trim().slice(0, 20) : S.name); V.modal = { type: 'welcome' }; },
     start() { const v = (document.getElementById('nm') || {}).value; if (v && v.trim()) S.name = v.trim().slice(0, 20); V.modal = null; S.speed = 1; save(true); },
-    leftToggle() { V.leftCollapsed = !V.leftCollapsed; }
+    leftToggle() { V.drawer = !V.drawer; }
   };
 
   document.addEventListener('click', e => {
@@ -161,7 +167,7 @@
     const k = e.key;
     if (k === ' ') { e.preventDefault(); S.speed = S.speed ? 0 : (S._lastSpeed || 1); if (S.speed) S._lastSpeed = S.speed; }
     else if (/^[1-4]$/.test(k)) { S.speed = +k; S._lastSpeed = S.speed; }
-    else if (k === 'Escape') { if (V.modal && V.modal.type !== 'welcome') V.modal = null; }
+    else if (k === 'Escape') { if (V.drawer) V.drawer = false; else if (V.modal && V.modal.type !== 'welcome') V.modal = null; }
     else {
       const tabs = { j: 'region', e: 'policy', c: 'corp', b: 'build', m: 'market', l: 'laws', t: 'tech', d: 'dip', p: 'pops', o: 'overview', g: 'politics', r: 'trade', u: 'budget' };
       if (tabs[k.toLowerCase()]) V.tab = tabs[k.toLowerCase()]; else return;
