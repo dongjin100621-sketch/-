@@ -693,9 +693,15 @@ const LAWS = {
     pensions: { name: '노령 연금', unlock: 's_welfare', ig: { unions: 2, intelligentsia: 1, petite: 1, industrialists: -2, landowners: -1 }, mod: { welfare: 0.035, pension: 0.012, sol_lower: 1 }, desc: '실업자 지원 + 모든 하층에 연금' }
   } },
   church: { name: '종교와 국가', opts: {
-    state:    { name: '국교',       ig: { devout: 2, landowners: 1, intelligentsia: -2 }, mod: { devoutMult: 0.5, legit: 5 }, desc: '종교계 영향력 +50%, 정당성 +5' },
-    separate: { name: '정교 분리',  ig: { intelligentsia: 1, petite: 1, industrialists: 1, devout: -1 }, mod: {}, desc: '' },
-    secular:  { name: '세속주의',   unlock: 's_rationalism', ig: { intelligentsia: 2, devout: -2, rural: -1 }, mod: { devoutMult: -0.5, innovMult: 0.1 }, desc: '종교계 영향력 −50%, 혁신 +10%' }
+    state:    { name: '국교',       ig: { devout: 2, landowners: 1, intelligentsia: -2 }, mod: { devoutMult: 0.5, legit: 5, tithe: 1, piety: 0.08 }, desc: '종교계 영향력 +50%, 정당성 +5, 국교회가 십일조를 걷음(교회 재산↑), 신앙심 +8%p, 국교로 개종 압력' },
+    separate: { name: '정교 분리',  ig: { intelligentsia: 1, petite: 1, industrialists: 1, devout: -1 }, mod: { tithe: 0.5 }, desc: '교회는 헌금으로만 운영(교회 재산 증가 절반)' },
+    secular:  { name: '세속주의',   unlock: 's_rationalism', ig: { intelligentsia: 2, devout: -2, rural: -1 }, mod: { devoutMult: -0.5, innovMult: 0.1, tithe: 0.25, piety: -0.1, secularize: 0.5 }, desc: '종교계 영향력 −50%, 혁신 +10%, 신앙심 −10%p, 세속화 +50%' }
+  } },
+  tolerance: { name: '종교 관용', opts: {
+    persecution: { name: '이교 탄압',   ig: { devout: 2, landowners: 1, intelligentsia: -2, petite: -1 }, mod: { tension: 0.6, discrim: 2, convert: 1.5, stability: -2 }, desc: '국교로 강하게 개종시키지만 종교 긴장 +60%, 소수 신자 생활 수준 −2' },
+    privileged:  { name: '국교 우대',   ig: { devout: 1, landowners: 1, intelligentsia: -1 }, mod: { discrim: 1, convert: 0.6 }, desc: '소수 신자 생활 수준 −1, 국교로 약한 개종 압력' },
+    tolerance:   { name: '종교 관용',   unlock: 's_rationalism', ig: { intelligentsia: 1, petite: 1, devout: -1 }, mod: { tension: -0.4 }, desc: '종교 긴장 −40%, 차별 없음' },
+    freedom:     { name: '신앙의 자유', unlock: 's_democracy', ig: { intelligentsia: 2, unions: 1, devout: -2, landowners: -1 }, mod: { tension: -0.7, secularize: 0.25, migAttract: 1 }, desc: '종교 긴장 −70%, 세속화 +25%, 이민 매력 +' }
   } },
   migration: { name: '이민', opts: {
     closed: { name: '이민 제한', ig: { rural: 1, devout: 1, industrialists: -1 }, mod: { migration: 0 }, desc: '이민 없음' },
@@ -720,7 +726,7 @@ const LAWS = {
 const START_LAWS = {
   governance: 'monarchy', power: 'oligarchy', economy: 'traditionalism', trade: 'mercantilism', tax: 'consumption',
   labor: 'none', child: 'allowed', education: 'religious', health: 'none', welfare: 'none', church: 'state',
-  migration: 'closed', bureaucracy: 'hereditary', currency: 'bimetallic', army: 'professional'
+  migration: 'closed', tolerance: 'privileged', bureaucracy: 'hereditary', currency: 'bimetallic', army: 'professional'
 };
 const TAX_LEVELS = [
   { name: '매우 낮음', mult: 0.5, sol: 0.6, stab: 3 },
@@ -788,6 +794,12 @@ const EVENTS = [
     opts: [ { t: '거부하고 군을 동원한다 (군사력 비교로 결과 결정)', fx: 'crisis_resist' }, { t: '양보한다 (위신 −15, 안정도 −5)', fx: 'crisis_yield' } ] },
   { id: 'gap',      title: '낙후 지역의 불만', text: '가난한 지방에서 "중앙만 잘산다"는 불만이 터져 나오고 있습니다.', w: 3, when: 'bigGap',
     opts: [ { t: '지역 개발 기금을 푼다 (국고 −주간 세입 4배, 가장 가난한 지역을 개발 거점으로·문해율 +4%p)', fx: 'gap_fund' }, { t: '무시한다 (안정도 −5, 농민 단체·노동조합 불만)', fx: 'gap_ignore' } ] },
+  { id: 'revival',  title: '신앙 부흥 운동', text: '떠돌이 설교자들이 시골을 돌며 사람들의 신앙심을 일깨우고 있습니다.', w: 2, when: 'notSecularHeavy',
+    opts: [ { t: '지원한다 (신앙심 +8%p, 종교계 만족, 지식인 불만)', fx: 'revival_yes' }, { t: '거리를 둔다', fx: 'none' } ] },
+  { id: 'sectarian', title: '종파 충돌', text: '', w: 3, when: 'highTension',
+    opts: [ { t: '군대로 진압한다 (안정도 −3, 소수 신자 국교로 개종 압력)', fx: 'sect_force' }, { t: '종교 지도자들을 중재한다 (국고 −주간 세입 2배, 1년간 종교 긴장 −40%)', fx: 'sect_mediate' } ] },
+  { id: 'holyletter', title: '성좌의 서한', text: '성광회 최고 지도자가 정부의 세속화 정책을 비판하는 공개서한을 보냈습니다.', w: 2, when: 'secularLaws',
+    opts: [ { t: '교회에 양보한다 (정당성 +5, 종교계 만족, 지식인 불만)', fx: 'letter_yield' }, { t: '무시한다 (종교계 격분, 신앙심 −3%p)', fx: 'letter_ignore' } ] },
   { id: 'trust',    title: '반독점 여론', text: '신문들이 독점 기업의 횡포를 연일 비판하고 있습니다.', w: 3, when: 'hasMonopoly',
     opts: [ { t: '독점권을 모두 회수한다 (소시민·노동조합 만족)', fx: 'trust_break' }, { t: '기업 편을 든다 (안정도 −4, 산업 자본가 만족)', fx: 'trust_keep' } ] },
   { id: 'boom_co',  title: '기업 공개 열풍', text: '번영하는 기업의 주식을 사려는 사람들이 줄을 섰습니다.', w: 2, when: 'hasProsperousCo',
@@ -913,3 +925,17 @@ const CROP_NAMES = { tea: '차·커피', rubber: '고무', silk: '비단', dye: 
 const PROFILE_KEYS = ['plantation', 'forest', 'fish', 'coal', 'iron', 'sulfur', 'lead', 'gold', 'oil'];
 const PROFILE_ABSENT = ['plantation', 'sulfur', 'lead', 'oil', 'gold'];
 const RES_LEVEL = [[1.45, '풍부', 'good'], [1.1, '넉넉', 'good'], [0.75, '보통', ''], [0.35, '부족', 'warn'], [0.01, '희소', 'bad'], [-1, '없음', 'bad']];
+
+/* ── 종교 ─────────────────────────────────
+   지역마다 신자 비율이 있고, 문해율·산업화·이민·법·정책에 따라 바뀐다.
+   eff: 전국 신자 비율 1당 효과(비율만큼 곱해 적용) */
+const FAITHS = {
+  state:    { name: '성광회',    color: '#f4c862', icon: '☀', desc: '국가와 오랜 동맹을 맺은 위계적 교회. 정당성·안정의 기둥', eff: { legit: 10 } , edesc: '정당성 +10 × 비율' },
+  reformed: { name: '개혁파',    color: '#66b9ff', icon: '✚', desc: '성서 읽기와 근면을 강조하는 개혁 교회. 문해율과 투자를 끌어올린다', eff: { litRate: 0.8, reinvest: 0.06 }, edesc: '문해율 상승 +80%, 투자율 +6%p × 비율' },
+  folk:     { name: '민간 신앙', color: '#7ccb6a', icon: '❀', desc: '마을 신령과 조상을 모시는 오래된 믿음. 대가족과 농촌 공동체', eff: { growth: 0.004, innovMult: -0.1 }, edesc: '인구 증가 +0.4%p, 혁신 −10% × 비율' },
+  moon:     { name: '월광 교단', color: '#b892ff', icon: '☾', desc: '바다 건너에서 들어온 교단. 동방·남해와 같은 신앙', eff: { convoys: 20 }, edesc: '수송선 +20 × 비율(동방·남해 상인 연결망)' },
+  secular:  { name: '무종교',    color: '#9aa5a8', icon: '○', desc: '교육과 도시화로 늘어나는 세속적 인구', eff: { innovMult: 0.15 }, edesc: '혁신 +15% × 비율, 종교계 영향력 감소' }
+};
+const NATION_FAITH = { albion: 'reformed', gallia: 'state', teutonia: 'reformed', tsardom: 'state', orient: 'moon', columbia: 'reformed', sultanate: 'moon' };
+const CHURCH_SUBSIDY = ['없음', '소액', '후원'];
+const MISSION_COST = 12000, MISSION_WEEKS = 52;

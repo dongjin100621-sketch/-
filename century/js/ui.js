@@ -13,7 +13,7 @@ const UI = (() => {
   const cls = (x, good, bad) => x >= good ? 'good' : x <= bad ? 'bad' : '';
 
   const V = {
-    tab: 'overview', logF: 'all', devOpen: false, buildRegion: null, selRegion: 0, rMetric: 'gdpPc', modal: null, selGood: null, selLaw: null, chart: 'gdp', marketCat: 'all',
+    tab: 'overview', logF: 'all', devOpen: false, misReg: 0, misFaith: 'state', buildRegion: null, selRegion: 0, rMetric: 'gdpPc', modal: null, selGood: null, selLaw: null, chart: 'gdp', marketCat: 'all',
     hovered: null, drawer: false, lastTab: {}
   };
   let S = null, hooks = {};
@@ -73,6 +73,7 @@ const UI = (() => {
     const infl = S.inflation || 0;
     h += r('기준 금리', `${pct(S.rateEff || 0, 1)}`, `<span class="dim">→${pct(S.policy ? S.policy.rate : 0, 1)}</span>`, '정책 탭에서 정한다. 오른쪽은 목표치(실효 금리는 주 0.1%p씩 따라감).');
     h += r('물가', `<span class="${infl > 0.08 ? 'bad' : infl > 0.04 || infl < -0.01 ? 'warn' : ''}">${sgn(infl * 100, x => x.toFixed(1))}%</span>`, `<span class="dim">${f(S.cpi || 100)}</span>`, '연간 물가 상승률 / 물가 지수(시작 = 100). 3%를 넘으면 생활 수준, 5%를 넘으면 안정도가 떨어지고, 디플레이션이면 생산이 위축된다.');
+    if (S.faithNat) h += r('신앙심', pct(S.piety || 0), `<span class="${(S.tension || 0) > 0.25 ? 'bad' : (S.tension || 0) > 0.15 ? 'warn' : 'dim'}">긴장 ${pct(S.tension || 0)}</span>`, `신앙심 → 목표 ${pct(S.pietyTarget || 0)}. 종교 긴장은 지역 신앙 다양성 × 관용 법 × 신앙심. 긴장 1%당 안정도 −0.2`);
     h += r('지역 격차', `<span class="${(S.disparity || 0) > 0.45 ? 'bad' : (S.disparity || 0) > 0.35 ? 'warn' : ''}">${(S.disparity || 0).toFixed(2)}</span>`, `<span class="dim">${(S.regions || []).length}곳</span>`, '지역별 1인당 GDP의 인구 가중 변동 계수. 0.35를 넘으면 안정도가 떨어지고, 0.45를 넘으면 낙후 지역의 불만 사건이 생긴다.');
     h += r('금융력', f(S._finPts || 0), `<span class="dim">+${pct(Math.min(0.15, (S._finPts || 0) / 400))}</span>`, '금융 지구가 만든다. 민간 투자율(최대 +15%p)과 신용 한도를 올린다.');
     h += r('보건', `<span class="${st.healthSup < st.healthDem ? 'warn' : ''}">${f(st.healthSup || 0)}/${f(st.healthDem || 0)}</span>`, pct(Math.min(1, S._healthR || 0)), '병원이 만든다. 충분하면 인구 증가 +0.25%p, 하층 생활 수준 +1.');
@@ -125,7 +126,7 @@ const UI = (() => {
     { id: 'home',  name: '개요', icon: '🏠', tabs: [['overview', '개요'], ['log', '메시지']] },
     { id: 'ind',   name: '산업', icon: '🏭', tabs: [['build', '건물'], ['corp', '기업'], ['region', '지역']] },
     { id: 'eco',   name: '경제', icon: '💰', tabs: [['market', '시장'], ['trade', '무역'], ['budget', '예산'], ['policy', '정책']] },
-    { id: 'soc',   name: '사회', icon: '👥', tabs: [['pops', '인구'], ['politics', '정치'], ['laws', '법']] },
+    { id: 'soc',   name: '사회', icon: '👥', tabs: [['pops', '인구'], ['religion', '종교'], ['politics', '정치'], ['laws', '법']] },
     { id: 'world', name: '세계', icon: '🌐', tabs: [['tech', '기술'], ['dip', '외교']] }
   ];
   const groupOf = t => GROUPS.find(g => g.tabs.some(x => x[0] === t)) || GROUPS[0];
@@ -363,7 +364,9 @@ const UI = (() => {
     infra: ['인프라 충족', g => { const x = g.st || {}; return x.infraD ? Math.min(2, x.infraS / x.infraD) : 2; }, v => pct(Math.min(v, 2))],
     pop:   ['인구', g => g.pop, v => f(v)],
     edu:   ['교육 충족', g => Math.min(1.5, (g.st || {}).eR || 0), v => pct(v)],
-    health:['보건 충족', g => Math.min(1.5, (g.st || {}).hR || 0), v => pct(v)]
+    health:['보건 충족', g => Math.min(1.5, (g.st || {}).hR || 0), v => pct(v)],
+    tension:['종교 긴장', g => g.tension || 0, v => pct(v), true],
+    secular:['무종교 비율', g => (g.faith || {}).secular || 0, v => pct(v)]
   };
   function region() {
     const RG = S.regions, [mn, getv, fm, inv] = RMET[V.rMetric];
@@ -683,6 +686,57 @@ const UI = (() => {
     return h;
   }
 
+  /* ── 종교 ─────────────────────────────── */
+  function faithBar(F, h = 14) {
+    return `<div style="display:flex;height:${h}px;border-radius:${h / 2}px;overflow:hidden;background:#333c40">${Object.keys(FAITHS).map(f => `<i style="width:${((F[f] || 0) * 100).toFixed(2)}%;background:${FAITHS[f].color}"${tip(FAITHS[f].name + ' ' + pct(F[f] || 0, 1))}></i>`).join('')}</div>`;
+  }
+  function religion() {
+    if (!S.faithNat) return '<p class="note">종교 자료가 없습니다.</p>';
+    const N = S.faithNat, m = SIM.mods(S), st = S.stats;
+    const T = S.tension || 0;
+    let h = `<div class="cols2"><div class="box"><h3>나라의 신앙</h3>${faithBar(N, 18)}
+      <div class="row small" style="margin:6px 0 8px;gap:4px 12px">${Object.keys(FAITHS).map(f => `<span><span style="color:${FAITHS[f].color}">${FAITHS[f].icon}</span> ${FAITHS[f].name} <b>${pct(N[f] || 0, 1)}</b></span>`).join('')}</div>
+      <div class="kv">
+        <span class="k">신앙심</span><span>${pct(S.piety || 0)} <span class="dim">→ ${pct(S.pietyTarget || 0)} (문해율·도시 고용이 높을수록 옅어짐)</span></span>
+        <span class="k">종교 긴장</span><span class="${T > 0.25 ? 'bad' : T > 0.15 ? 'warn' : 'good'}">${pct(T)} <span class="dim">(안정도 −${(T * 20).toFixed(1)})</span></span>
+        <span class="k">종교계 영향력</span><span>${pct(S.clout.devout || 0, 1)} <span class="dim">(신자 비율 × 신앙심)</span></span>
+        <span class="k">국교 · 관용</span><span>${LAWS.church.opts[S.laws.church].name} · ${LAWS.tolerance.opts[S.laws.tolerance].name} <a class="info small" style="cursor:pointer" data-a="tab" data-v="laws">법 바꾸기</a></span>
+        <span class="k">소수 신자 차별</span><span class="${(m.discrim || 0) > 0 ? 'warn' : 'good'}">${(m.discrim || 0) > 0 ? `생활 수준 −${m.discrim} (개혁파·월광 교단, 민간 신앙은 30%)` : '없음'}</span>
+      </div></div>
+      <div class="box"><h3>교회 재산</h3><div class="kv">
+        <span class="k">재산</span><span class="gold">${money(S.church || 0)}</span>
+        <span class="k">십일조·헌금</span><span>+${money(st.tithe || 0)}/주 <span class="dim">(하층·중산층 소비에서, 국교면 많고 세속주의면 적음)</span></span>
+        <span class="k">교회 지출</span><span>${money(S.churchSpend || 0)}/주 <span class="dim">— 자선 ${money((S.churchSpend || 0) / 2)} (자급농·실업자 소득) · 종교 교육 ${f((S.churchSpend || 0) / 50)} 교육력</span></span>
+      </div>
+      <p class="note">교회는 재산의 3%를 매주 자선과 종교 교육에 씁니다. 교회 재산을 몰수하면 국고는 크게 늘지만 종교계가 격분하고 신앙심이 떨어집니다(20년에 한 번).</p>
+      <div class="row" style="margin-top:6px"><button class="btn danger sm" data-a="confiscate" ${(S.confiscatedAt || -9999) > S.week - 1040 ? 'disabled' : ''}>교회 재산 몰수 (${money((S.church || 0) * 0.8)})</button></div></div></div>`;
+    // 신앙별 카드
+    h += `<h2 class="sec">신앙</h2><div class="cols3">`;
+    for (const fk in FAITHS) {
+      const F = FAITHS[fk], sh = N[fk] || 0, nat = Object.keys(NATION_FAITH).filter(n => NATION_FAITH[n] === fk).map(n => NATIONS[n].name.split(' ')[0]);
+      h += `<div class="box" style="margin:0;border-left:4px solid ${F.color}"><div class="row"><b style="color:${F.color}">${F.icon} ${F.name}</b><span class="grow"></span><b>${pct(sh, 1)}</b></div>
+        <p class="small dim">${F.desc}</p><p class="small">효과: ${F.edesc}</p>${nat.length ? `<p class="small dim">같은 신앙: ${nat.join(', ')}</p>` : ''}</div>`;
+    }
+    h += '</div>';
+    // 정책
+    h += `<h2 class="sec">종교 정책</h2><div class="cols2"><div class="box"><b>교회 보조금</b> <span class="gold small">${CHURCH_SUBSIDY[S.churchSub || 0]}</span>
+      <div class="row" style="gap:4px;margin:6px 0">${CHURCH_SUBSIDY.map((n, i) => `<button class="btn xs ${S.churchSub === i ? 'on' : ''}" data-a="churchsub" data-v="${i}">${n}</button>`).join('')}</div>
+      <p class="small dim">단계당 신앙심 목표 +4%p, 안정도 +1, 종교계 +1, 지식인 −0.5. 비용 ${money(S.pop * 0.00012)}/주 × 단계</p></div>
+      <div class="box"><b>선교 지원</b> <span class="dim small">${money(MISSION_COST)}, ${MISSION_WEEKS}주, 동시에 2곳</span>
+      <div class="row small" style="gap:4px;margin:6px 0">${S.regions.map((g, i) => `<button class="btn xs ${V.misReg === i ? 'on' : ''}" data-a="misreg" data-v="${i}">${esc(g.name)}</button>`).join('')}</div>
+      <div class="row small" style="gap:4px;margin-bottom:6px">${Object.keys(FAITHS).filter(f => f !== 'secular').map(f => `<button class="btn xs ${V.misFaith === f ? 'on' : ''}" data-a="misfaith" data-v="${f}">${FAITHS[f].icon} ${FAITHS[f].name}</button>`).join('')}
+        <button class="btn xs pri" data-a="mission">선교 시작</button></div>
+      ${S.missions.length ? S.missions.map(mm => `<p class="small">• ${esc(S.regions[mm.reg].name)} — ${FAITHS[mm.faith].name} 선교 <span class="dim">${mm.left}주 남음</span></p>`).join('') : '<p class="small dim">진행 중인 선교 없음</p>'}</div></div>`;
+    // 지역별
+    h += `<h2 class="sec">지역별 신앙 <span class="dim">긴장이 30%를 넘는 지역에서는 종파 충돌이 일어날 수 있음</span></h2><div class="tblwrap"><table class="t"><tr><th>지역</th><th style="min-width:160px">구성</th><th>주 신앙</th><th class="r">무종교</th><th class="r">긴장</th><th class="r">차별 손실</th></tr>`;
+    for (const g of S.regions) {
+      const mf = SIM.majorFaith(g), d = (m.discrim || 0) * SIM.minorityShare(g);
+      h += `<tr><td class="n">${esc(g.name)}</td><td>${faithBar(g.faith, 10)}</td><td style="color:${FAITHS[mf].color}">${FAITHS[mf].icon} ${FAITHS[mf].name} ${pct(g.faith[mf])}</td>
+        <td class="r">${pct(g.faith.secular || 0)}</td><td class="r ${(g.tension || 0) > 0.3 ? 'bad' : (g.tension || 0) > 0.18 ? 'warn' : ''}">${pct(g.tension || 0)}</td><td class="r ${d > 0.3 ? 'warn' : 'dim'}">${d > 0.01 ? '생활 수준 −' + d.toFixed(1) : '—'}</td></tr>`;
+    }
+    return h + '</table></div>';
+  }
+
   /* ── 정치 ─────────────────────────────── */
   // '없음'처럼 짧은 법 이름은 법 묶음 이름을 붙인다
   const lawName = (g, o) => { const n = LAWS[g].opts[o].name; return n.length <= 2 || n.includes('없음') ? `${LAWS[g].name} ${n}` : n; };
@@ -798,6 +852,7 @@ const UI = (() => {
         <div class="hd"><span class="nm" style="color:${D.color}">${D.name}</span><span class="dim small">${rank}위 ${SIM.rankTier(rank)} · GDP ${money(N.gdp)} · 군사력 ${f(N.army)} · 인구 ${f(D.pop * Math.pow(1 + D.growth * 0.5, S.week / 52))} · 관세 ${pct(D.tariff)}</span>
           <span class="chip ${ac}">${att} ${N.rel >= 0 ? '+' : ''}${N.rel.toFixed(0)}</span>${N.aiEmbargo ? '<span class="chip bad">우리에게 금수</span>' : ''}${N.embargo ? '<span class="chip bad">금수 조치 중</span>' : ''}</div>
         <div class="small" style="margin:2px 0">${N.res ? Object.entries(N.res).filter(([, v]) => v >= 1.35).sort((a, b) => b[1] - a[1]).map(([k]) => `<span class="chip good" style="margin:1px">${RESOURCES[k]}</span>`).join('') + Object.entries(N.res).filter(([, v]) => v < 0.35).map(([k]) => `<span class="chip bad" style="margin:1px">${RESOURCES[k]} 부족</span>`).join('') + (N.crops || []).map(c => `<span class="chip" style="margin:1px">${CROP_NAMES[c]}</span>`).join('') : ''}${Object.keys(N.bans || {}).filter(g => N.bans[g] > S.week).map(g => `<span class="chip bad" style="margin:1px">${GOODS[g].name} 수출 통제</span>`).join('')}</div>
+        ${NATION_FAITH[n] ? `<div class="small" style="margin:1px 0"><span class="chip" style="border-color:${FAITHS[NATION_FAITH[n]].color};color:${FAITHS[NATION_FAITH[n]].color}">${FAITHS[NATION_FAITH[n]].icon} ${FAITHS[NATION_FAITH[n]].name}</span>${S.faithNat && SIM.mainFaith(S) === NATION_FAITH[n] ? ' <span class="good small">같은 신앙 (조약 +6)</span>' : ''}</div>` : ''}
         <div class="relbar"><span class="mid"></span><i style="${N.rel >= 0 ? `left:50%;width:${relW}%;background:var(--good)` : `right:50%;width:${relW}%;background:var(--bad)`}"></i></div>`;
       const ts = Object.keys(N.treaties);
       if (ts.length) h += ts.map(t => { const x = N.treaties[t]; return `<div class="treaty"><span class="good">✔ ${TREATIES[t].name}</span><span class="dim small">~${SIM.dateOf(x.until).y}년 · 영향력 ${TREATIES[t].upkeep}</span><span class="grow"></span>
@@ -886,7 +941,7 @@ const UI = (() => {
   }
 
   /* ── 전체 그리기 ──────────────────────── */
-  const VIEWS = { log: () => `<div class="box logview">${right()}</div>`, overview, build, region, corp, policy, market, trade, pops, politics, laws, tech, dip, budget };
+  const VIEWS = { religion, log: () => `<div class="box logview">${right()}</div>`, overview, build, region, corp, policy, market, trade, pops, politics, laws, tech, dip, budget };
   let lastLogLen = -1, lastLogF = null;
   function render(state) {
     S = state;

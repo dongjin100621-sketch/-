@@ -43,6 +43,9 @@ const SIM = (() => {
       if (c.charter === 'monopoly') add({ ig_petite: -1, ig_unions: -0.5 });
     }
     if (privCo) add({ ig_industrialists: Math.min(2, privCo * 0.4) });
+    // 종교: 전국 신자 비율만큼 신앙별 효과, 교회 보조금
+    if (S.faithNat) for (const f in FAITHS) { const sh = S.faithNat[f] || 0; for (const k in FAITHS[f].eff) add({ [k]: FAITHS[f].eff[k] * sh }); }
+    if (S.churchSub) add({ ig_devout: S.churchSub * 1, stability: S.churchSub * 1, ig_intelligentsia: -S.churchSub * 0.5 });
     const P = S.policy;
     if (P) {
       const gap = (S.rateEff == null ? P.rate : S.rateEff) - NEUTRAL_RATE, inf = S.inflation || 0;
@@ -132,6 +135,7 @@ const SIM = (() => {
     clampStartBuildings(S, targets);
     setupRegions(S, targets);
     for (const g of S.regions) g.oilPot = Math.round((g.oilPot || 0) * S.profile.oil);
+    initFaith(S);
     for (const n in NATIONS) S.nations[n] = { rel: NATIONS[n].rel, treaties: {}, improving: false, embargo: false, aiEmbargo: false, gdp: 0, army: 0 };
     setupNations(S);
     // 시작 시장이 자리 잡도록 미리 돌린다
@@ -300,6 +304,7 @@ const SIM = (() => {
     const convoySup = (6 + (out.convoys || 0) + M(S, 'convoys') + RG.reduce((a, g) => a + regionSum(g, 'convoys'), 0)) * Math.max(0.1, 1 + M(S, 'convoyMult'));
     S._finPts = out.finance || 0;
     const healthSup = out.health || 0, healthDem = S.pop / 1e5;
+    if (S._churchEduR) RG.forEach((g, i) => { outR[i].education = (outR[i].education || 0) + (S._churchEduR[i] || 0); out.education = (out.education || 0) + (S._churchEduR[i] || 0); });
     const eduSup = out.education || 0, eduDem = S.pop / 1e5 * 2;
     S._healthR = healthSup / healthDem; S._eduR = eduSup / eduDem;
     const goldInc = (out.gold || 0) * GOLD_PRICE * Math.max(0.2, 1 + M(S, 'goldValue'));
@@ -362,7 +367,8 @@ const SIM = (() => {
     const welfare = M(S, 'welfare'), pension = M(S, 'pension');
     const welfareCost = (unemployed + peasants * 0.5) * welfare + pension * (employed + idle) * 0.3;
     income.unemployed += unemployed * welfare;
-    income.peasants += peasants * (0.034 + welfare * 0.5);
+    income.peasants += peasants * (0.034 + welfare * 0.5) + (S._charity || 0) * 0.6;
+    income.unemployed += (S._charity || 0) * 0.4;
     if (pension) for (const p of ['laborers', 'farmers', 'soldiers', 'machinists']) income[p] += (hiredTot[p] || 0) * pension * 0.3;
     // 투자 협정: 외국 자본 유입
     for (const n in S.nations) if (S.nations[n].treaties.investment) poolIn += S.nations[n].gdp / 52 * 0.0015;
@@ -412,6 +418,10 @@ const SIM = (() => {
     const rateSpend = { upper: clamp(1 - gap * 3, 0.7, 1.15), middle: clamp(1 - gap * 1.5, 0.8, 1.08) };
     S.pool += spend.upper * (1 - rateSpend.upper) * 0.5;
     spend.upper *= rateSpend.upper; spend.middle *= rateSpend.middle;
+    // 십일조·헌금: 신자 비율·신앙심만큼 하층·중산층 지출에서 교회로
+    const relShare = S.faithNat ? 1 - (S.faithNat.secular || 0) : 0.9;
+    const tithe = S._warm ? 0 : (spend.lower + spend.middle) * 0.025 * M(S, 'tithe') * (S.piety || 0.6) * relShare;
+    spend.lower -= tithe * 0.7; spend.middle -= tithe * 0.3;
 
     /* 소비 수요(계층별) */
     const consRate = 0.15 * tl.mult;
@@ -476,7 +486,7 @@ const SIM = (() => {
         if (w < 1 || realP[p] == null || !workers[p]) continue;
         const rel = (incR[i][p] / w) / Math.max(1e-9, income[p] / workers[p]);
         const s2 = PROFS[p].strata;
-        const v = clamp(5 + 4.5 * Math.log2(Math.max(realP[p] * rel, 1e-6) / SOL_REF) + solMod[s2] - (s2 === 'lower' ? hR : s2 === 'middle' ? hR * 0.5 : 0) + (s2 === 'lower' ? hRi : s2 === 'middle' ? hRi * 0.5 : 0) + regionSum(g, 'sol') + tl.sol, 0, 60);
+        const v = clamp(5 + 4.5 * Math.log2(Math.max(realP[p] * rel, 1e-6) / SOL_REF) + solMod[s2] - (s2 === 'lower' ? hR : s2 === 'middle' ? hR * 0.5 : 0) + (s2 === 'lower' ? hRi : s2 === 'middle' ? hRi * 0.5 : 0) + regionSum(g, 'sol') - M(S, 'discrim') * minorityShare(g) + tl.sol, 0, 60);
         sv += v * w; sw += w;
         if (s2 === 'lower') { lv += v * w; lw += w; }
       }
@@ -586,7 +596,7 @@ const SIM = (() => {
     const inc = st.budget.inc, exp = st.budget.exp;
     inc['소득세'] = incomeTax; inc['배당세'] = divTaxInc; inc['소비세'] = consTaxInc; inc['관세'] = tariffInc; inc['국영 기업 이윤'] = stateProfit; inc['금 채굴'] = goldInc; inc['예금 이자'] = deposit; inc['화폐 발행'] = seigniorage;
     exp['정부 시설'] = govCost; exp['건설'] = govConstrCost; exp['교육'] = eduCost; exp['보건'] = healthCost;
-    exp['복지'] = welfareCost; exp['보조금'] = subsidy; exp['공공 사업'] = pwCost; exp['지역 개발'] = RG.reduce((a, g) => a + (g.focus ? focusCost(S, g) : 0), 0); exp['이자'] = interest + loanInt;
+    exp['복지'] = welfareCost; exp['보조금'] = subsidy; exp['공공 사업'] = pwCost; exp['지역 개발'] = RG.reduce((a, g) => a + (g.focus ? focusCost(S, g) : 0), 0); exp['교회 보조금'] = (S.churchSub || 0) * S.pop * 0.00012; exp['이자'] = interest + loanInt;
     const net = sum(inc) - sum(exp);
     S.treasury += net;
     st.budget.net = net;
@@ -622,6 +632,7 @@ const SIM = (() => {
     st.constrCap = capPts; st.constrUsed = constrUsed; st.ptCost = ptCost; st.credit = credit;
     st.wageTarget = wageTarget; st.poolIn = poolIn;
     st.taxRate = taxRate; st.divTax = divTax;
+    st.tithe = tithe;
     st.bondRate = bondRate; st.premium = premium; st.pwHired = pwHired; st.pwCost = pwCost; st.capCost = capCostTot; st.hotMoney = hotMoney; st.rateInvMult = rateInvMult; st.rateSpend = rateSpend;
     st.healthSup = healthSup; st.healthDem = healthDem; st.eduSup = eduSup; st.eduDem = eduDem; st.reinvest = reinvest; st.privProfit = privProfit;
     // 주가 지수: 민간 이윤 추세 × 경기 심리
@@ -640,6 +651,7 @@ const SIM = (() => {
     if (!S._warm) { businessCycle(S); developTick(S); companiesTick(S, R); }
     politics(S);
     population(S);
+    if (!S._warm) religionTick(S);
     research(S);
     diplomacy(S);
     privateInvest(S);
@@ -714,6 +726,85 @@ const SIM = (() => {
       S.cycLabel = lb;
     }
   }
+
+  /* ── 종교 ─────────────────────────────── */
+  const RELIGIOUS = ['state', 'reformed', 'folk', 'moon'];
+  function majorFaith(g) { return Object.keys(FAITHS).reduce((m, f) => (g.faith[f] || 0) > (g.faith[m] || 0) ? f : m, 'state'); }
+  function mainFaith(S) { return Object.keys(FAITHS).reduce((m, f) => (S.faithNat[f] || 0) > (S.faithNat[m] || 0) ? f : m, 'state'); }
+  // 국교(성광회)도 무종교도 아닌 신자 비율(민간 신앙은 차별을 덜 받는다)
+  function minorityShare(g) { if (!g.faith) return 0; return (g.faith.reformed || 0) + (g.faith.moon || 0) + (g.faith.folk || 0) * 0.3; }
+  // from 목록의 비율을 to로 amt만큼(비율 그대로) 옮긴다
+  function shiftFaith(g, to, amt, from) {
+    const pool = from.reduce((a, f) => a + (g.faith[f] || 0), 0);
+    if (pool <= 0 || amt <= 0) return;
+    const take = Math.min(amt, pool);
+    for (const f of from) g.faith[f] -= take * (g.faith[f] || 0) / pool;
+    g.faith[to] = (g.faith[to] || 0) + take;
+  }
+  function initFaith(S) {
+    for (const g of S.regions) {
+      const rural = ['mountains', 'forest', 'plateau', 'hills'].includes(g.terrain) ? 0.12 : 0;
+      const f = { state: 0.55 + rnd() * 0.2, folk: 0.12 + rnd() * 0.12 + rural, reformed: 0.03 + rnd() * 0.08 + (g.traits.includes('scholars') || g.traits.includes('industrial') ? 0.1 : 0),
+        moon: (g.coastal || g.traits.includes('trade_hub') ? 0.03 + rnd() * 0.08 : rnd() * 0.02), secular: 0.01 + rnd() * 0.02 };
+      const t = Object.values(f).reduce((a, b) => a + b, 0);
+      for (const k in f) f[k] /= t;
+      g.faith = f;
+    }
+    S.piety = S.piety == null ? 0.7 : S.piety; S.church = S.church || 20000; S.churchSub = S.churchSub || 0; S.missions = S.missions || [];
+    faithNational(S);
+  }
+  function faithNational(S) {
+    const P = S.regions.reduce((a, g) => a + g.pop, 0) || 1;
+    S.faithNat = {};
+    for (const f in FAITHS) S.faithNat[f] = S.regions.reduce((a, g) => a + (g.faith[f] || 0) * g.pop, 0) / P;
+  }
+  function religionTick(S) {
+    const st = S.stats, RG = S.regions;
+    const empN = st.W ? st.employed / st.W : 0.1;
+    // 신앙심: 문해율·도시 고용이 높을수록 옅어진다
+    const pTgt = clamp(0.82 - 0.35 * S.literacy - 0.3 * empN + M(S, 'piety') + (S.churchSub || 0) * 0.04, 0.08, 0.95);
+    S.pietyTarget = pTgt;
+    S.piety += clamp(pTgt - S.piety, -0.002, 0.002);
+    const secM = Math.max(0, 1 + M(S, 'secularize')) * (1.2 - S.piety * 0.6);
+    const conv = M(S, 'convert');
+    let tW = 0;
+    RG.forEach((g, i) => {
+      const x = g.st || {}, lit = g.lit, emp = x.empRate || 0, F = g.faith;
+      // 세속화: 교육·산업화
+      shiftFaith(g, 'secular', Math.max(0, 0.00018 * (lit - 0.4) + 0.00015 * (emp - 0.25)) * secM * (1 - (F.secular || 0)), RELIGIOUS);
+      // 개혁파 확산: 문해율, 자유방임에서 빠르게
+      shiftFaith(g, 'reformed', 0.00015 * lit * (0.3 + (F.reformed || 0) * 3) * (S.laws.economy === 'laissez_faire' ? 1.3 : 1) * (conv > 1 ? 0.5 : 1), ['state', 'folk']);
+      // 민간 신앙 쇠퇴: 공장 일자리
+      const dec = 0.0003 * emp * (F.folk || 0) * 3;
+      shiftFaith(g, 'state', dec * 0.6, ['folk']); shiftFaith(g, 'reformed', dec * 0.4, ['folk']);
+      // 국교 개종 압력
+      if (conv > 0 && S.laws.church === 'state') shiftFaith(g, 'state', 0.00012 * conv * (1 - (F.state || 0)), ['reformed', 'folk', 'moon']);
+      // 이민: 해안 지역에 월광 교단
+      if (M(S, 'migration') > 0 && (g.coastal || g.traits.includes('trade_hub'))) shiftFaith(g, 'moon', 0.0003, ['state', 'folk', 'reformed', 'secular']);
+      // 선교
+      for (const m of S.missions) if (m.reg === i) shiftFaith(g, m.faith, 0.004, Object.keys(FAITHS).filter(f => f !== m.faith && f !== 'secular'));
+      // 긴장: 다양성 × 관용 × 신앙심
+      const div = 1 - Object.values(F).reduce((a, v) => a + v * v, 0) - (F.secular || 0) * 0.5;
+      g.tension = clamp(Math.max(0, div) * Math.max(0.1, 1 + M(S, 'tension')) * (0.4 + S.piety) * 0.35, 0, 1);
+      tW += g.tension * g.pop;
+    });
+    for (const m of S.missions) m.left--;
+    for (const m of S.missions.filter(x => x.left <= 0)) log(S, 'pol', `${RG[m.reg].name}의 ${FAITHS[m.faith].name} 선교가 끝났습니다 (신자 ${pct(RG[m.reg].faith[m.faith])}).`, '');
+    S.missions = S.missions.filter(x => x.left > 0);
+    faithNational(S);
+    S.tension = tW / Math.max(1, S.pop);
+    // 교회 재산: 십일조로 늘고 매주 3%를 자선·종교 교육에 쓴다
+    S.church = (S.church || 0) + (st.tithe || 0);
+    const spendC = S.church * 0.03;
+    S.church -= spendC;
+    S._charity = spendC * 0.5;
+    const eduPts = spendC * 0.5 / 25;
+    const relW = RG.map(g => g.pop * ((g.faith.state || 0) + (g.faith.reformed || 0)));
+    const rt = relW.reduce((a, b) => a + b, 0) || 1;
+    S._churchEduR = relW.map(w => eduPts * w / rt);
+    S.churchSpend = spendC;
+  }
+  const pct = x => (x * 100).toFixed(0) + '%';
 
   /* ── 자원 편재 ────────────────────────── */
   function rollProfile() {
@@ -1073,6 +1164,7 @@ const SIM = (() => {
         const litF = s === 'lower' ? 0.5 + L : 1;
         v += pp * IGS[ig].members[p] * STRATA_POWER[s] * vote[s] * solF * litF;
       }
+      if (ig === 'devout' && S.faithNat) v *= clamp((1 - (S.faithNat.secular || 0)) * (S.piety || 0.6) / 0.5, 0.15, 2);
       raw[ig] = v * (igMult[ig] || 1); tot += raw[ig];
     }
     for (const ig in IGS) S.clout[ig] = tot > 0 ? raw[ig] / tot : 0;
@@ -1110,6 +1202,7 @@ const SIM = (() => {
     for (const ig in IGS) tgt += S.clout[ig] * S.approval[ig] * 3.5;
     tgt += M(S, 'stability') + TAX_LEVELS[S.taxLevel].stab;
     tgt -= Math.max(0, (S.disparity || 0) - 0.35) * 25;
+    tgt -= (S.tension || 0) * 20;
     tgt -= Math.max(0, (S.inflation || 0) - 0.05) * 60 + Math.max(0, -(S.inflation || 0) - 0.02) * 40;
     tgt += (S.legitimacy - 40) * 0.15;
     tgt -= st.unemployed / Math.max(1, st.W) * 40;
@@ -1363,6 +1456,7 @@ const SIM = (() => {
     if (t === 'investment') parts.push(['투자 매력', Math.round(clamp((S.popGrowth || 0) * 300 + (S.stability - 50) * 0.2, -10, 10))]);
     if (t === 'loan') parts.push(['상환 능력', Math.round(clamp(-Math.max(0, -S.treasury) / Math.max(1, S.stats.gdp) * 60 + 5, -30, 8))]);
     if (t === 'customs') parts.push(['시장 규모', ratio > 1.2 ? -15 : ratio < 0.7 ? 8 : 0]);
+    if (S.faithNat) { const mine = mainFaith(S), theirs = NATION_FAITH[n]; parts.push(['신앙', mine === theirs ? 6 : (mine === 'secular' ? 0 : -3)]); }
     const others = Object.keys(N.treaties).filter(x => x !== t).length;
     if (others) parts.push(['기존 조약', -others * 2]);
     if (N.embargo || N.aiEmbargo) parts.push(['금수 조치', -100]);
@@ -1382,6 +1476,9 @@ const SIM = (() => {
     crisisOk: S => S.week > 150,
     intelAngry: S => (S.approval.intelligentsia || 0) <= -3,
     bigGap: S => (S.disparity || 0) > 0.45 && S.week > 100,
+    notSecularHeavy: S => S.faithNat && (S.faithNat.secular || 0) < 0.4,
+    highTension: S => (S.regions || []).some(g => (g.tension || 0) > 0.3),
+    secularLaws: S => S.laws.church === 'secular' || S.laws.education === 'public' || S.laws.tolerance === 'freedom',
     hasMonopoly: S => (S.companies || []).some(c => c.charter === 'monopoly'),
     hasProsperousCo: S => (S.companies || []).some(c => c.prosperity >= 70)
   };
@@ -1424,6 +1521,11 @@ const SIM = (() => {
     crisis_yield(S) { S.prestige -= 15; S.stability -= 5; },
     reform_accept(S) { S.researchProg += S.stats.innovation * 6; addTimed(S, 'ig_intelligentsia', 3, 52, '개혁 수용'); addTimed(S, 'ig_landowners', -2, 52, '개혁 수용'); },
     reform_reject(S) { S.stability -= 3; addTimed(S, 'ig_intelligentsia', -4, 104, '개혁 탄압'); },
+    revival_yes(S) { addTimed(S, 'piety', 0.08, 104, '신앙 부흥'); addTimed(S, 'ig_devout', 2, 52, '신앙 부흥'); addTimed(S, 'ig_intelligentsia', -1, 52, '신앙 부흥'); },
+    sect_force(S) { S.stability -= 3; const g = S.regions[S._sectReg] || S.regions[0]; shiftFaith(g, 'state', 0.04, ['reformed', 'moon', 'folk']); },
+    sect_mediate(S) { S.treasury -= weeklyRev(S) * 2; addTimed(S, 'tension', -0.4, 52, '종교 중재'); },
+    letter_yield(S) { addTimed(S, 'legit', 5, 104, '교회에 양보'); addTimed(S, 'ig_devout', 2, 104, '교회에 양보'); addTimed(S, 'ig_intelligentsia', -2, 104, '교회에 양보'); },
+    letter_ignore(S) { addTimed(S, 'ig_devout', -4, 104, '서한 무시'); addTimed(S, 'piety', -0.03, 104, '서한 무시'); },
     gap_fund(S) {
       const g = S.regions.reduce((a, x) => (x.st && a.st && x.st.sol < a.st.sol) ? x : a, S.regions[0]);
       S.treasury -= weeklyRev(S) * 4; g.lit = Math.min(0.98, g.lit + 0.04); g.focus = true;
@@ -1466,6 +1568,10 @@ const SIM = (() => {
             if (!foes.length) break;
             S.crisisFoe = foes[Math.floor(rnd() * foes.length)];
             S.pending = { id: e.id, title: e.title, text: `${NATIONS[S.crisisFoe].name}이(가) 국경 지역 양보를 요구합니다. 상대 군사력 약 ${Math.round(S.nations[S.crisisFoe].army)}, 우리 ${Math.round(S.stats.army)}.`, opts: e.opts };
+          } else if (e.id === 'sectarian') {
+            const i = S.regions.reduce((m, g, k) => (g.tension || 0) > (S.regions[m].tension || 0) ? k : m, 0), g = S.regions[i];
+            S._sectReg = i;
+            S.pending = { id: e.id, title: e.title, text: `${g.name}에서 ${FAITHS[majorFaith(g)].name} 신자들과 소수 종파 사이에 충돌이 벌어졌습니다 (종교 긴장 ${(g.tension * 100).toFixed(0)}%).`, opts: e.opts };
           } else S.pending = { id: e.id, title: e.title, text: e.text, opts: e.opts };
           log(S, 'event', `사건: ${e.title}`, 'warn');
           break;
@@ -1512,6 +1618,27 @@ const SIM = (() => {
         S.queue.push({ b: id, prog: 0, r }); k++;
       }
       return k;
+    },
+    setChurchSub(S, v) { S.churchSub = clamp(v, 0, 2); log(S, 'pol', `교회 보조금: ${CHURCH_SUBSIDY[S.churchSub]}`, ''); },
+    mission(S, reg, faith) {
+      if (!S.regions[reg] || !FAITHS[faith] || faith === 'secular') return { ok: false, why: '잘못된 선교' };
+      if (S.missions.length >= 2) return { ok: false, why: '선교는 동시에 두 곳까지입니다' };
+      if (S.missions.some(m => m.reg === reg)) return { ok: false, why: '이미 선교 중인 지역입니다' };
+      if (S.treasury < MISSION_COST) return { ok: false, why: '국고가 부족합니다' };
+      S.treasury -= MISSION_COST;
+      S.missions.push({ reg, faith, left: MISSION_WEEKS });
+      log(S, 'pol', `${S.regions[reg].name}에 ${FAITHS[faith].name} 선교를 지원합니다 (1년).`, '');
+      return { ok: true };
+    },
+    confiscate(S) {
+      if ((S.confiscatedAt || -9999) > S.week - 52 * 20) return { ok: false, why: '20년에 한 번만 할 수 있습니다' };
+      if (S.church < 10000) return { ok: false, why: '몰수할 교회 재산이 거의 없습니다' };
+      const v = S.church * 0.8;
+      S.treasury += v; S.church = 0; S.confiscatedAt = S.week;
+      S.stability -= 10;
+      addTimed(S, 'ig_devout', -5, 156, '교회 재산 몰수'); addTimed(S, 'piety', -0.1, 156, '교회 재산 몰수'); addTimed(S, 'ig_intelligentsia', 1, 104, '교회 재산 몰수');
+      log(S, 'pol', `교회 재산 £${fmt(v)}을(를) 몰수했습니다. 종교계가 격분했습니다.`, 'bad');
+      return { ok: true };
     },
     toggleFocus(S, ri) {
       const g = S.regions[ri];
@@ -1740,7 +1867,7 @@ const SIM = (() => {
     lawSupport, lawChance, influence, attitude, acceptance, foreignPrice, treatyTariffMult, routeConvoy, rankTier,
     nationScore, dateStr, dateOf, year, fmt, mods, constructionPointCost, creditLimit, clamp, isState,
     scaleBonus, cycleLabel, devCost, canDevelop, ownershipValue,
-    rateRange, printMax, inflationTarget, nationE, tradeCap, homeLevel, resLevel, setupNations, rollProfile, profileTargets, regionCat, regionSum, canBuildIn, bestRegion, resUsedIn, focusCost, setupRegions, syncRegions,
+    rateRange, printMax, inflationTarget, initFaith, majorFaith, mainFaith, minorityShare, nationE, tradeCap, homeLevel, resLevel, setupNations, rollProfile, profileTargets, regionCat, regionSum, canBuildIn, bestRegion, resUsedIn, focusCost, setupRegions, syncRegions,
     companyOf, coThroughput, companySlots, companyFoundCost, canFound, freeIndustries
   };
 })();
