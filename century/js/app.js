@@ -36,6 +36,7 @@
     if (!o.profile) o.profile = Object.fromEntries(PROFILE_KEYS.concat(['arable']).map(k => [k, 1]));
     if (!o.nations.albion.res) SIM.setupNations(o);
     if (o.regions && !o.regions[0].faith) SIM.initFaith(o);
+    if (!o.stock) { o.stock = {}; o._rebaseGdp = true; o._oldGdp = o.stats.gdp; }
     if (!o.policy) { o.policy = { rate: 0.05, print: 0, minWage: 0, works: 0 }; o.rateEff = 0.05; o.inflation = 0.015; o.cpi = 100; o.bubble = 0; o.tariffOv = {}; }
     if (!o.devs) o.devs = []; if (!o.devDone) o.devDone = {};
     if (o.cycPh == null) { o.cycPh = Math.random() * Math.PI * 2; o.cycShock = 0; o.cycle = 0; o.cycLabel = '확장'; }

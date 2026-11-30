@@ -178,6 +178,9 @@ const SIM = (() => {
       shopkeepers: w * 0.05, aristocrats: w * 0.02, capitalists: w * 0.02 }; });
     const cap = {}; for (const c of capR) for (const k in c) cap[k] = (cap[k] || 0) + c[k];
     const hiredR = RG.map(() => ({}));
+    const wantP = {};
+    const wpP = S.wpP || (S.wpP = {});
+    const wageOf = p => BASE_WAGE * S.wageIdx * PROFS[p].wage * (wpP[p] || 1);
     const remR = Wr.slice();
     const wpR = S._wpR || RG.map(() => 1);         // 지역 임금 프리미엄(지난주)
     const infraRat = S._infraR || RG.map(() => 1);  // 지역 인프라 충족(지난주)
@@ -200,6 +203,7 @@ const SIM = (() => {
         hr[i] = {};
         for (const p in sp.jobs) {
           const want = sp.jobs[p] * lv * act;
+          wantP[p] = (wantP[p] || 0) + want;
           let can = Math.min(want, remR[i]);
           if (capR[i][p] != null) can = Math.min(can, Math.max(0, capR[i][p] - (hiredR[i][p] || 0)));
           hr[i][p] = can; hired[p] = (hired[p] || 0) + can; hiredR[i][p] = (hiredR[i][p] || 0) + can; remR[i] -= can;
@@ -222,6 +226,18 @@ const SIM = (() => {
     const hiredTot = {};
     for (const h of hiredR) for (const p in h) hiredTot[p] = (hiredTot[p] || 0) + h[p];
     const remaining = remR.reduce((a, b) => a + b, 0);
+    // 직업별 노동 시장: 구인난(빈 일자리)이면 그 직업 임금이 오르고, 남는 사람이 많으면 내린다
+    const vacP = {};
+    if (!S._warm) for (const p in wantP) {
+      if (wantP[p] < 1 || PROFS[p].strata === 'upper') continue;
+      const vac = Math.max(0, 1 - (hiredTot[p] || 0) / wantP[p]);
+      vacP[p] = vac;
+      const cur = wpP[p] || 1;
+      // 실업자가 많으면 비숙련 임금이 눌린다(자급농은 일자리를 찾지 않으므로 빼고)
+      const slack = PROFS[p].qual ? 0 : Math.min(1, (S._unempRate || 0) * 8);
+      const tgt = vac > 0.03 ? cur * (1 + Math.min(0.012, vac * 0.04)) : cur + (1 - slack * 0.12 - cur) * 0.01;
+      wpP[p] = clamp(tgt, 0.75, 3);
+    }
     const employed = W - remaining;
 
     /* 자급농·실업자: 지역마다 남은 농지만큼 자급 */
@@ -274,7 +290,7 @@ const SIM = (() => {
       }
       let wages = 0;
       for (const i in r.hr) for (const p in r.hr[i]) {
-        const wg = r.hr[i][p] * BASE_WAGE * S.wageIdx * PROFS[p].wage * wpR[i];
+        const wg = r.hr[i][p] * wageOf(p) * wpR[i];
         wages += wg; incR[i][p] = (incR[i][p] || 0) + wg;
       }
       for (const i in r.hr) gdpR[i] += rev * b.rl[i] / b.levels;
@@ -289,7 +305,7 @@ const SIM = (() => {
     S._constrCap = cs.levels > 0 && csR ? (spec(S, 'construction').special.construction || 0) * cs.levels * (csR.staff || 0) * (0.35 + 0.65 * csR.fin) * (1 + M(S, 'constrMult')) : 0;
     const bureauSup = (out.bureaucracy || 0) * (1 + M(S, 'bureauMult')) + 20;
     const bureauDem = S.pop / 1e5 * 1.5 * (1 + M(S, 'bureauDemand')) + countTreaties(S) * 2;
-    const taxEff = 0.5 + 0.5 * Math.min(1, bureauSup / bureauDem);
+    const taxEff = Math.min(1.1, (0.5 + 0.5 * Math.min(1, bureauSup / bureauDem)) * (1 + M(S, 'taxEff')));
     const pwUnits = pwHired / 1000;
     const pwIn = goodOk(S, 'cement') ? { wood: pwUnits * 0.15, cement: pwUnits * 0.15 } : { wood: pwUnits * 0.3 };
     let pwCost = pwHired * BASE_WAGE * S.wageIdx;
@@ -303,7 +319,7 @@ const SIM = (() => {
     const innovation = (20 + (out.innovation || 0) + L * 40 + (S._coInnov || 0) + RG.reduce((a, g) => a + regionSum(g, 'innov'), 0)) * (1 + M(S, 'innovMult'));
     const convoySup = (6 + (out.convoys || 0) + M(S, 'convoys') + RG.reduce((a, g) => a + regionSum(g, 'convoys'), 0)) * Math.max(0.1, 1 + M(S, 'convoyMult'));
     S._finPts = out.finance || 0;
-    const healthSup = out.health || 0, healthDem = S.pop / 1e5;
+    const healthSup = (out.health || 0) * (1 + M(S, 'healthMult')), healthDem = S.pop / 1e5;
     if (S._churchEduR) RG.forEach((g, i) => { outR[i].education = (outR[i].education || 0) + (S._churchEduR[i] || 0); out.education = (out.education || 0) + (S._churchEduR[i] || 0); });
     const eduSup = out.education || 0, eduDem = S.pop / 1e5 * 2;
     S._healthR = healthSup / healthDem; S._eduR = eduSup / eduDem;
@@ -331,16 +347,35 @@ const SIM = (() => {
     let govCost = 0, stateProfit = 0, subsidy = 0, divTaxInc = 0, poolIn = 0;
     for (const id of order) {
       const r = R[id], b = S.b[id], B = BUILDINGS[id];
-      for (const i in r.hr) for (const p in r.hr[i]) income[p] += r.hr[i][p] * BASE_WAGE * S.wageIdx * PROFS[p].wage * wpR[i];
+      for (const i in r.hr) for (const p in r.hr[i]) income[p] += r.hr[i][p] * wageOf(p) * wpR[i];
       if (B.owner === 'state') {
         if (id !== 'construction') govCost += r.inCost + r.wages; else govCost += r.wages;
         continue;
       }
-      // 자본 비용: 건물 가치만큼 빌린 돈의 이자(금리가 오르면 이윤이 준다)
-      const capCost = b.levels * B.cost * ptCostNow * rate / 52;
-      r.capCost = capCost; r.profit -= capCost; capCostTot += capCost;
+      // 기업 재무: 부채 이자를 내고, 흑자면 원금 상환·내부 유보, 적자면 현금을 쓰고 모자라면 빌린다
+      const F = firmOf(S, id, ptCostNow);
+      const value = b.levels * B.cost * ptCostNow;
+      const frate = Math.max(0.005, rate + FIRM_SPREAD + M(S, 'firmSpread') + clamp(F.debt / Math.max(1, value) - 0.5, 0, 1) * 0.04);
+      const capCost = S._warm ? 0 : F.debt * frate / 52;
+      r.capCost = capCost; r.opProfit = r.profit; r.profit -= capCost; capCostTot += capCost;
       let profit = r.profit;
-      if (profit < 0 && b.sub) { subsidy += -profit; profit = 0; }
+      if (!S._warm && !b.sub) {
+        if (profit > 0) {
+          const amort = Math.min(F.debt, F.debt * FIRM_AMORT + (F.debt > value * 0.7 ? profit * 0.2 : 0), profit * 0.5);
+          F.debt -= amort; profit -= amort;
+          const keep = F.cash < value * 0.2 ? profit * FIRM_RETAIN : 0;
+          F.cash += keep; profit -= keep;
+          F.distress = Math.max(0, (F.distress || 0) - 1);
+        } else {
+          F.cash += profit;
+          if (F.cash < 0) { F.debt += -F.cash; F.cash = 0; }
+          if (F.debt > value * 1.0) F.distress = (F.distress || 0) + 1;
+          profit = 0;
+        }
+        F.rate = frate;
+        if (F.distress >= 26 && b.levels > 0) bankrupt(S, id, F, value);
+      }
+      if (r.profit < 0 && b.sub) { subsidy += -r.profit; profit = 0; }
       if (profit > 0) {
         privProfit += profit;
         const co = companyOf(S, id);
@@ -365,7 +400,7 @@ const SIM = (() => {
 
     /* 복지 */
     const welfare = M(S, 'welfare'), pension = M(S, 'pension');
-    const welfareCost = (unemployed + peasants * 0.5) * welfare + pension * (employed + idle) * 0.3;
+    const welfareCost = ((unemployed + peasants * 0.5) * welfare + pension * (employed + idle) * 0.3) * (1 - M(S, 'welfareEff'));
     income.unemployed += unemployed * welfare;
     income.peasants += peasants * (0.034 + welfare * 0.5) + (S._charity || 0) * 0.6;
     income.unemployed += (S._charity || 0) * 0.4;
@@ -417,7 +452,7 @@ const SIM = (() => {
     // 금리가 높으면 저축이 늘고 소비가 준다
     const rateSpend = { upper: clamp(1 - gap * 3, 0.7, 1.15), middle: clamp(1 - gap * 1.5, 0.8, 1.08) };
     S.pool += spend.upper * (1 - rateSpend.upper) * 0.5;
-    spend.upper *= rateSpend.upper; spend.middle *= rateSpend.middle;
+    spend.upper *= rateSpend.upper * (1 + M(S, 'consumer')); spend.middle *= rateSpend.middle * (1 + M(S, 'consumer'));
     // 십일조·헌금: 신자 비율·신앙심만큼 하층·중산층 지출에서 교회로
     const relShare = S.faithNat ? 1 - (S.faithNat.secular || 0) : 0.9;
     const tithe = S._warm ? 0 : (spend.lower + spend.middle) * 0.025 * M(S, 'tithe') * (S.piety || 0.6) * relShare;
@@ -430,10 +465,15 @@ const SIM = (() => {
     const needUse = {};
     for (const s of ['lower', 'middle', 'upper']) {
       const cats = NEEDS.filter(n => Object.keys(n.goods).some(g => goodOk(S, g)) && n.share[s] > 0);
-      const tot = cats.reduce((a, n) => a + n.share[s], 0);
-      needUse[s] = {};
+      // 엥겔의 법칙: 1인당 지출이 많을수록 식량·난방 비중이 줄고 서비스·사치 비중이 는다
+      let popS = 0; for (const p in PROFS) if (PROFS[p].strata === s) popS += (workers[p] || 0) * POP_PER_WORKER;
+      const rel = clamp((spend[s] / Math.max(1, popS)) / ENGEL_REF[s], 0.3, 12);
+      const shareOf = n => n.share[s] * Math.pow(rel, NECESSITY[n.id] || 0);
+      const tot = cats.reduce((a, n) => a + shareOf(n), 0);
+      needUse[s] = {}; st.engel = st.engel || {}; st.engel[s] = {};
       for (const n of cats) {
-        const budget = spend[s] * n.share[s] / tot;
+        const budget = spend[s] * shareOf(n) / tot;
+        st.engel[s][n.id] = shareOf(n) / tot;
         const gs = Object.keys(n.goods).filter(g => goodOk(S, g));
         const eff = g => S.prices[g] * (S.consTax[g] ? 1 + consRate : 1);
         const w = gs.map(g => n.goods[g] * Math.pow(GOODS[g].base / eff(g), 2));
@@ -543,18 +583,35 @@ const SIM = (() => {
       }
     }
 
-    /* 시장 가격 */
+    /* 시장: 재고와 가격 */
+    const stock = S.stock || (S.stock = {});
+    let invChange = 0;
     for (const g in G) {
       const x = G[g];
       x.sup = x.prod + x.imp; x.dem = x.pop + x.bld + x.exp;
+      const before = stock[g] || 0;
+      let st0 = before;
+      // 남으면 재고로, 모자라면 재고에서 꺼낸다
+      if (x.sup >= x.dem) st0 += (x.sup - x.dem) * 0.95;
+      const draw = x.sup < x.dem ? Math.min(st0, x.dem - x.sup) : 0;
+      st0 -= draw;
+      // 부패·보관 손실, 최대 보관량
+      st0 *= 1 - Math.max(0, (PERISHABLE[g] || STOCK_DECAY) * (1 + M(S, 'spoil')));
+      st0 = Math.min(st0, Math.max(x.dem, 1) * STOCK_MAX_WEEKS);
+      stock[g] = st0;
+      invChange += (st0 - before) * S.prices[g];
+      const eff = x.sup + draw;
+      x.draw = draw; x.stock = st0;
+      x.cover = x.dem > 0 ? st0 / x.dem : 0;
       let target = GOODS[g].base;
       if (x.sup > 0 || x.dem > 0) {
         const d = (x.dem - x.sup) / Math.max(x.dem, x.sup);
-        target = GOODS[g].base * (1 + 0.75 * Math.tanh(1.8 * d));
+        // 재고가 목표(3주치)보다 많으면 값이 내리고, 적으면 오른다
+        const inv = x.dem > 0 ? clamp((STOCK_TARGET_WEEKS - x.cover) / 12, -0.15, 0.2) : 0;
+        target = GOODS[g].base * (1 + 0.75 * Math.tanh(1.8 * clamp(d * 0.8 + inv, -1, 1)));
       }
       S.prices[g] += (target - S.prices[g]) * 0.2;
-      S.ratio[g] = x.dem > 0 ? Math.min(1, x.sup / x.dem) : 1;
-      // 수출 수요는 국내가 먼저 채운 뒤에
+      S.ratio[g] = x.dem > 0 ? Math.min(1, eff / x.dem) : 1;
     }
 
     /* 건설 */
@@ -626,7 +683,26 @@ const SIM = (() => {
     S.solGap = Math.max(...sols) - Math.min(...sols); S.litGap = Math.max(...lits) - Math.min(...lits);
     st.W = W; st.employed = employed; st.peasants = peasants; st.unemployed = unemployed; st.workers = workers;
     st.cap = cap; st.sol = sol; st.solP = solP; st.income = income; st.spend = spend; st.needUse = needUse;
-    st.gdpW = gdpW + peasants * 0.034 + pwHired * BASE_WAGE * S.wageIdx; st.gdp = st.gdpW * 52;
+    st.gdpGross = (gdpW + peasants * 0.034 + pwHired * BASE_WAGE * S.wageIdx) * 52;
+    // 부가가치 GDP: 건물 매출 − 중간재 + 정부 서비스(국가 시설·공공 사업 임금) + 자급 농업
+    const sec = { agri: peasants * 0.034, res: 0, man: 0, srv: 0, gov: pwHired * BASE_WAGE * S.wageIdx };
+    for (const id of order) {
+      const r = R[id], B = BUILDINGS[id];
+      const va = isState(id) ? r.wages : r.rev - r.inCost;
+      const k = isState(id) ? 'gov' : B.cat === 'agri' ? 'agri' : B.cat === 'res' ? 'res' : B.cat === 'srv' ? 'srv' : 'man';
+      sec[k] += va;
+    }
+    st.sectors = {}; for (const k in sec) st.sectors[k] = sec[k] * 52;
+    st.gdpW = sum(sec); st.gdp = st.gdpW * 52;
+    // 지출 측: 소비 + 투자(건설·재고 변화) + 정부 구매 + 순수출
+    let ex = 0, im = 0;
+    for (const rt of S.routes) { if (rt.dir === 'exp') ex += (rt.q || 0) * (rt.fp || 0); else im += (rt.q || 0) * (rt.fp || 0); }
+    st.expend = { C: (spend.lower + spend.middle + spend.upper + peasants * 0.034 * 0.6 + (tithe || 0)) * 52, I: (govConstrCost + privConstrCost + coConstrCost + invChange) * 52, G: (govCost + pwCost) * 52, NX: (ex - im) * 52 };
+    st.realGdp = st.gdp / ((S.cpi || 100) / 100);
+    st.vacP = vacP; st.wantP = wantP; st.invChange = invChange;
+    // 기업 부채 합계
+    let fd = 0, fc = 0; for (const id in S.b) { const F = S.b[id].fin; if (F) { fd += F.debt; fc += F.cash; } }
+    st.firmDebt = fd; st.firmCash = fc;
     st.innovation = innovation; st.army = army; st.bureauSup = bureauSup; st.bureauDem = bureauDem; st.taxEff = taxEff;
     st.infraSup = infraSup; st.infraDem = infraDem; st.convoySup = convoySup; st.convoyDem = convoyDem;
     st.constrCap = capPts; st.constrUsed = constrUsed; st.ptCost = ptCost; st.credit = credit;
@@ -645,6 +721,7 @@ const SIM = (() => {
       S.b[id].last = { hired: r.hired, staff: r.staff, fin: r.fin, in: r.in, out: r.out, rev: r.rev, inCost: r.inCost, wages: r.wages, profit: r.profit, act: r.act, capCost: r.capCost || 0 };
     }
     for (const id in S.b) if (S.b[id].levels === 0) S.b[id].last = null;
+    if (S._rebaseGdp && !S._warm && S._oldGdp > 0 && st.gdp > 0) { const k = st.gdp / S._oldGdp; S.startGdp *= k; for (const n in S.nations) S.nations[n].gdp *= k; for (const h of S.hist) h.gdp *= k; delete S._rebaseGdp; delete S._oldGdp; }
     S.stats = st;
 
     monetary(S, G);
@@ -725,6 +802,31 @@ const SIM = (() => {
       else if (lb === '호황') log(S, 'econ', '경기가 호황입니다! 민간 투자가 활발해집니다.', 'good');
       S.cycLabel = lb;
     }
+  }
+
+  /* ── 기업 재무 ────────────────────────── */
+  function firmOf(S, id, ptCost) {
+    const b = S.b[id];
+    if (!b.fin) { const v = b.levels * BUILDINGS[id].cost * (ptCost || 50); b.fin = { cash: v * 0.1, debt: v * FIRM_LEVERAGE, distress: 0, lv: b.levels }; }
+    // 레벨이 늘면 그만큼 새로 빌려 짓고 운전 자금을 받는다
+    if (b.levels > (b.fin.lv || 0)) { const v = (b.levels - (b.fin.lv || 0)) * BUILDINGS[id].cost * (ptCost || 50); b.fin.debt += v * FIRM_LEVERAGE; b.fin.cash += v * 0.05; }
+    b.fin.lv = b.levels;
+    return b.fin;
+  }
+  function bankrupt(S, id, F, value) {
+    const b = S.b[id];
+    const reg = Object.keys(b.rl).reduce((m, i) => (b.rl[i] || 0) > (b.rl[m] || 0) ? i : m, Object.keys(b.rl)[0]);
+    const share = 1 / b.levels;
+    const lost = F.debt * share;
+    // 채권자(은행) 손실은 투자 자금이 떠안는다
+    S.pool -= lost * 0.6 * (1 - M(S, 'bankrCushion'));
+    F.debt -= lost; F.distress = 0;
+    F.debt = Math.min(F.debt, value * (1 - share) * 0.7);
+    if (reg != null && b.rl[reg] > 0) b.rl[reg]--;
+    b.levels--; F.lv = b.levels; if (b.stateLv > b.levels) b.stateLv = b.levels;
+    S.bankruptcies = (S.bankruptcies || 0) + 1;
+    S.bkLog = (S.bkLog || []).concat([{ w: S.week, id }]).slice(-40);
+    log(S, 'econ', `${BUILDINGS[id].name} 1레벨이 빚을 못 갚아 파산했습니다 (${S.regions[reg] ? S.regions[reg].name : ''}, 채무 £${fmt(lost)} 손실).`, 'bad');
   }
 
   /* ── 종교 ─────────────────────────────── */
@@ -1129,7 +1231,7 @@ const SIM = (() => {
       for (const g in sp.out) { if (!goodOk(S, g)) { rev = -1e9; break; } rev += sp.out[g] * S.prices[g]; }
       for (const g in sp.in) { if (!goodOk(S, g)) { rev = -1e9; break; } inc += sp.in[g] * S.prices[g] * (S.ratio[g] < 0.8 ? 2 : 1); }
       let wages = 0;
-      for (const p in sp.jobs) wages += sp.jobs[p] * BASE_WAGE * S.wageIdx * PROFS[p].wage;
+      for (const p in sp.jobs) wages += sp.jobs[p] * BASE_WAGE * S.wageIdx * PROFS[p].wage * ((S.wpP || {})[p] || 1);
       const profit = rev - inc - wages;
       const b = S.b[id];
       if (b.levels > 0 && b.activity < 0.9) continue;
@@ -1339,7 +1441,8 @@ const SIM = (() => {
     const sz = Math.sqrt(Math.max(0.2, N.gdp / Math.max(1, S.startGdp)));
     const E = nationE(S, n, g);
     const tm = N.treaties.customs ? 1.6 : N.treaties.trade ? 1.3 : 1;
-    if (dir === 'imp') return Math.round(E * 45 * sz * tm);
+    const tc = 1 + M(S, 'tradeCap');
+    if (dir === 'imp') return Math.round(E * 45 * sz * tm * tc);
     return Math.round((E < 0.6 ? 70 : E < 1.1 ? 35 : 12) * sz * tm);
   }
   function treatyTariffMult(S, n) {
@@ -1601,7 +1704,7 @@ const SIM = (() => {
   /* ── 기록·목표 ────────────────────────── */
   function record(S) {
     const st = S.stats;
-    S.hist.push({ w: S.week, gdp: st.gdp, pop: S.pop, tr: S.treasury, sol: st.sol ? st.sol.lower : 0, lit: S.literacy, inn: st.innovation, stk: S.stockIdx || 100, inf: S.inflation || 0, rate: S.rateEff || 0 });
+    S.hist.push({ w: S.week, gdp: st.gdp, pop: S.pop, tr: S.treasury, sol: st.sol ? st.sol.lower : 0, lit: S.literacy, inn: st.innovation, stk: S.stockIdx || 100, inf: S.inflation || 0, rate: S.rateEff || 0, rgdp: st.realGdp || st.gdp });
     if (S.hist.length > 1400) S.hist.shift();
   }
   function checkGoals(S) {
@@ -1867,7 +1970,7 @@ const SIM = (() => {
     lawSupport, lawChance, influence, attitude, acceptance, foreignPrice, treatyTariffMult, routeConvoy, rankTier,
     nationScore, dateStr, dateOf, year, fmt, mods, constructionPointCost, creditLimit, clamp, isState,
     scaleBonus, cycleLabel, devCost, canDevelop, ownershipValue,
-    rateRange, printMax, inflationTarget, initFaith, majorFaith, mainFaith, minorityShare, nationE, tradeCap, homeLevel, resLevel, setupNations, rollProfile, profileTargets, regionCat, regionSum, canBuildIn, bestRegion, resUsedIn, focusCost, setupRegions, syncRegions,
+    rateRange, printMax, inflationTarget, firmOf, initFaith, majorFaith, mainFaith, minorityShare, nationE, tradeCap, homeLevel, resLevel, setupNations, rollProfile, profileTargets, regionCat, regionSum, canBuildIn, bestRegion, resUsedIn, focusCost, setupRegions, syncRegions,
     companyOf, coThroughput, companySlots, companyFoundCost, canFound, freeIndustries
   };
 })();
