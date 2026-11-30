@@ -28,6 +28,7 @@
     o.queue = o.queue.filter(q => BUILDINGS[q.b]); o.privQueue = o.privQueue.filter(q => BUILDINGS[q.b]);
     for (const r in START_RES) if (o.res[r] == null) o.res[r] = START_RES[r];
     if (!o.companies) { o.companies = []; o.coSeq = 1; }
+    if (!o.policy) { o.policy = { rate: 0.05, print: 0, minWage: 0, works: 0 }; o.rateEff = 0.05; o.inflation = 0.015; o.cpi = 100; o.bubble = 0; o.tariffOv = {}; }
     if (!o.devs) o.devs = []; if (!o.devDone) o.devDone = {};
     if (o.cycPh == null) { o.cycPh = Math.random() * Math.PI * 2; o.cycShock = 0; o.cycle = 0; o.cycLabel = '확장'; }
     if (!o.startProfit) { o.startProfit = 1; o._profitSm = 1; o.stockIdx = 100; o._needStockBase = true; }
@@ -70,6 +71,9 @@
       SIM.A.setPM(S, d.id, +d.g, +d.p);
     },
     sub(d) { SIM.A.toggleSub(S, d.id); },
+    rate(d) { SIM.A.setRate(S, d.d === 'neutral' ? NEUTRAL_RATE : S.policy.rate + +d.d); },
+    policy(d) { const r = SIM.A.setPolicy(S, d.k, +d.v); if (!r.ok) UI.toast(r.why); },
+    tariff(d) { SIM.A.cycleTariff(S, d.g); },
     found(d) { const r = SIM.A.found(S, d.t, d.v === '1'); UI.toast(r.ok ? `${COMPANY_TYPES[d.t].name} 설립!` : r.why); },
     disband(d) { const c = S.companies.find(x => x.id === +d.id); if (c && confirm(`${c.name}을(를) 해산할까요?`)) SIM.A.disband(S, +d.id); },
     charter(d) { const r = SIM.A.setCharter(S, +d.id, d.v); if (!r.ok && r.why) UI.toast(r.why); },
@@ -148,7 +152,7 @@
     else if (/^[1-4]$/.test(k)) { S.speed = +k; S._lastSpeed = S.speed; }
     else if (k === 'Escape') { if (V.modal && V.modal.type !== 'welcome') V.modal = null; }
     else {
-      const tabs = { c: 'corp', b: 'build', m: 'market', l: 'laws', t: 'tech', d: 'dip', p: 'pops', o: 'overview', g: 'politics', r: 'trade', u: 'budget' };
+      const tabs = { e: 'policy', c: 'corp', b: 'build', m: 'market', l: 'laws', t: 'tech', d: 'dip', p: 'pops', o: 'overview', g: 'politics', r: 'trade', u: 'budget' };
       if (tabs[k.toLowerCase()]) V.tab = tabs[k.toLowerCase()]; else return;
     }
     UI.render(S);
