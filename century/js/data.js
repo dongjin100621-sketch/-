@@ -23,6 +23,9 @@ const GOODS = {
   coal:         { name: '석탄',     base: 30,  cat: 'raw' },
   iron:         { name: '철광석',   base: 40,  cat: 'raw' },
   sulfur:       { name: '유황',     base: 50,  cat: 'raw' },
+  lead:         { name: '납',       base: 40,  cat: 'raw' },
+  dye:          { name: '염료',     base: 40,  cat: 'raw' },
+  silk:         { name: '비단',     base: 60,  cat: 'raw' },
   oil:          { name: '석유',     base: 40,  cat: 'raw', unlock: 'p_combustion' },
   rubber:       { name: '고무',     base: 40,  cat: 'raw', unlock: 'p_rubber' },
   paper:        { name: '종이',     base: 30,  cat: 'ind' },
@@ -32,6 +35,8 @@ const GOODS = {
   engines:      { name: '엔진',     base: 60,  cat: 'ind', unlock: 'p_steam' },
   fertilizer:   { name: '비료',     base: 30,  cat: 'ind', unlock: 'p_chem' },
   explosives:   { name: '폭약',     base: 50,  cat: 'ind', unlock: 'p_explosives' },
+  cement:       { name: '시멘트',   base: 30,  cat: 'ind', unlock: 'p_cement' },
+  ships:        { name: '선박',     base: 70,  cat: 'ind' },
   sugar:        { name: '설탕',     base: 30,  cat: 'lux' },
   tea:          { name: '차·커피',  base: 50,  cat: 'lux' },
   liquor:       { name: '주류',     base: 30,  cat: 'lux' },
@@ -40,9 +45,11 @@ const GOODS = {
   lux_furniture:{ name: '고급 가구', base: 60, cat: 'lux' },
   automobiles:  { name: '자동차',   base: 100, cat: 'lux', unlock: 'p_automobile' },
   telephones:   { name: '전화기',   base: 70,  cat: 'lux', unlock: 'p_telephone' },
+  radios:       { name: '라디오',   base: 80,  cat: 'lux', unlock: 'p_radio' },
   small_arms:   { name: '소총',     base: 60,  cat: 'mil' },
   ammunition:   { name: '탄약',     base: 50,  cat: 'mil' },
   artillery:    { name: '대포',     base: 70,  cat: 'mil', unlock: 'm_artillery' },
+  aeroplanes:   { name: '항공기',   base: 120, cat: 'mil', unlock: 'p_aeroplanes' },
   services:     { name: '서비스',   base: 30,  cat: 'srv' },
   transportation:{ name: '운송',    base: 30,  cat: 'srv', unlock: 'p_railways' },
   electricity:  { name: '전력',     base: 30,  cat: 'srv', unlock: 'p_electricity' }
@@ -79,8 +86,8 @@ const NEEDS = [
   { id: 'services', name: '서비스', goods: { services: 1 },                                  share: { lower: 0.05, middle: 0.13, upper: 0.12 } },
   { id: 'transit',  name: '교통',   goods: { transportation: 1 },                            share: { lower: 0.05, middle: 0.08, upper: 0.07 } },
   { id: 'reading',  name: '교양',   goods: { paper: 1 },                                     share: { lower: 0.01, middle: 0.07, upper: 0.05 } },
-  { id: 'luxury',   name: '사치',   goods: { lux_clothes: 1, lux_furniture: 1 },             share: { lower: 0,    middle: 0.05, upper: 0.32 } },
-  { id: 'modern',   name: '현대 생활', goods: { electricity: 1, telephones: 0.9, automobiles: 0.9 }, share: { lower: 0.03, middle: 0.11, upper: 0.18 } }
+  { id: 'luxury',   name: '사치',   goods: { lux_clothes: 1, lux_furniture: 1, silk: 0.6 },             share: { lower: 0,    middle: 0.05, upper: 0.32 } },
+  { id: 'modern',   name: '현대 생활', goods: { electricity: 1, telephones: 0.9, automobiles: 0.9, radios: 0.9 }, share: { lower: 0.03, middle: 0.11, upper: 0.18 } }
 ];
 // 소득 중 소비로 쓰는 비율(나머지는 저축 → 상류층 저축은 투자 자금)
 const SPEND_RATE = { lower: 0.97, middle: 0.85, upper: 0.55 };
@@ -96,7 +103,9 @@ const RESOURCES = {
   coal:       '석탄 매장지',
   iron:       '철광 매장지',
   sulfur:     '유황 매장지',
-  oil:        '유전'
+  oil:        '유전',
+  lead:       '납 매장지',
+  gold:       '금 매장지'
 };
 
 /* ── 건물 ─────────────────────────────────
@@ -143,7 +152,7 @@ const BUILDINGS = {
       { name: '사육', pms: [
         { id: 'graze', name: '방목', out: { meat: 20, fabric: 10 }, jobs: { farmers: 3400, aristocrats: 100 } },
         { id: 'barn', name: '축사 사육', unlock: 'p_crop', in: { grain: 10 }, out: { meat: 32, fabric: 14 }, jobs: { farmers: 3400, aristocrats: 100 } },
-        { id: 'fridge', name: '냉장 처리', unlock: 'p_electricity', in: { grain: 10, electricity: 5 }, out: { meat: 44, fabric: 16 }, jobs: { farmers: 3400, machinists: 200, aristocrats: 100 } }
+        { id: 'fridge', name: '냉장 처리', unlock: 'p_refrigeration', in: { grain: 10, electricity: 5 }, out: { meat: 44, fabric: 16 }, jobs: { farmers: 3400, machinists: 200, aristocrats: 100 } }
       ] },
       MECH_GROUP(2, 1)
     ] },
@@ -179,13 +188,44 @@ const BUILDINGS = {
         { id: 'tap', name: '수액 채취', out: { rubber: 34 }, jobs: { laborers: 4400, aristocrats: 100 } }
       ] }
     ] },
+  vineyard: { name: '포도원', cat: 'agri', cost: 200, owner: 'aristocrats', res: 'arable',
+    desc: '포도를 길러 술을 빚는다.',
+    groups: [
+      { name: '재배', pms: [
+        { id: 'hand', name: '수작업', out: { liquor: 30 }, jobs: { farmers: 4400, aristocrats: 100 } },
+        { id: 'cellar', name: '숙성 저장고', unlock: 'p_crop', in: { glass: 3, wood: 2 }, out: { liquor: 44 }, jobs: { farmers: 4400, aristocrats: 100 } }
+      ] }
+    ] },
+  tea_plant: { name: '차 농장', cat: 'agri', cost: 200, owner: 'aristocrats', res: 'plantation',
+    desc: '차와 커피를 재배한다.',
+    groups: [
+      { name: '수확', pms: [
+        { id: 'hand', name: '수작업', out: { tea: 30 }, jobs: { laborers: 4400, aristocrats: 100 } },
+        { id: 'dry', name: '건조 공장', unlock: 'p_steam', in: { coal: 3 }, out: { tea: 42 }, jobs: { laborers: 4000, machinists: 200, aristocrats: 100 } }
+      ] }
+    ] },
+  dye_plant: { name: '염료 농장', cat: 'agri', cost: 200, owner: 'aristocrats', res: 'plantation',
+    desc: '쪽과 꼭두서니로 천연 염료를 만든다.',
+    groups: [
+      { name: '수확', pms: [
+        { id: 'hand', name: '수작업', out: { dye: 28 }, jobs: { laborers: 4400, aristocrats: 100 } }
+      ] }
+    ] },
+  silk_farm: { name: '양잠 농장', cat: 'agri', cost: 250, owner: 'aristocrats', res: 'arable',
+    desc: '누에를 쳐 비단을 얻는다. 상류층이 직접 사기도 한다.',
+    groups: [
+      { name: '양잠', pms: [
+        { id: 'hand', name: '수작업', out: { silk: 18 }, jobs: { farmers: 4400, aristocrats: 100 } },
+        { id: 'filature', name: '기계 제사', unlock: 'p_mech_tools', in: { tools: 2, coal: 2 }, out: { silk: 28 }, jobs: { farmers: 3800, machinists: 300, aristocrats: 100 } }
+      ] }
+    ] },
   /* 자원 채취 */
   fishing: { name: '어항', cat: 'res', cost: 200, owner: 'capitalists', res: 'fish',
     desc: '연안에서 고기를 잡는다.',
     groups: [
       { name: '어선', pms: [
         { id: 'sail', name: '돛단배', in: { tools: 1 }, out: { fish: 40 }, jobs: { laborers: 4400, capitalists: 30 } },
-        { id: 'trawler', name: '증기 트롤선', unlock: 'p_steamships', in: { coal: 5 }, out: { fish: 62 }, jobs: { laborers: 4000, machinists: 300, capitalists: 30 } }
+        { id: 'trawler', name: '증기 트롤선', unlock: 'p_steamships', in: { coal: 5, ships: 1 }, out: { fish: 62 }, jobs: { laborers: 4000, machinists: 300, capitalists: 30 } }
       ] }
     ] },
   logging: { name: '벌목장', cat: 'res', cost: 200, owner: 'aristocrats', res: 'forest',
@@ -208,13 +248,24 @@ const BUILDINGS = {
         { id: 'rotary', name: '회전식 시추', unlock: 'p_assembly', in: { engines: 3, steel: 2 }, out: { oil: 64 }, jobs: { laborers: 2500, machinists: 900, engineers: 200, capitalists: 40 } }
       ] }
     ] },
+  lead_mine: { name: '납 광산', cat: 'res', cost: 300, owner: 'capitalists', res: 'lead', desc: '납을 캔다. 탄약의 원료.', groups: MINE_GROUPS('lead', 26) },
+  gold_mine: { name: '금광', cat: 'res', cost: 300, owner: 'state', res: 'gold',
+    desc: '금을 캐서 곧바로 국고에 넣는다(금 1단위 £50, 금본위제면 £75). 국가 운영.',
+    groups: [
+      { name: '채굴', pms: [
+        { id: 'pan', name: '사금 채취', in: { tools: 2 }, special: { gold: 20 }, jobs: { laborers: 3000 } },
+        { id: 'stamp', name: '쇄광기', unlock: 'p_steam', in: { tools: 2, coal: 3, engines: 1 }, special: { gold: 32 }, jobs: { laborers: 3000, machinists: 300 } },
+        { id: 'cyanide', name: '시안화 제련', unlock: 'p_chem', in: { tools: 2, coal: 3, engines: 1, sulfur: 2 }, special: { gold: 46 }, jobs: { laborers: 2500, machinists: 400, engineers: 50 } }
+      ] }
+    ] },
   /* 경공업 */
   food_ind: { name: '식품 공장', cat: 'ind', cost: 400, owner: 'capitalists',
     desc: '곡물을 가공해 식료품을, 부업으로 술을 만든다.',
     groups: [
       { name: '식품', pms: [
         { id: 'mill', name: '제분·제빵', in: { grain: 30 }, out: { groceries: 40 }, jobs: { laborers: 2600, machinists: 300, clerks: 150, capitalists: 50 } },
-        { id: 'can', name: '통조림', unlock: 'p_canning', in: { grain: 30, fish: 10, meat: 10, iron: 3 }, out: { groceries: 76 }, jobs: { laborers: 2600, machinists: 500, clerks: 150, capitalists: 50 } }
+        { id: 'can', name: '통조림', unlock: 'p_canning', in: { grain: 30, fish: 10, meat: 10, iron: 3 }, out: { groceries: 76 }, jobs: { laborers: 2600, machinists: 500, clerks: 150, capitalists: 50 } },
+        { id: 'frozen', name: '냉동 식품', unlock: 'p_refrigeration', in: { grain: 30, fish: 15, meat: 15, electricity: 5 }, out: { groceries: 100 }, jobs: { laborers: 2400, machinists: 600, engineers: 50, clerks: 150, capitalists: 50 } }
       ] },
       { name: '양조', pms: [
         { id: 'none', name: '없음' },
@@ -231,7 +282,11 @@ const BUILDINGS = {
       ] },
       { name: '고급 의류', pms: [
         { id: 'none', name: '없음' },
-        { id: 'lux', name: '양장점', in: { fabric: 14 }, out: { lux_clothes: 10 }, jobs: { laborers: 300, machinists: 100 } }
+        { id: 'lux', name: '양장점', in: { fabric: 10, silk: 3, dye: 2 }, out: { lux_clothes: 14 }, jobs: { laborers: 300, machinists: 100 } }
+      ] },
+      { name: '염색', pms: [
+        { id: 'none', name: '없음' },
+        { id: 'dye', name: '염색 공정', in: { dye: 4 }, out: { clothes: 12 }, jobs: { laborers: 300 } }
       ] }
     ] },
   furniture: { name: '가구 공장', cat: 'ind', cost: 400, owner: 'capitalists',
@@ -260,7 +315,7 @@ const BUILDINGS = {
     groups: [
       { name: '가마', pms: [
         { id: 'forest', name: '숲 유리', in: { wood: 30 }, out: { glass: 26 }, jobs: { laborers: 3000, machinists: 200, clerks: 100, capitalists: 50 } },
-        { id: 'coal', name: '석탄 가마', unlock: 'p_steam', in: { coal: 20 }, out: { glass: 40 }, jobs: { laborers: 3000, machinists: 400, clerks: 100, capitalists: 50 } }
+        { id: 'coal', name: '석탄 가마', unlock: 'p_steam', in: { coal: 20, lead: 2 }, out: { glass: 42 }, jobs: { laborers: 3000, machinists: 400, clerks: 100, capitalists: 50 } }
       ] }
     ] },
   /* 중공업 */
@@ -291,7 +346,7 @@ const BUILDINGS = {
       ] },
       { name: '자동차', pms: [
         { id: 'none', name: '없음' },
-        { id: 'auto', name: '자동차 조립', unlock: 'p_automobile', in: { steel: 15, rubber: 10, engines: 10 }, out: { automobiles: 26 }, jobs: { laborers: 1000, machinists: 300, engineers: 50 } }
+        { id: 'auto', name: '자동차 조립', unlock: 'p_automobile', in: { steel: 15, rubber: 10, engines: 10, lead: 3 }, out: { automobiles: 26 }, jobs: { laborers: 1000, machinists: 300, engineers: 50 } }
       ] }
     ] },
   chemical: { name: '화학 공장', cat: 'heavy', cost: 500, owner: 'capitalists', unlock: 'p_chem',
@@ -299,7 +354,7 @@ const BUILDINGS = {
     groups: [
       { name: '비료', pms: [
         { id: 'phos', name: '인산 비료', in: { sulfur: 14, coal: 5 }, out: { fertilizer: 46 }, jobs: { laborers: 2500, machinists: 600, engineers: 150, clerks: 100, capitalists: 50 } },
-        { id: 'nitro', name: '질소 고정', unlock: 'p_electricity', in: { electricity: 15, coal: 10 }, out: { fertilizer: 72 }, jobs: { laborers: 2500, machinists: 700, engineers: 250, clerks: 100, capitalists: 50 } }
+        { id: 'nitro', name: '질소 고정', unlock: 'p_nitrogen', in: { electricity: 15, coal: 10 }, out: { fertilizer: 72 }, jobs: { laborers: 2500, machinists: 700, engineers: 250, clerks: 100, capitalists: 50 } }
       ] }
     ] },
   explosives_f: { name: '폭약 공장', cat: 'heavy', cost: 500, owner: 'capitalists', unlock: 'p_explosives',
@@ -326,15 +381,50 @@ const BUILDINGS = {
     desc: '탄약을 만든다.',
     groups: [
       { name: '장약', pms: [
-        { id: 'powder', name: '흑색 화약', in: { sulfur: 10, iron: 8 }, out: { ammunition: 30 }, jobs: { laborers: 3000, machinists: 300, clerks: 100, capitalists: 50 } },
-        { id: 'smokeless', name: '무연 화약', unlock: 'p_explosives', in: { explosives: 10, iron: 8 }, out: { ammunition: 48 }, jobs: { laborers: 3000, machinists: 500, clerks: 100, capitalists: 50 } }
+        { id: 'powder', name: '흑색 화약', in: { sulfur: 10, lead: 8 }, out: { ammunition: 30 }, jobs: { laborers: 3000, machinists: 300, clerks: 100, capitalists: 50 } },
+        { id: 'smokeless', name: '무연 화약', unlock: 'p_explosives', in: { explosives: 10, lead: 8 }, out: { ammunition: 48 }, jobs: { laborers: 3000, machinists: 500, clerks: 100, capitalists: 50 } }
       ] }
     ] },
   electrics: { name: '전기 산업', cat: 'heavy', cost: 500, owner: 'capitalists', unlock: 'p_telephone',
     desc: '전화기를 만든다.',
     groups: [
       { name: '제품', pms: [
-        { id: 'phone', name: '전화기 조립', in: { rubber: 8, steel: 8, glass: 5 }, out: { telephones: 30 }, jobs: { laborers: 2500, machinists: 700, engineers: 250, clerks: 100, capitalists: 50 } }
+        { id: 'phone', name: '전화기 조립', in: { rubber: 8, steel: 8, glass: 5, lead: 2 }, out: { telephones: 30 }, jobs: { laborers: 2500, machinists: 700, engineers: 250, clerks: 100, capitalists: 50 } }
+      ] },
+      { name: '가전', pms: [
+        { id: 'none', name: '없음' },
+        { id: 'radio', name: '라디오 조립', unlock: 'p_radio', in: { rubber: 4, glass: 4, steel: 4 }, out: { radios: 22 }, jobs: { laborers: 1000, machinists: 300, engineers: 100 } }
+      ] }
+    ] },
+  shipyard: { name: '조선소', cat: 'heavy', cost: 450, owner: 'capitalists',
+    desc: '선박을 만든다. 증기선 항구와 트롤선이 쓴다.',
+    groups: [
+      { name: '선체', pms: [
+        { id: 'wood', name: '목선', in: { wood: 30, fabric: 10 }, out: { ships: 20 }, jobs: { laborers: 3000, machinists: 300, clerks: 100, capitalists: 50 } },
+        { id: 'iron', name: '철선', unlock: 'p_steamships', in: { iron: 20, wood: 10, engines: 3 }, out: { ships: 30 }, jobs: { laborers: 3000, machinists: 500, engineers: 50, clerks: 100, capitalists: 50 } },
+        { id: 'steel', name: '강철선', unlock: 'p_steel_ships', in: { steel: 22, engines: 4 }, out: { ships: 44 }, jobs: { laborers: 2800, machinists: 700, engineers: 100, clerks: 100, capitalists: 50 } }
+      ] }
+    ] },
+  cement_f: { name: '시멘트 공장', cat: 'heavy', cost: 400, owner: 'capitalists', unlock: 'p_cement',
+    desc: '시멘트를 만든다. 강철·콘크리트 건설과 수력 발전이 쓴다.',
+    groups: [
+      { name: '소성', pms: [
+        { id: 'kiln', name: '회전 가마', in: { coal: 15 }, out: { cement: 40 }, jobs: { laborers: 3000, machinists: 400, clerks: 100, capitalists: 50 } },
+        { id: 'electric', name: '전기 가마', unlock: 'p_hydro', in: { coal: 6, electricity: 10 }, out: { cement: 56 }, jobs: { laborers: 2500, machinists: 500, engineers: 50, clerks: 100, capitalists: 50 } }
+      ] }
+    ] },
+  synth_dye: { name: '합성 염료 공장', cat: 'heavy', cost: 500, owner: 'capitalists', unlock: 'p_dyes',
+    desc: '콜타르로 염료를 만든다. 염료 농장보다 훨씬 싸다.',
+    groups: [
+      { name: '공정', pms: [
+        { id: 'aniline', name: '아닐린 염료', in: { coal: 10, sulfur: 4 }, out: { dye: 36 }, jobs: { laborers: 2500, machinists: 600, engineers: 150, clerks: 100, capitalists: 50 } }
+      ] }
+    ] },
+  aircraft: { name: '항공기 공장', cat: 'heavy', cost: 600, owner: 'capitalists', unlock: 'p_aeroplanes',
+    desc: '항공기를 만든다.',
+    groups: [
+      { name: '기체', pms: [
+        { id: 'biplane', name: '복엽기', in: { engines: 8, steel: 6, fabric: 6, rubber: 3 }, out: { aeroplanes: 16 }, jobs: { laborers: 2000, machinists: 800, engineers: 300, clerks: 100, capitalists: 50 } }
       ] }
     ] },
   /* 서비스·기반 시설 */
@@ -343,7 +433,8 @@ const BUILDINGS = {
     groups: [
       { name: '연료', pms: [
         { id: 'coal', name: '석탄 화력', in: { coal: 25 }, out: { electricity: 56 }, jobs: { laborers: 1500, machinists: 900, engineers: 300, clerks: 100, capitalists: 50 } },
-        { id: 'oil', name: '석유 화력', unlock: 'p_combustion', in: { oil: 20 }, out: { electricity: 72 }, jobs: { laborers: 1200, machinists: 900, engineers: 300, clerks: 100, capitalists: 50 } }
+        { id: 'oil', name: '석유 화력', unlock: 'p_combustion', in: { oil: 20 }, out: { electricity: 72 }, jobs: { laborers: 1200, machinists: 900, engineers: 300, clerks: 100, capitalists: 50 } },
+        { id: 'hydro', name: '수력 발전', unlock: 'p_hydro', in: { tools: 3, cement: 2 }, out: { electricity: 64 }, jobs: { laborers: 1000, machinists: 700, engineers: 300, clerks: 100, capitalists: 50 } }
       ] }
     ] },
   railway: { name: '철도', cat: 'srv', cost: 450, owner: 'capitalists', unlock: 'p_railways',
@@ -367,7 +458,8 @@ const BUILDINGS = {
     groups: [
       { name: '선박', pms: [
         { id: 'sail', name: '범선', in: { wood: 10, fabric: 5 }, special: { convoys: 8, infra: 4 }, jobs: { laborers: 2000, machinists: 200, clerks: 200 } },
-        { id: 'steam', name: '증기선', unlock: 'p_steamships', in: { coal: 10, engines: 2 }, special: { convoys: 20, infra: 6 }, jobs: { laborers: 2000, machinists: 400, clerks: 200 } }
+        { id: 'steam', name: '증기선', unlock: 'p_steamships', in: { coal: 10, ships: 2 }, special: { convoys: 20, infra: 6 }, jobs: { laborers: 2000, machinists: 400, clerks: 200 } },
+        { id: 'liner', name: '강철 화물선', unlock: 'p_steel_ships', in: { coal: 8, oil: 4, ships: 3 }, special: { convoys: 34, infra: 8 }, jobs: { laborers: 1800, machinists: 500, clerks: 200 } }
       ] }
     ] },
   construction: { name: '건설 부문', cat: 'srv', cost: 300, owner: 'state',
@@ -376,8 +468,16 @@ const BUILDINGS = {
       { name: '공법', pms: [
         { id: 'wood', name: '목조', in: { wood: 30, fabric: 5, tools: 2 }, special: { construction: 15 }, jobs: { laborers: 4500 } },
         { id: 'iron', name: '철골', unlock: 'p_lathe', in: { wood: 15, iron: 15, tools: 5 }, special: { construction: 25 }, jobs: { laborers: 4500, machinists: 200 } },
-        { id: 'steel', name: '강철 골조', unlock: 'p_open_hearth', in: { steel: 20, glass: 10, tools: 5 }, special: { construction: 40 }, jobs: { laborers: 4300, machinists: 400 } },
-        { id: 'concrete', name: '철근 콘크리트', unlock: 'p_concrete', in: { steel: 22, glass: 10, explosives: 4, engines: 2 }, special: { construction: 60 }, jobs: { laborers: 4000, machinists: 600, engineers: 100 } }
+        { id: 'steel', name: '강철 골조', unlock: 'p_open_hearth', in: { steel: 18, glass: 8, tools: 5, cement: 4 }, special: { construction: 40 }, jobs: { laborers: 4300, machinists: 400 } },
+        { id: 'concrete', name: '철근 콘크리트', unlock: 'p_concrete', in: { steel: 16, glass: 6, cement: 18, explosives: 2, engines: 2 }, special: { construction: 60 }, jobs: { laborers: 4000, machinists: 600, engineers: 100 } }
+      ] }
+    ] },
+  finance: { name: '금융 지구', cat: 'srv', cost: 400, owner: 'capitalists', unlock: 's_joint_stock',
+    desc: '은행과 증권사. 서비스를 공급하고 금융력으로 민간 투자율과 신용 한도를 높인다.',
+    groups: [
+      { name: '금융', pms: [
+        { id: 'bank', name: '상업 은행', in: { paper: 5 }, out: { services: 30 }, special: { finance: 10 }, jobs: { clerks: 1500, shopkeepers: 300, capitalists: 100 } },
+        { id: 'exchange', name: '증권 거래소', unlock: 's_stock_exchange', in: { paper: 6, telephones: 2 }, out: { services: 40 }, special: { finance: 20 }, jobs: { clerks: 1800, shopkeepers: 300, capitalists: 150 } }
       ] }
     ] },
   /* 정부 */
@@ -399,6 +499,32 @@ const BUILDINGS = {
         { id: 'institute', name: '연구 단지', unlock: 'p_electricity', in: { paper: 14, glass: 4, electricity: 8 }, special: { innovation: 24 }, jobs: { academics: 1500, engineers: 200, clerks: 500 } }
       ] }
     ] },
+  school: { name: '학교', cat: 'gov', cost: 200, owner: 'state',
+    desc: '교육력을 만든다. 인구 대비 교육력이 넉넉하면 문해율 목표와 상승 속도가 오른다.',
+    groups: [
+      { name: '교실', pms: [
+        { id: 'village', name: '마을 학교', in: { paper: 4 }, special: { education: 10 }, jobs: { clerks: 600 } },
+        { id: 'modern', name: '근대 학교', unlock: 's_public_schools', in: { paper: 6, glass: 1 }, special: { education: 18 }, jobs: { clerks: 800, academics: 50 } },
+        { id: 'high', name: '고등 교육', unlock: 's_mass_media', in: { paper: 8, furniture: 2, electricity: 2 }, special: { education: 28 }, jobs: { clerks: 900, academics: 120 } }
+      ] }
+    ] },
+  hospital: { name: '병원', cat: 'gov', cost: 250, owner: 'state',
+    desc: '보건력을 만든다. 인구 대비 보건력이 넉넉하면 인구 증가와 하층 생활 수준이 오른다.',
+    groups: [
+      { name: '의료', pms: [
+        { id: 'clinic', name: '자선 진료소', in: { services: 3, fabric: 2 }, special: { health: 10 }, jobs: { laborers: 800, clerks: 200 } },
+        { id: 'modern', name: '근대 병원', unlock: 's_medicine', in: { services: 4, glass: 3, paper: 2 }, special: { health: 20 }, jobs: { laborers: 900, clerks: 300, academics: 80 } },
+        { id: 'general', name: '종합 병원', unlock: 's_germ_theory', in: { services: 5, glass: 4, electricity: 4 }, special: { health: 32 }, jobs: { laborers: 1000, clerks: 300, academics: 150 } }
+      ] }
+    ] },
+  telegraph: { name: '전신국', cat: 'gov', cost: 200, owner: 'state', unlock: 'p_telegraph',
+    desc: '싼 행정력과 약간의 인프라를 제공한다.',
+    groups: [
+      { name: '통신', pms: [
+        { id: 'wire', name: '전신선', in: { tools: 1, paper: 2, lead: 1 }, special: { bureaucracy: 16, infra: 3 }, jobs: { clerks: 300, laborers: 500, machinists: 100 } },
+        { id: 'radio', name: '무선 전신', unlock: 'p_radio', in: { radios: 2, paper: 2 }, special: { bureaucracy: 26, infra: 4 }, jobs: { clerks: 300, laborers: 300, engineers: 50 } }
+      ] }
+    ] },
   barracks: { name: '병영', cat: 'gov', cost: 200, owner: 'state',
     desc: '군사력. 위신과 국가 순위, 위기 대응에 쓰인다.',
     groups: [
@@ -410,6 +536,11 @@ const BUILDINGS = {
       { name: '포병', pms: [
         { id: 'none', name: '없음' },
         { id: 'arty', name: '포병 대대', unlock: 'm_artillery', in: { artillery: 4, ammunition: 3 }, special: { army: 12 }, jobs: { soldiers: 500, officers: 50 } }
+      ] },
+      { name: '지원', pms: [
+        { id: 'none', name: '없음' },
+        { id: 'motor', name: '기계화 부대', unlock: 'm_mobile', in: { automobiles: 2, oil: 2 }, special: { army: 15 }, jobs: { soldiers: 300, officers: 50 } },
+        { id: 'air', name: '항공 지원', unlock: 'm_aviation', in: { aeroplanes: 2, oil: 2 }, special: { army: 22 }, jobs: { soldiers: 300, officers: 80 } }
       ] }
     ] }
 };
@@ -441,7 +572,17 @@ const TECHS = {
   p_automobile:    { name: '자동차',        tree: 'p', era: 4, req: ['p_combustion', 'p_rubber'], desc: '자동차 조립' },
   p_concrete:      { name: '철근 콘크리트', tree: 'p', era: 4, req: ['p_open_hearth', 'p_explosives'], desc: '철근 콘크리트 건설', mod: { infra: 10 } },
   p_tractors:      { name: '트랙터',        tree: 'p', era: 5, req: ['p_automobile'], desc: '농업 기계화(트랙터)' },
-  p_assembly:      { name: '조립 라인',     tree: 'p', era: 5, req: ['p_automobile', 'p_electricity'], desc: '전기로, 회전식 시추, 공업 생산 +10%', mod: { prod_ind: 0.1, prod_heavy: 0.1 } },
+  p_assembly:      { name: '조립 라인',     tree: 'p', era: 5, req: ['p_automobile', 'p_electricity'], desc: '전기로, 회전식 시추, 공업 생산 +10%, 규모의 경제 한도 +10%p', mod: { prod_ind: 0.1, prod_heavy: 0.1, scaleCap: 0.1 } },
+  p_canal:         { name: '운하 건설',     tree: 'p', era: 1, req: ['p_lathe'], desc: '인프라 +12', mod: { infra: 12 } },
+  p_cement:        { name: '포틀랜드 시멘트', tree: 'p', era: 2, req: ['p_steam'], desc: '시멘트 공장, 시멘트 상품' },
+  p_telegraph:     { name: '전신',          tree: 'p', era: 2, req: ['p_steam'], desc: '전신국, 행정력 +5%', mod: { bureauMult: 0.05 } },
+  p_steel_ships:   { name: '강철 선박',     tree: 'p', era: 3, req: ['p_open_hearth', 'p_steamships'], desc: '강철선 조선, 강철 화물선 항구, 수송선 +15%', mod: { convoyMult: 0.15 } },
+  p_dyes:          { name: '합성 염료',     tree: 'p', era: 3, req: ['p_chem'], desc: '합성 염료 공장' },
+  p_refrigeration: { name: '냉동 기술',     tree: 'p', era: 4, req: ['p_electricity'], desc: '냉동 식품, 냉장 목축' },
+  p_nitrogen:      { name: '질소 고정',     tree: 'p', era: 4, req: ['p_electricity', 'p_fertilization'], desc: '화학 공장 질소 고정' },
+  p_hydro:         { name: '수력 발전',     tree: 'p', era: 4, req: ['p_electricity', 'p_cement'], desc: '수력 발전소, 전기 가마' },
+  p_radio:         { name: '무선 통신',     tree: 'p', era: 5, req: ['p_telephone'], desc: '라디오 상품·조립, 무선 전신' },
+  p_aeroplanes:    { name: '동력 비행',     tree: 'p', era: 5, req: ['p_automobile'], desc: '항공기 공장, 항공기 상품' },
   // 사회
   s_rationalism:   { name: '합리주의',      tree: 's', era: 1, req: [], desc: '혁신 +10%, 세속주의 법', mod: { innovMult: 0.1 } },
   s_banking:       { name: '근대 은행업',   tree: 's', era: 1, req: [], desc: '신용 한도 +50%, 투자율 +5%p', mod: { creditMult: 0.5, reinvest: 0.05 } },
@@ -459,6 +600,11 @@ const TECHS = {
   s_socialism:     { name: '사회주의',      tree: 's', era: 3, req: ['s_labor'], desc: '계획 경제 법' },
   s_welfare:       { name: '사회 보장',     tree: 's', era: 4, req: ['s_socialism', 's_medicine'], desc: '노령 연금 법' },
   s_suffrage:      { name: '여성 참정권',   tree: 's', era: 4, req: ['s_democracy', 's_mass_media'], desc: '노동 인구 +5%p', mod: { workforce: 0.05 } },
+  s_joint_stock:   { name: '주식회사',      tree: 's', era: 1, req: ['s_banking'], desc: '금융 지구, 투자율 +3%p', mod: { reinvest: 0.03 } },
+  s_surveying:     { name: '지질 조사',     tree: 's', era: 1, req: [], desc: '광물 탐사(자원 개발) 가능' },
+  s_stock_exchange:{ name: '증권 거래소',   tree: 's', era: 3, req: ['s_central_bank', 's_joint_stock'], desc: '금융 지구 증권 거래소, 민간 건설 몫 +10%p', mod: { privShare: 0.1 } },
+  s_germ_theory:   { name: '세균설',        tree: 's', era: 3, req: ['s_medicine'], desc: '종합 병원, 인구 증가 +0.2%p', mod: { growth: 0.002 } },
+  s_macro:         { name: '거시 경제학',   tree: 's', era: 5, req: ['s_central_bank', 's_welfare'], desc: '경기 변동 폭 −40%', mod: { cycleDamp: 0.4 } },
   s_psychology:    { name: '현대 경영학',   tree: 's', era: 5, req: ['s_mass_media', 's_central_bank'], desc: '모든 생산 +5%, 혁신 +10%', mod: { prod: 0.05, innovMult: 0.1 } },
   // 군사
   m_drill:         { name: '근대 훈련',     tree: 'm', era: 1, req: [], desc: '군사력 +10%', mod: { armyMult: 0.1 } },
@@ -467,6 +613,9 @@ const TECHS = {
   m_artillery:     { name: '근대 포병',     tree: 'm', era: 2, req: ['m_rifling', 'p_steel'], desc: '대포 주조, 포병 대대' },
   m_general_staff: { name: '참모 본부',     tree: 'm', era: 3, req: ['m_conscription'], desc: '군사력 +20%, 영향력 +10', mod: { armyMult: 0.2, influence: 10 } },
   m_machine_guns:  { name: '기관총',        tree: 'm', era: 4, req: ['m_artillery', 'p_open_hearth'], desc: '기관총 생산, 참호 보병' },
+  m_breech:        { name: '후장식 소총',   tree: 'm', era: 3, req: ['m_rifling'], desc: '군사력 +10%', mod: { armyMult: 0.1 } },
+  m_mobile:        { name: '기계화 부대',   tree: 'm', era: 5, req: ['p_automobile', 'm_logistics'], desc: '병영 기계화 부대' },
+  m_aviation:      { name: '군용 항공',     tree: 'm', era: 5, req: ['p_aeroplanes', 'm_machine_guns'], desc: '병영 항공 지원' },
   m_logistics:     { name: '군수 보급',     tree: 'm', era: 4, req: ['m_general_staff', 'p_railways'], desc: '군사력 +15%, 병영 투입재 −10%', mod: { armyMult: 0.15 } }
 };
 const START_TECHS = [];
@@ -557,6 +706,11 @@ const LAWS = {
     patronage:   { name: '엽관제',    ig: { armed: 1, petite: 1 }, mod: {}, desc: '' },
     meritocratic:{ name: '능력주의',  unlock: 's_civil_service', ig: { intelligentsia: 2, petite: 1, landowners: -2 }, mod: { bureauMult: 0.2 }, desc: '행정력 +20%' }
   } },
+  currency: { name: '통화 제도', opts: {
+    bimetallic: { name: '복본위제', ig: {}, mod: {}, desc: '금·은 병용. 효과 없음' },
+    gold:       { name: '금본위제', ig: { industrialists: 1, landowners: 1, unions: -1, rural: -1 }, mod: { creditMult: -0.25, interest: -0.005, goldValue: 0.5, stability: 2, cycleDamp: -0.15 }, desc: '신용 한도 −25%, 이자 −0.5%p, 금 가치 +50%, 안정도 +2, 경기 변동 +15%' },
+    fiat:       { name: '관리 통화', unlock: 's_central_bank', ig: { intelligentsia: 1, unions: 1, landowners: -2, industrialists: -1 }, mod: { creditMult: 0.75, cycleDamp: 0.3, goldValue: -0.3 }, desc: '신용 한도 +75%, 경기 변동 −30%, 금 가치 −30%' }
+  } },
   army: { name: '군대', opts: {
     professional: { name: '직업 군대', ig: { armed: 2, landowners: 1 }, mod: { armyMult: 0.15 }, desc: '군사력 +15%' },
     militia:      { name: '민병대',   ig: { rural: 1, landowners: 1, armed: -2 }, mod: { armyMult: -0.3, stability: 2 }, desc: '군사력 −30%, 안정도 +2' },
@@ -566,7 +720,7 @@ const LAWS = {
 const START_LAWS = {
   governance: 'monarchy', power: 'oligarchy', economy: 'traditionalism', trade: 'mercantilism', tax: 'consumption',
   labor: 'none', child: 'allowed', education: 'religious', health: 'none', welfare: 'none', church: 'state',
-  migration: 'closed', bureaucracy: 'hereditary', army: 'professional'
+  migration: 'closed', bureaucracy: 'hereditary', currency: 'bimetallic', army: 'professional'
 };
 const TAX_LEVELS = [
   { name: '매우 낮음', mult: 0.5, sol: 0.6, stab: 3 },
@@ -649,16 +803,34 @@ const GOALS = [
   { id: 'rail',   name: '철도 20레벨',       test: S => (S.b.railway ? S.b.railway.levels : 0) >= 20 },
   { id: 'tech',   name: '모든 기술 완료',     test: S => Object.keys(TECHS).every(t => S.techs[t]) },
   { id: 'nodebt', name: '부채 없이 국고 £1M', test: S => S.debt <= 0 && S.treasury >= 1e6 },
+  { id: 'stock',  name: '주가 지수 1000',     test: S => (S.stockIdx || 0) >= 1000 },
+  { id: 'health', name: '보건·교육 충분',     test: S => (S._healthR || 0) >= 1 && (S._eduR || 0) >= 1 },
   { id: 'demo',   name: '보통 선거 의회 공화국', test: S => S.laws.power === 'universal' && S.laws.governance === 'parliamentary' }
 ];
 
 /* 시작 건물 레벨 */
 const START_BUILDINGS = {
   farm: 18, ranch: 5, cotton: 5, sugar: 2, tobacco: 2, fishing: 4, logging: 8, coal_mine: 3, iron_mine: 1, sulfur_mine: 1,
-  food_ind: 3, textile: 3, furniture: 3, paper_mill: 2, tooling: 3, arms: 1, munitions: 1,
+  food_ind: 3, textile: 3, furniture: 3, paper_mill: 2, tooling: 3, arms: 1, munitions: 1, lead_mine: 1, gold_mine: 1, dye_plant: 1, school: 2, hospital: 1,
   commerce: 3, port: 2, construction: 4, admin: 4, university: 1, barracks: 3
 };
 const START_PM = { food_ind: [0, 1], textile: [0, 1], furniture: [0, 1] };
 const START_CONS_TAX = ['liquor', 'tobacco', 'tea', 'sugar'];
-const START_RES = { arable: 60, plantation: 10, forest: 24, fish: 14, coal: 18, iron: 18, sulfur: 8, oil: 0 };
+const START_RES = { arable: 60, plantation: 12, forest: 24, fish: 14, coal: 18, iron: 18, sulfur: 8, oil: 0, lead: 8, gold: 2 };
 const START_POP = 7.5e6;
+
+/* 자원 개발 사업: 돈을 들여 몇 주 뒤 자원 한도를 늘린다. cost는 첫 사업 기준(할 때마다 25%씩 비싸짐), max는 최대 횟수 */
+const DEVELOP = {
+  arable:     { name: '개간',        cost: 15000, weeks: 26, gain: 2, max: 10 },
+  plantation: { name: '플랜테이션 조성', cost: 18000, weeks: 30, gain: 1, max: 8 },
+  forest:     { name: '조림',        cost: 8000,  weeks: 40, gain: 2, max: 8 },
+  fish:       { name: '어항 정비',    cost: 10000, weeks: 20, gain: 1, max: 8 },
+  coal:       { name: '탄맥 탐사',    cost: 20000, weeks: 26, gain: 2, max: 8, unlock: 's_surveying' },
+  iron:       { name: '철광 탐사',    cost: 20000, weeks: 26, gain: 2, max: 8, unlock: 's_surveying' },
+  sulfur:     { name: '유황 탐사',    cost: 22000, weeks: 26, gain: 2, max: 6, unlock: 's_surveying' },
+  lead:       { name: '납 탐사',      cost: 20000, weeks: 26, gain: 2, max: 6, unlock: 's_surveying' },
+  gold:       { name: '금맥 탐사',    cost: 40000, weeks: 39, gain: 1, max: 5, unlock: 's_surveying' },
+  oil:        { name: '유전 탐사',    cost: 30000, weeks: 26, gain: 2, max: 8, unlock: 'p_combustion' }
+};
+const GOLD_PRICE = 50;
+const FIN_FEE = 30;   // 금융력 1당 주간 수수료(£)

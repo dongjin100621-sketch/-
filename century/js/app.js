@@ -26,6 +26,10 @@
     if (o.research && !TECHS[o.research]) o.research = null;
     o.techQueue = (o.techQueue || []).filter(t => TECHS[t]);
     o.queue = o.queue.filter(q => BUILDINGS[q.b]); o.privQueue = o.privQueue.filter(q => BUILDINGS[q.b]);
+    for (const r in START_RES) if (o.res[r] == null) o.res[r] = START_RES[r];
+    if (!o.devs) o.devs = []; if (!o.devDone) o.devDone = {};
+    if (o.cycPh == null) { o.cycPh = Math.random() * Math.PI * 2; o.cycShock = 0; o.cycle = 0; o.cycLabel = '확장'; }
+    if (!o.startProfit) { o.startProfit = 1; o._profitSm = 1; o.stockIdx = 100; o._needStockBase = true; }
     o._warm = false;
     return o;
   }
@@ -65,6 +69,10 @@
       SIM.A.setPM(S, d.id, +d.g, +d.p);
     },
     sub(d) { SIM.A.toggleSub(S, d.id); },
+    develop(d) { const r = SIM.A.develop(S, d.r); UI.toast(r.ok ? `${DEVELOP[d.r].name} 시작` : r.why); },
+    devToggle(d, el, e) { e.preventDefault(); V.devOpen = !V.devOpen; },
+    nationalize(d) { const r = SIM.A.nationalize(S, d.id); if (!r.ok) UI.toast(r.why); },
+    privatize(d) { const r = SIM.A.privatize(S, d.id); if (!r.ok) UI.toast(r.why); },
     qcancel(d) { SIM.A.cancel(S, +d.i); },
     qup(d) { SIM.A.moveUp(S, +d.i); },
     close() { V.modal = null; },

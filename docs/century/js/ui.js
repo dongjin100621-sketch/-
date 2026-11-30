@@ -13,7 +13,7 @@ const UI = (() => {
   const cls = (x, good, bad) => x >= good ? 'good' : x <= bad ? 'bad' : '';
 
   const V = {
-    tab: 'overview', logF: 'all', modal: null, selGood: null, selLaw: null, chart: 'gdp', marketCat: 'all',
+    tab: 'overview', logF: 'all', devOpen: false, modal: null, selGood: null, selLaw: null, chart: 'gdp', marketCat: 'all',
     hovered: null, leftCollapsed: typeof matchMedia !== 'undefined' && matchMedia('(max-width: 760px)').matches
   };
   let S = null, hooks = {};
@@ -68,6 +68,12 @@ const UI = (() => {
     h += r('고용', `${f(st.employed)}/${f(st.W)}`, pct(st.employed / st.W), `노동 인구 중 건물에 고용된 비율.\n자급농 ${f(st.peasants)}, 실업자 ${f(st.unemployed)}`);
     h += r('실업자', `<span class="${st.unemployed > 0 ? 'bad' : ''}">${f(st.unemployed)}</span>`, pct(st.unemployed / st.W, 1), '농지가 모자라 자급도 못 하는 사람. 안정도와 인구 증가를 깎는다.');
     h += r('문해율', pct(S.literacy), `<span class="dim">→${pct(S.litTarget || 0)}</span>`, '문해율이 높아야 사무원·기술자·학자·관료를 구할 수 있다. 교육법으로 목표치를 올린다.');
+    const cyc = S.cycle || 0;
+    h += r('경기', `<span class="${cyc > 0.12 ? 'good' : cyc < -0.12 ? 'bad' : cyc < 0 ? 'warn' : ''}">${S.cycLabel || '확장'}</span>`, `<span class="${cyc >= 0 ? 'good' : 'bad'}">${sgn(cyc * 100, x => x.toFixed(0))}%</span>`, '경기 순환(약 9년 주기 + 무작위 충격). 호황이면 민간 투자율·상류층 소비·생산이 늘고, 불황이면 준다. 관리 통화·거시 경제학으로 진폭을 줄인다.');
+    h += r('주가 지수', f(S.stockIdx || 100), '', '민간 기업 이윤 추세 × 경기 심리 (시작 = 100)');
+    h += r('금융력', f(S._finPts || 0), `<span class="dim">+${pct(Math.min(0.15, (S._finPts || 0) / 400))}</span>`, '금융 지구가 만든다. 민간 투자율(최대 +15%p)과 신용 한도를 올린다.');
+    h += r('보건', `<span class="${st.healthSup < st.healthDem ? 'warn' : ''}">${f(st.healthSup || 0)}/${f(st.healthDem || 0)}</span>`, pct(Math.min(1, S._healthR || 0)), '병원이 만든다. 충분하면 인구 증가 +0.25%p, 하층 생활 수준 +1.');
+    h += r('교육', `<span class="${st.eduSup < st.eduDem ? 'warn' : ''}">${f(st.eduSup || 0)}/${f(st.eduDem || 0)}</span>`, pct(Math.min(1, S._eduR || 0)), '학교가 만든다. 충분하면 문해율 목표 +30%p, 상승 속도 +50%.');
     h += r('혁신', f(st.innovation), '/주', '기술 연구 속도. 대학·문해율·법·조약으로 늘린다.');
     h += r('건설력', `${f(st.constrUsed)}/${f(st.constrCap)}`, '/주', `건설 부문이 만드는 주간 건설 포인트. 포인트당 ${money(st.ptCost)}`);
     h += r('행정력', `<span class="${st.bureauSup < st.bureauDem ? 'bad' : ''}">${f(st.bureauSup)}/${f(st.bureauDem)}</span>`, pct(st.taxEff), '정부 청사가 만든다. 모자라면 세금이 샌다(오른쪽: 세금 징수 효율).');
@@ -122,7 +128,7 @@ const UI = (() => {
     if (!a.length) a.push(['good', '특별한 문제가 없습니다.', null]);
     return a;
   }
-  const SERIES = { gdp: ['GDP(연)', h => h.gdp, money], pop: ['인구', h => h.pop, f], tr: ['국고', h => h.tr, money], sol: ['하층 생활 수준', h => h.sol, x => x.toFixed(1)], lit: ['문해율', h => h.lit, x => pct(x)], inn: ['혁신', h => h.inn, f] };
+  const SERIES = { gdp: ['GDP(연)', h => h.gdp, money], pop: ['인구', h => h.pop, f], tr: ['국고', h => h.tr, money], sol: ['하층 생활 수준', h => h.sol, x => x.toFixed(1)], lit: ['문해율', h => h.lit, x => pct(x)], inn: ['혁신', h => h.inn, f], stk: ['주가 지수', h => h.stk || 100, f] };
   function overview() {
     const st = S.stats;
     const solAll = (st.sol.lower * 0.9 + st.sol.middle * 0.09 + st.sol.upper * 0.01);
@@ -135,6 +141,7 @@ const UI = (() => {
       <span class="k">문해율</span><span>${pct(S.literacy)}</span>
       <span class="k">안정도 / 정당성</span><span class="${cls(S.stability, 60, 30)}">${S.stability.toFixed(0)} <span class="dim">/</span> <span class="${cls(S.legitimacy, 50, 25)}">${S.legitimacy}</span></span>
       <span class="k">임금 수준</span><span>×${S.wageIdx.toFixed(2)} <span class="dim">(노동자 주급 ${money(BASE_WAGE * S.wageIdx)})</span></span>
+      <span class="k">경기 / 주가 지수</span><span>${S.cycLabel || '확장'} <span class="dim">(${sgn((S.cycle || 0) * 100, x => x.toFixed(0))}%)</span> · ${f(S.stockIdx || 100)}</span>
     </div></div>
     <div class="box"><h3>알림</h3>${alerts().map(([c, t, go]) => `<p class="${c}${go ? ' click' : ''}" ${go ? `data-a="tab" data-v="${go}" style="cursor:pointer"` : ''}>• ${t}</p>`).join('')}</div></div>`;
     h += `<h2 class="sec">추이 <span class="sub" style="margin:0">${Object.entries(SERIES).map(([k, [n]]) => `<button class="${V.chart === k ? 'on' : ''}" data-a="chart" data-v="${k}">${n}</button>`).join('')}</span></h2>
@@ -177,7 +184,7 @@ const UI = (() => {
 
   /* ── 건물 ─────────────────────────────── */
   function ioText(o) { return Object.entries(o || {}).map(([g, v]) => `${GOODS[g] ? GOODS[g].name : g} ${f(v)}`).join(', '); }
-  const SPECIAL = { construction: '건설력', bureaucracy: '행정력', innovation: '혁신', army: '군사력', infra: '인프라', convoys: '수송선' };
+  const SPECIAL = { construction: '건설력', bureaucracy: '행정력', innovation: '혁신', army: '군사력', infra: '인프라', convoys: '수송선', gold: '금', finance: '금융력', health: '보건력', education: '교육력' };
   function specialText(o) { return Object.entries(o || {}).map(([k, v]) => `${SPECIAL[k]} ${f(v)}`).join(', '); }
   function build() {
     const st = S.stats;
@@ -194,6 +201,7 @@ const UI = (() => {
       }).join('') + '</div>';
     }
     h += '</div>';
+    h += develop();
     for (const [c, cn] of BUILD_CATS) {
       h += `<h2 class="sec">${cn}</h2><div class="grid-b">`;
       for (const id in BUILDINGS) {
@@ -219,6 +227,17 @@ const UI = (() => {
     }
     return h;
   }
+  function develop() {
+    let h = `<details class="box" ${V.devOpen ? 'open' : ''}><summary data-a="devToggle" style="cursor:pointer"><b>자원 개발</b> <span class="dim small">개간·탐사로 자원 한도를 늘립니다 · 진행 중 ${S.devs.length}/3</span></summary>`;
+    if (S.devs.length) h += '<div class="queue" style="margin:6px 0">' + S.devs.map(d => `<div class="qi"><span>${DEVELOP[d.r].name} <span class="dim">${d.left}주 남음</span></span>${bar(1 - d.left / d.total, 'info')}<span></span></div>`).join('') + '</div>';
+    h += '<div class="tblwrap"><table class="t"><tr><th>자원</th><th class="r">사용/한도</th><th>사업</th><th class="r">비용</th><th class="r">기간</th><th class="r">효과</th><th class="r">횟수</th><th></th></tr>';
+    for (const r in DEVELOP) {
+      const D = DEVELOP[r], c = SIM.canDevelop(S, r), used = SIM.resUsed(S, r);
+      h += `<tr><td class="n">${RESOURCES[r]}</td><td class="r ${used >= S.res[r] ? 'warn' : ''}">${used}/${S.res[r]}</td><td>${D.name}</td><td class="r">${money(SIM.devCost(S, r))}</td><td class="r">${D.weeks}주</td><td class="r">+${D.gain}</td><td class="r dim">${S.devDone[r] || 0}/${D.max}</td>
+        <td><button class="btn xs ${c.ok ? '' : 'off'}" data-a="develop" data-r="${r}"${tip(c.ok ? '시작' : c.why)}>시작</button></td></tr>`;
+    }
+    return h + '</table></div></details>';
+  }
   function bldModal(id) {
     const B = BUILDINGS[id], b = S.b[id], l = b.last, st = S.stats, sp = SIM.spec(S, id), cb = SIM.canBuild(S, id);
     const state = SIM.isState(id);
@@ -231,6 +250,13 @@ const UI = (() => {
         ${state ? '' : `<button class="btn ${b.sub ? 'on' : ''}" data-a="sub" data-id="${id}"${tip('보조금: 적자를 국고가 메워 항상 100% 가동')}>보조금 ${b.sub ? '켜짐' : '꺼짐'}</button>`}
         <span class="dim small">${B.cost}pt ≈ ${money(B.cost * st.ptCost)}${cb.ok ? '' : ' · ' + cb.why}</span>
       </div>`;
+    if (!state && b.levels > 0) {
+      const v = SIM.ownershipValue(S, id);
+      h += `<div class="row small" style="margin:-2px 0 8px">
+        <span class="dim">규모의 경제 <b class="good">+${pct(SIM.scaleBonus(S, id) - 1)}</b> · 국유 ${b.stateLv}/${b.levels}레벨</span>
+        <button class="btn xs" data-a="nationalize" data-id="${id}" ${b.stateLv >= b.levels ? 'disabled' : ''}${tip(`민간 1레벨을 ${money(v * 0.8)}에 사들인다. 이윤이 국고로 들어온다. 산업 자본가 불만.`)}>국유화</button>
+        <button class="btn xs" data-a="privatize" data-id="${id}" ${b.stateLv > 0 ? '' : 'disabled'}${tip(`국유 1레벨을 민간 투자 자금에서 ${money(v * 0.6)}을 받고 판다.`)}>민영화</button></div>`;
+    }
     if (b.levels > 0 && l) {
       const hired = sum(l.hired);
       let want = 0; for (const p in sp.jobs) want += sp.jobs[p] * b.levels * l.act;
@@ -242,6 +268,7 @@ const UI = (() => {
         <span class="k">매출</span><span>${money(l.rev)}</span>
         <span class="k">투입재 비용</span><span>${money(l.inCost)}</span>
         <span class="k">임금</span><span>${money(l.wages)}</span>
+        ${l.fee ? `<span class="k">금융 수수료</span><span>${money(l.fee)} <span class="dim">(매출에 포함)</span></span>` : ''}
         <span class="k">이윤</span><span class="${l.profit >= 0 ? 'good' : 'bad'}">${money(l.profit)} <span class="dim">(${money(l.profit / b.levels)}/레벨)</span></span>`}
       </div></div><div class="box small">
         <p><b>생산</b> ${ioText(l.out) || specialText(Object.fromEntries(Object.entries(sp.special).map(([k, v]) => [k, v * b.levels])))  || '—'}</p>
@@ -366,6 +393,8 @@ const UI = (() => {
       <span class="k">실업자</span><span class="${st.unemployed ? 'bad' : ''}">${f(st.unemployed)} (${pct(st.unemployed / st.W, 1)})</span>
       <span class="k">임금 수준</span><span>×${S.wageIdx.toFixed(2)} → ×${st.wageTarget.toFixed(2)} <span class="dim">(민간 부가가치와 노동 시장에 따라)</span></span>
       <span class="k">문해율</span><span>${pct(S.literacy)} → 목표 ${pct(S.litTarget || 0)}</span>
+      <span class="k">보건</span><span>${f(st.healthSup || 0)}/${f(st.healthDem || 0)} <span class="dim">(병원 · 충족 ${pct(Math.min(1, S._healthR || 0))})</span></span>
+      <span class="k">교육</span><span>${f(st.eduSup || 0)}/${f(st.eduDem || 0)} <span class="dim">(학교 · 충족 ${pct(Math.min(1, S._eduR || 0))})</span></span>
     </div></div><div class="box">`;
     for (const s of ['lower', 'middle', 'upper']) {
       h += `<p><b>${STRATA[s]}</b> 생활 수준 <span class="${cls(st.sol[s], 15, 7)}">${st.sol[s].toFixed(1)}</span> <span class="dim small">· 세율 ${pct(st.taxRate[s])} · 소비 ${money(st.spend[s])}/주</span></p>`;
@@ -534,7 +563,9 @@ const UI = (() => {
         <span class="k">부채 한도</span><span>${money(st.credit)} <span class="dim">(GDP의 25% × 신용 배수, 한도의 125%를 넘으면 채무 불이행)</span></span>
         <span class="k">이자율</span><span>${pct(0.05 + (m.interest || 0), 1)}/년</span>
         <span class="k">차관</span><span>${S.loans.length ? S.loans.map(l => `${NATIONS[l.n].name} ${money(l.amount)}`).join(', ') : '없음'}</span>
-        <span class="k">민간 투자 자금</span><span>${money(S.pool)} <span class="dim">(+${money(st.poolIn)}/주, 투자율 ${pct(Math.max(0, m.reinvest || 0))}, 민간 건설 몫 ${pct(Math.max(0, m.privShare || 0))})</span></span></div></div>`;
+        <span class="k">민간 투자 자금</span><span>${money(S.pool)} <span class="dim">(+${money(st.poolIn)}/주, 실효 투자율 ${pct(st.reinvest || 0)}, 민간 건설 몫 ${pct(Math.max(0, m.privShare || 0))})</span></span>
+        <span class="k">경기</span><span>${S.cycLabel || '확장'} ${sgn((S.cycle || 0) * 100, x => x.toFixed(0))}% <span class="dim">(투자율 ×${(1 + (S.cycle || 0) * 1.5).toFixed(2)})</span></span>
+        <span class="k">금 가치</span><span>${money(GOLD_PRICE * Math.max(0.2, 1 + (m.goldValue || 0)))}/단위 <span class="dim">(통화 제도)</span></span></div></div>`;
     const slots = m.consSlots || 0, used = Object.keys(S.consTax);
     h += `<h2 class="sec">소비세 <span class="dim">${used.length}/${slots}칸 · 과세 법에 따라 칸 수가 달라짐</span></h2><div class="row" style="gap:4px">`;
     for (const g in GOODS) {
@@ -577,6 +608,7 @@ const UI = (() => {
       • <b>법</b>·<b>정치</b>: 이익 집단의 지지를 얻어 개혁합니다.<br>
       • <b>기술</b>: 대학으로 혁신을 쌓아 새 건물과 생산 방식을 엽니다.<br>
       • <b>무역</b>·<b>외교</b>: 무역로와 조약으로 모자란 상품을 들여오고 동맹을 맺습니다.<br>
+      • <b>경기 순환</b>·<b>금융</b>·<b>자원 개발</b>: 호황과 불황, 주가 지수, 개간·탐사로 성장의 한계를 넘깁니다.<br>
       • 목표는 GDP를 키워 <b>열강</b>이 되는 것. 정해진 끝은 없습니다.</p>
       <p class="small dim" style="margin-top:8px">나라 이름</p><div class="row"><input type="text" id="nm" value="${esc(S.name)}" maxlength="20" style="flex:1"><button class="btn pri" data-a="start">시작</button></div></div>`;
     return `<div class="back" data-a="backdrop">${inner}</div>`;

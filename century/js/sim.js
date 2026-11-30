@@ -102,7 +102,8 @@ const SIM = (() => {
       routes: [], routeSeq: 1, nations: {}, loans: [],
       timed: [], log: [], hist: [], goals: {}, pending: null,
       nextEvent: 30 + Math.floor(rnd() * 20), nextProposal: 40 + Math.floor(rnd() * 30),
-      stability: 60, legitimacy: 50, approval: {}, clout: {}, rank: 6, stats: {}, startGdp: 1
+      stability: 60, legitimacy: 50, approval: {}, clout: {}, rank: 6, stats: {}, startGdp: 1,
+      cycPh: rnd() * Math.PI * 2, cycShock: 0, cycle: 0, cycLabel: '확장', stockIdx: 100, startProfit: 1, devs: [], devDone: {}
     };
     for (const t of START_TECHS) S.techs[t] = true;
     for (const id in BUILDINGS) S.b[id] = { levels: START_BUILDINGS[id] || 0, pm: BUILDINGS[id].groups.map((g, i) => (START_PM[id] || [])[i] || 0), activity: 1, sub: false, stateLv: 0, last: null };
@@ -116,6 +117,8 @@ const SIM = (() => {
     S.week = 0; S.hist = []; S.timed = [];
     S.treasury = 60000; S.pool = 20000;
     S.startGdp = S.stats.gdp;
+    S.cycle = clamp(0.2 * Math.sin(S.cycPh), -0.5, 0.5); S.cycLabel = cycleLabel(S.cycle);
+    S.startProfit = Math.max(1, S._privProfit || 1); S._profitSm = S.startProfit; S.stockIdx = 100;
     for (const n in NATIONS) {
       S.nations[n].gdp = S.startGdp * NATIONS[n].gdpX;
       S.nations[n].army = Math.max(50, S.stats.army) * NATIONS[n].armyX;
@@ -181,7 +184,7 @@ const SIM = (() => {
 
     /* 생산 */
     const out = {}; // special 합계
-    let gdpW = 0, vaSum = 0, vaWorkers = 0;
+    let gdpW = 0, vaSum = 0, vaWorkers = 0, finFees = 0;
     const constrNeed = S.queue.length + S.privQueue.length > 0;
     for (const id of order) {
       const r = R[id], b = S.b[id], sp = r.sp, B = BUILDINGS[id];
@@ -193,7 +196,8 @@ const SIM = (() => {
       let util = 1;
       if (id === 'construction') util = r.act > 0 ? clamp((S._constrUtil == null ? 1 : S._constrUtil) / r.act, 0, 1) : 0;
       let pm = 1 + M(S, 'prod') + M(S, 'prod_' + B.cat);
-      const eff = base * (0.35 + 0.65 * fin) * stabF * (isState(id) ? 1 : infraF) * pm;
+      const scale = isState(id) ? 1 : scaleBonus(S, id);
+      const eff = base * (0.35 + 0.65 * fin) * stabF * (isState(id) ? 1 : infraF * (1 + (S.cycle || 0) * 0.08)) * pm * scale;
       r.in = {}; r.out = {}; r.fin = fin;
       let inCost = 0, rev = 0;
       for (const g in sp.in) {
@@ -204,6 +208,8 @@ const SIM = (() => {
         const q = sp.out[g] * eff * (1 + M(S, 'out_' + g));
         r.out[g] = q; G[g].prod += q; rev += q * S.prices[g];
       }
+      // 금융 지구는 투자 자금에서 수수료를 받는다
+      if (sp.special.finance && !S._warm) { const fee = sp.special.finance * base * FIN_FEE * (1 + (S.cycle || 0)); r.fee = fee; rev += fee; finFees += fee; }
       for (const k in sp.special) {
         // 인프라·수송선은 시설이 있는 것만으로 제공(가동률 무관)
         const amt = k === 'infra' || k === 'convoys' ? b.levels * (0.5 + 0.5 * r.staff) : base * (0.35 + 0.65 * fin);
@@ -211,7 +217,7 @@ const SIM = (() => {
       }
       let wages = 0;
       for (const p in r.hired) wages += r.hired[p] * BASE_WAGE * S.wageIdx * PROFS[p].wage;
-      r.rev = rev; r.inCost = inCost; r.wages = wages; r.profit = rev - inCost - wages;
+      r.rev = rev; r.inCost = inCost; r.wages = wages; r.profit = rev - inCost - wages; r.scale = scale;
       gdpW += rev;
       if (!isState(id)) { vaSum += rev - inCost; vaWorkers += sum(r.hired); }
     }
@@ -230,6 +236,11 @@ const SIM = (() => {
     const army = (out.army || 0) * (1 + M(S, 'armyMult'));
     const innovation = (20 + (out.innovation || 0) + L * 40) * (1 + M(S, 'innovMult'));
     const convoySup = (6 + (out.convoys || 0) + M(S, 'convoys')) * Math.max(0.1, 1 + M(S, 'convoyMult'));
+    S._finPts = out.finance || 0;
+    const healthSup = out.health || 0, healthDem = S.pop / 1e5;
+    const eduSup = out.education || 0, eduDem = S.pop / 1e5 * 2;
+    S._healthR = healthSup / healthDem; S._eduR = eduSup / eduDem;
+    const goldInc = (out.gold || 0) * GOLD_PRICE * Math.max(0.2, 1 + M(S, 'goldValue'));
 
     /* 임금 수준: 민간 부가가치의 일부 + 노동 시장 압박 */
     const vaPer = vaWorkers > 0 ? vaSum / vaWorkers : BASE_WAGE;
@@ -240,7 +251,8 @@ const SIM = (() => {
     /* 소유·배당 */
     const nationalize = M(S, 'nationalize') > 0;
     const divTax = Math.max(0, M(S, 'tax_div') * (1 + M(S, 'taxDivMult'))) * TAX_LEVELS[S.taxLevel].mult;
-    const reinvest = clamp(M(S, 'reinvest'), 0, 0.6);
+    const reinvest = clamp((M(S, 'reinvest') + Math.min(0.15, (S._finPts || 0) / 400)) * (1 + (S.cycle || 0) * 1.5), 0, 0.7);
+    let privProfit = 0;
     const income = {}; for (const p in PROFS) income[p] = 0;
     let govCost = 0, stateProfit = 0, subsidy = 0, divTaxInc = 0, poolIn = 0;
     for (const id of order) {
@@ -253,6 +265,7 @@ const SIM = (() => {
       let profit = r.profit;
       if (profit < 0 && b.sub) { subsidy += -profit; profit = 0; }
       if (profit > 0) {
+        privProfit += profit;
         const stShare = nationalize ? 1 : b.levels > 0 ? Math.min(1, b.stateLv / b.levels) : 0;
         stateProfit += profit * stShare;
         const priv = profit * (1 - stShare);
@@ -304,6 +317,7 @@ const SIM = (() => {
     // 쌓이기만 하는 투자 자금 일부는 상류층 소비로 흘러나온다
     const leak = S._warm ? 0 : Math.max(0, S.pool) * 0.006;
     S.pool -= leak; spend.upper += leak;
+    spend.upper *= 1 + (S.cycle || 0) * 0.5; spend.middle *= 1 + (S.cycle || 0) * 0.2;
 
     /* 소비 수요(계층별) */
     const consRate = 0.15 * tl.mult;
@@ -335,7 +349,8 @@ const SIM = (() => {
     consTaxInc *= taxEff;
 
     /* 생활 수준 */
-    const solMod = { lower: M(S, 'sol_lower'), middle: M(S, 'sol_middle'), upper: 0 };
+    const hR = Math.min(1, S._healthR || 0);
+    const solMod = { lower: M(S, 'sol_lower') + hR, middle: M(S, 'sol_middle') + hR * 0.5, upper: 0 };
     const sol = {}, solP = {};
     for (const s of ['lower', 'middle', 'upper']) {
       let popS = 0; for (const p in PROFS) if (PROFS[p].strata === s) popS += workers[p] * POP_PER_WORKER;
@@ -422,7 +437,7 @@ const SIM = (() => {
     constrUsed = govConstrPts + privConstrPts;
     S._constrUtil = capPts > 0 ? constrUsed / capPts : 0;
     const govConstrCost = govConstrPts * ptCost, privConstrCost = privConstrPts * ptCost;
-    S.pool += poolIn - privConstrCost;
+    S.pool += poolIn - privConstrCost - finFees;
 
     /* 교육·보건 */
     const eduCost = S.pop * M(S, 'eduCost');
@@ -436,7 +451,7 @@ const SIM = (() => {
 
     /* 재정 */
     const inc = st.budget.inc, exp = st.budget.exp;
-    inc['소득세'] = incomeTax; inc['배당세'] = divTaxInc; inc['소비세'] = consTaxInc; inc['관세'] = tariffInc; inc['국영 기업 이윤'] = stateProfit;
+    inc['소득세'] = incomeTax; inc['배당세'] = divTaxInc; inc['소비세'] = consTaxInc; inc['관세'] = tariffInc; inc['국영 기업 이윤'] = stateProfit; inc['금 채굴'] = goldInc;
     exp['정부 시설'] = govCost; exp['건설'] = govConstrCost; exp['교육'] = eduCost; exp['보건'] = healthCost;
     exp['복지'] = welfareCost; exp['보조금'] = subsidy; exp['이자'] = interest + loanInt;
     const net = sum(inc) - sum(exp);
@@ -462,6 +477,12 @@ const SIM = (() => {
     st.constrCap = capPts; st.constrUsed = constrUsed; st.ptCost = ptCost; st.credit = credit;
     st.wageTarget = wageTarget; st.poolIn = poolIn;
     st.taxRate = taxRate; st.divTax = divTax;
+    st.healthSup = healthSup; st.healthDem = healthDem; st.eduSup = eduSup; st.eduDem = eduDem; st.reinvest = reinvest; st.privProfit = privProfit;
+    // 주가 지수: 민간 이윤 추세 × 경기 심리
+    S._privProfit = privProfit;
+    if (S._needStockBase && privProfit > 0 && !S._warm) { S.startProfit = privProfit; S._profitSm = privProfit; delete S._needStockBase; }
+    S._profitSm = (S._profitSm || privProfit) * 0.95 + privProfit * 0.05;
+    S.stockIdx = 100 * S._profitSm / Math.max(1, S.startProfit || 1) * (1 + (S.cycle || 0) * 0.6);
     for (const id of order) {
       const r = R[id];
       S.b[id].last = { hired: r.hired, staff: r.staff, fin: r.fin, in: r.in, out: r.out, rev: r.rev, inCost: r.inCost, wages: r.wages, profit: r.profit, act: r.act };
@@ -469,6 +490,7 @@ const SIM = (() => {
     for (const id in S.b) if (S.b[id].levels === 0) S.b[id].last = null;
     S.stats = st;
 
+    if (!S._warm) { businessCycle(S); developTick(S); }
     politics(S);
     population(S);
     research(S);
@@ -515,8 +537,51 @@ const SIM = (() => {
     return c / (sp.special.construction || 1) / (1 + M(S, 'constrMult'));
   }
   function creditLimit(S) {
-    return Math.max(50000, (S.stats.gdp || S.startGdp) * 0.25 * (1 + M(S, 'creditMult')));
+    return Math.max(50000, (S.stats.gdp || S.startGdp) * 0.25 * Math.max(0.2, 1 + M(S, 'creditMult') + (S._finPts || 0) / 250));
   }
+
+  /* ── 규모의 경제: 레벨이 많을수록 효율(레벨당 +1%, 기본 한도 +20%) ── */
+  function scaleBonus(S, id) {
+    const lv = S.b[id].levels;
+    return 1 + Math.min(0.2 + M(S, 'scaleCap'), Math.max(0, lv - 1) * 0.01);
+  }
+
+  /* ── 경기 순환: 약 9년 주기 + 무작위 충격 ── */
+  function cycleLabel(c) { return c > 0.12 ? '호황' : c > 0 ? '확장' : c > -0.12 ? '둔화' : '불황'; }
+  function businessCycle(S) {
+    S.cycPh = (S.cycPh || 0) + Math.PI * 2 / (52 * 9);
+    S.cycShock = (S.cycShock || 0) * 0.97 + (rnd() - 0.5) * 0.02;
+    const damp = clamp(1 - M(S, 'cycleDamp'), 0.2, 1.5);
+    S.cycle = clamp((0.2 * Math.sin(S.cycPh) + S.cycShock) * damp, -0.5, 0.5);
+    const lb = cycleLabel(S.cycle);
+    if (lb !== S.cycLabel) {
+      if (lb === '불황') log(S, 'econ', '경기가 불황에 빠졌습니다. 민간 투자와 상류층 소비가 줄어듭니다.', 'bad');
+      else if (lb === '호황') log(S, 'econ', '경기가 호황입니다! 민간 투자가 활발해집니다.', 'good');
+      S.cycLabel = lb;
+    }
+  }
+
+  /* ── 자원 개발 사업 ───────────────────── */
+  function devCost(S, r) { return Math.round(DEVELOP[r].cost * Math.pow(1.25, (S.devDone[r] || 0) + S.devs.filter(d => d.r === r).length)); }
+  function canDevelop(S, r) {
+    const D = DEVELOP[r];
+    if (!known(S, D.unlock)) return { ok: false, why: TECHS[D.unlock].name + ' 기술 필요' };
+    if ((S.devDone[r] || 0) + S.devs.filter(d => d.r === r).length >= D.max) return { ok: false, why: '더 개발할 곳이 없습니다' };
+    if (S.devs.length >= 3) return { ok: false, why: '동시에 3개 사업까지' };
+    if (S.treasury < devCost(S, r)) return { ok: false, why: '국고가 부족합니다' };
+    return { ok: true };
+  }
+  function developTick(S) {
+    for (const d of S.devs) d.left--;
+    for (const d of S.devs.filter(x => x.left <= 0)) {
+      const D = DEVELOP[d.r];
+      S.res[d.r] = (S.res[d.r] || 0) + D.gain;
+      S.devDone[d.r] = (S.devDone[d.r] || 0) + 1;
+      log(S, 'build', `${D.name} 완료: ${RESOURCES[d.r]} +${D.gain} (이제 ${S.res[d.r]})`, 'good');
+    }
+    S.devs = S.devs.filter(x => x.left > 0);
+  }
+  function ownershipValue(S, id) { return BUILDINGS[id].cost * constructionPointCost(S); }
 
   /* ── 민간 투자 ────────────────────────── */
   function privateInvest(S) {
@@ -662,13 +727,16 @@ const SIM = (() => {
     const solAvg = (st.sol.lower * 0.85 + st.sol.middle * 0.12 + st.sol.upper * 0.03);
     let g = 0.004 + (solAvg - 8) * 0.001 + M(S, 'growth');
     const ur = st.unemployed / st.W;
-    if (ur > 0.05) g -= (ur - 0.05) * 0.05;
+    if (ur > 0.04) g -= (ur - 0.04) * 0.12;
     if (M(S, 'migration') > 0 && solAvg > 10 && ur < 0.08) g += Math.min(0.005, (solAvg - 10) * 0.001);
     g = clamp(g, -0.02, 0.03);
     S.popGrowth = g;
-    S.pop *= 1 + g / 52;
-    const tgt = clamp(0.1 + M(S, 'litTarget') + (S.techs.s_mass_media ? 0.05 : 0), 0.05, 0.98);
-    const rate = 0.0012 * (1 + M(S, 'litRate'));
+    const eR = Math.min(1, S._eduR || 0);
+    g += 0.0025 * Math.min(1, S._healthR || 0);
+    S.popGrowth = g;
+    const tgt = clamp(0.1 + M(S, 'litTarget') + (S.techs.s_mass_media ? 0.05 : 0) + 0.3 * eR, 0.05, 0.98);
+    const rate = 0.0012 * (1 + M(S, 'litRate') + 0.5 * eR);
+    S.pop *= 1 + clamp(S.popGrowth, -0.02, 0.03) / 52;
     S.literacy += clamp(tgt - S.literacy, -rate, rate);
     S.litTarget = tgt;
   }
@@ -838,8 +906,8 @@ const SIM = (() => {
     strike_concede(S) { S.wageIdx *= 1.06; addTimed(S, 'ig_unions', 3, 52, '파업 양보'); addTimed(S, 'ig_industrialists', -2, 52, '파업 양보'); },
     strike_suppress(S) { S.stability -= 8; addTimed(S, 'ig_unions', -4, 104, '파업 진압'); addTimed(S, 'ig_armed', 2, 52, '파업 진압'); },
     inventor_fund(S) { S.treasury -= weeklyRev(S); if (S.research) S.researchProg += S.stats.innovation * 10; else S.researchProg += S.stats.innovation * 10; },
-    gold_state(S) { S.treasury += weeklyRev(S) * 8; addTimed(S, 'ig_landowners', -2, 52, '금광 국유화'); },
-    gold_private(S) { S.pool += weeklyRev(S) * 10; addTimed(S, 'ig_industrialists', 2, 52, '금광 민영화'); },
+    gold_state(S) { S.res.gold += 1; S.treasury += weeklyRev(S) * 8; addTimed(S, 'ig_landowners', -2, 52, '금광 국유화'); },
+    gold_private(S) { S.res.gold += 1; S.pool += weeklyRev(S) * 10; addTimed(S, 'ig_industrialists', 2, 52, '금광 민영화'); },
     cholera_aid(S) { S.treasury -= weeklyRev(S) * 3; S.pop *= 0.997; },
     cholera_ignore(S) { S.pop *= 0.99; S.stability -= 4; },
     expo_host(S) { S.treasury -= weeklyRev(S) * 5; S.prestige += 15; addTimed(S, 'innovMult', 0.1, 52, '박람회'); },
@@ -930,7 +998,7 @@ const SIM = (() => {
   /* ── 기록·목표 ────────────────────────── */
   function record(S) {
     const st = S.stats;
-    S.hist.push({ w: S.week, gdp: st.gdp, pop: S.pop, tr: S.treasury, sol: st.sol ? st.sol.lower : 0, lit: S.literacy, inn: st.innovation });
+    S.hist.push({ w: S.week, gdp: st.gdp, pop: S.pop, tr: S.treasury, sol: st.sol ? st.sol.lower : 0, lit: S.literacy, inn: st.innovation, stk: S.stockIdx || 100 });
     if (S.hist.length > 1400) S.hist.shift();
   }
   function checkGoals(S) {
@@ -961,6 +1029,34 @@ const SIM = (() => {
       S.b[id].pm[gi] = pi;
     },
     toggleSub(S, id) { S.b[id].sub = !S.b[id].sub; },
+    develop(S, r) {
+      const c = canDevelop(S, r);
+      if (!c.ok) return c;
+      const cost = devCost(S, r);
+      S.treasury -= cost;
+      S.devs.push({ r, left: DEVELOP[r].weeks, total: DEVELOP[r].weeks });
+      log(S, 'build', `${DEVELOP[r].name} 사업을 시작했습니다 (£${fmt(cost)}, ${DEVELOP[r].weeks}주).`, '');
+      return { ok: true };
+    },
+    nationalize(S, id) {
+      const b = S.b[id];
+      if (isState(id) || b.stateLv >= b.levels) return { ok: false, why: '국유화할 민간 레벨이 없습니다' };
+      const v = ownershipValue(S, id) * 0.8;
+      S.treasury -= v; b.stateLv++;
+      addTimed(S, 'ig_industrialists', -0.5, 52, '국유화'); addTimed(S, 'ig_unions', 0.3, 52, '국유화');
+      log(S, 'econ', `${BUILDINGS[id].name} 1레벨을 £${fmt(v)}에 국유화했습니다.`, '');
+      return { ok: true };
+    },
+    privatize(S, id) {
+      const b = S.b[id];
+      if (b.stateLv <= 0) return { ok: false, why: '국유 레벨이 없습니다' };
+      const v = ownershipValue(S, id) * 0.6;
+      if (S.pool < v) return { ok: false, why: `민간 투자 자금이 부족합니다 (£${fmt(v)} 필요)` };
+      S.pool -= v; S.treasury += v; b.stateLv--;
+      addTimed(S, 'ig_industrialists', 0.5, 52, '민영화');
+      log(S, 'econ', `${BUILDINGS[id].name} 1레벨을 £${fmt(v)}에 민간에 팔았습니다.`, '');
+      return { ok: true };
+    },
     enact(S, g, o) {
       if (S.enacting || S.laws[g] === o || !lawOk(S, g, o)) return false;
       S.enacting = { g, o, prog: 0, stalls: 0 };
@@ -1079,7 +1175,8 @@ const SIM = (() => {
   return {
     create, tick, A, spec, canBuild, resUsed, queued, techAvailable, techCost, known, goodOk, buildingOk, lawOk,
     lawSupport, lawChance, influence, attitude, acceptance, foreignPrice, treatyTariffMult, routeConvoy, rankTier,
-    nationScore, dateStr, dateOf, year, fmt, mods, constructionPointCost, creditLimit, clamp, isState
+    nationScore, dateStr, dateOf, year, fmt, mods, constructionPointCost, creditLimit, clamp, isState,
+    scaleBonus, cycleLabel, devCost, canDevelop, ownershipValue
   };
 })();
 if (typeof module !== 'undefined') module.exports = SIM;
