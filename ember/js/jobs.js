@@ -53,7 +53,7 @@ function nearestOf(p, cands, adj) {
 G.findItem = function (p, pred, maxD) {
   const S = G.S, W = S.W, from = G.ptile(p), cands = [];
   for (const [i, it] of S.items) {
-    if (!pred(it, i)) continue;
+    if (it.forb || !pred(it, i)) continue;
     const d = Math.hypot(i % W - p.x, ((i / W) | 0) - p.y); if (maxD && d > maxD) continue;
     cands.push([i, d]);
   }
@@ -90,15 +90,16 @@ G.bedOccupied = function (b, except) {
 };
 G.findBed = function (p, carrier) {
   const S = G.S; const from = G.ptile(carrier || p);
-  if (p.bed) { const b = S.blds.get(p.bed); if (b && !b.bp && !G.bedOccupied(b, p) && G.reachable(from, b.i)) return b; if (!b || b.bp) p.bed = null; }
+  const pris = p.fac === 'prisoner';
+  if (p.bed) { const b = S.blds.get(p.bed); if (b && !b.bp && !!b.prison === pris && !G.bedOccupied(b, p) && G.reachable(from, b.i)) return b; if (!b || b.bp || !!b.prison !== pris) p.bed = null; }
   const owned = new Set(S.pawns.filter(o => !o.dead && o.fac === 'col' && o.bed).map(o => o.bed));
   const cands = [];
-  for (const b of S.blds.values()) if (!b.bp && G.BLD[b.t].bed && !G.bedOccupied(b, p)) cands.push({ i: b.i, b, own: owned.has(b.id) });
+  for (const b of S.blds.values()) if (!b.bp && G.BLD[b.t].bed && !!b.prison === pris && !G.bedOccupied(b, p)) cands.push({ i: b.i, b, own: owned.has(b.id) });
   const free = cands.filter(c => !c.own);
   const pickFrom = free.length ? free : (p.down || G.needsBedRest(p) ? cands : []);
   const c = nearestOf(carrier || p, pickFrom, false);
   if (!c) return null;
-  if (!c.own && p.fac === 'col') p.bed = c.b.id;
+  if (!c.own && (p.fac === 'col' || pris)) p.bed = c.b.id;
   return c.b;
 };
 G.findSeat = function (p) {
@@ -130,7 +131,7 @@ G.ingAvail = function (b, r, haveTypes) {
   for (const sp of r.ing) {
     let n = G.invCount(b, sp.any);
     if (n >= sp.n) continue;
-    for (const it of G.S.items.values()) if (sp.any.includes(it.t)) { n += it.n; if (n >= sp.n) break; }
+    for (const it of G.S.items.values()) if (!it.forb && sp.any.includes(it.t)) { n += it.n; if (n >= sp.n) break; }
     if (n < sp.n) return false;
   }
   return true;
@@ -191,7 +192,7 @@ function jobEat(p) {
   const S = G.S, W = S.W, from = G.ptile(p);
   let best = null, bs = 1e9;
   for (const [i, it] of S.items) {
-    const d = G.ITEM[it.t]; if (!d.nut) continue;
+    const d = G.ITEM[it.t]; if (!d.nut || it.forb) continue;
     const s = Math.hypot(i % W - p.x, ((i / W) | 0) - p.y) + (d.raw ? 14 : 0) - (it.t === 'feast' ? 4 : 0) + (it.rot || 0) * -3;
     if (s >= bs) continue;
     if (!G.reachable(from, i, false) || bad(p, 'item:' + i)) continue;
@@ -214,7 +215,7 @@ function jobJoy(p) {
     opts.push({ w: d.joyRate * 2, j: { type: 'joy', b: b.id, res: ['joy:' + b.id] } });
   }
   if (p.joy < 0.6) {
-    const ale = G.findItem(p, it => it.t === 'ale', 50);
+    const ale = G.findItem(p, it => it.t === 'ale' || it.t === 'wine', 50);
     if (ale != null) opts.push({ w: 2.2, j: { type: 'joy', ale: ale, res: ['item:' + ale] } });
   }
   opts.push({ w: 1, j: { type: 'joy', walk: true } });
@@ -237,7 +238,7 @@ G.weaponScore = function (p, k) {
   return dps * (0.5 + 0.045 * G.lv(p, 'shoot')) * (1 + w.range / 25) * (G.trait(p, 'brawler') ? 0.3 : 1);
 };
 G.armorScore = function (p, k) {
-  if (!k) return 0; const A = G.APPAREL[k], cold = G.outTemp() < 8;
+  if (!k) return 0; const A = G.APPAREL[k] || G.HELM[k], cold = G.outTemp() < 8;
   return A.armor * 100 + A.insul * (cold ? 1.6 : 0.3) + (A.arcane && G.lv(p, 'arcane') >= 5 ? 25 : 0) - (A.speed ? (1 - A.speed) * 70 : 0);
 };
 function jobGear(p) {
@@ -247,18 +248,20 @@ function jobGear(p) {
     const cur = G.weaponScore(p, p.weapon);
     let best = null, bs = cur * 1.12 + 0.001;
     for (const [i, it] of S.items) {
-      if (G.ITEM[it.t].cat !== 'weapon') continue;
+      if (G.ITEM[it.t].cat !== 'weapon' || it.forb) continue;
       const s = G.weaponScore(p, it.t); if (s > bs && !G.isRes('item:' + i, p) && G.reachable(G.ptile(p), i)) { bs = s; best = i; }
     }
     if (best != null) return { type: 'equip', i: best, slot: 'weapon', t: S.items.get(best).t, res: ['item:' + best] };
   }
-  const cur = G.armorScore(p, p.armor);
-  let best = null, bs = cur + 4;
-  for (const [i, it] of S.items) {
-    if (G.ITEM[it.t].cat !== 'apparel') continue;
-    const s = G.armorScore(p, it.t); if (s > bs && !G.isRes('item:' + i, p) && G.reachable(G.ptile(p), i)) { bs = s; best = i; }
+  for (const slot of ['armor', 'helm']) {
+    const cur = G.armorScore(p, p[slot]);
+    let best = null, bs = cur + 3;
+    for (const [i, it] of S.items) {
+      const d = G.ITEM[it.t]; if (d.cat !== 'apparel' || it.forb || !!d.helm !== (slot === 'helm')) continue;
+      const s = G.armorScore(p, it.t); if (s > bs && !G.isRes('item:' + i, p) && G.reachable(G.ptile(p), i)) { bs = s; best = i; }
+    }
+    if (best != null) return { type: 'equip', i: best, slot, t: S.items.get(best).t, res: ['item:' + best] };
   }
-  if (best != null) return { type: 'equip', i: best, slot: 'armor', t: S.items.get(best).t, res: ['item:' + best] };
   return null;
 }
 function jobWork(p) {
@@ -283,7 +286,7 @@ const GIVERS = {
       return { type: 'rescue', pid: o.id, b: b ? b.id : null, key: 'pat:' + o.id };
     }
     const cands = [];
-    for (const o of G.colonists()) {
+    for (const o of G.S.pawns.filter(q => !q.dead && (q.fac === 'col' || q.fac === 'prisoner'))) {
       if (!G.needsTend(o)) continue;
       if (o === p) { if (otherDoctor(p)) continue; }
       else if (!(o.down || o.inBed || (o.job && o.job.type === 'bedrest' && o.job.lying))) continue;
@@ -298,6 +301,41 @@ const GIVERS = {
   craft(p) { return G.billGiver(p, 'craft'); },
   arcane(p) { return G.billGiver(p, 'arcane') || researchGiver(p, true); },
   research(p) { return researchGiver(p, false); },
+  warden(p) {
+    const S = G.S, from = G.ptile(p), cands = [];
+    // 포획: 쓰러진 적을 죄수 침대로
+    if (S.capSet) for (const id in S.capSet) {
+      const o = G.pawn(+id);
+      if (!o || o.fac !== 'enemy' || !o.down || o.carriedBy) { if (!o || o.fac !== 'enemy') delete S.capSet[id]; continue; }
+      if (G.isRes('cap:' + o.id, p) || bad(p, 'cap:' + o.id) || !G.reachable(from, G.ptile(o), true)) continue;
+      const b = G.findBed(Object.assign({}, o, { fac: 'prisoner', bed: null, id: o.id }), p);
+      if (!b) continue;
+      return { type: 'capture', pid: o.id, b: b.id, key: 'cap:' + o.id };
+    }
+    for (const o of S.pawns) {
+      if (o.dead || o.fac !== 'prisoner') continue;
+      const i = G.ptile(o);
+      if (o.food < 0.35) { cands.push({ i, key: 'feed:' + o.id, o, t: 'feed' }); continue; }
+      if (!o.down && o.pmode !== 'hold' && S.tick >= (o.chatAt || 0)) cands.push({ i, key: 'chat:' + o.id, o, t: 'chat' });
+      if (o.pmode === 'release' && !o.down) cands.push({ i, key: 'rel:' + o.id, o, t: 'release' });
+    }
+    const c = nearestOf(p, cands, true);
+    return c ? { type: c.t, pid: c.o.id, key: c.key } : null;
+  },
+  animals(p) {
+    const S = G.S; if (!S.tameSet) return null;
+    const cands = [];
+    for (const id in S.tameSet) {
+      const o = G.pawn(+id); if (!o || o.fac !== 'wild' || o.down) { delete S.tameSet[id]; continue; }
+      if (S.tick < (o.tameAt || 0)) continue;
+      const K = G.KINDS[o.kind];
+      const food = K.eats === 'meat' ? G.FOOD_PROT : G.FOOD_VEG;
+      if (!G.findItem(p, it => food.includes(it.t))) continue;
+      cands.push({ i: G.ptile(o), key: 'tame:' + o.id, o });
+    }
+    const c = nearestOf(p, cands, true);
+    return c ? { type: 'tame', pid: c.o.id, key: c.key } : null;
+  },
   hunt(p) {
     const S = G.S; if (!S.huntSet || !G.isViolent(p)) return null;
     const cands = [];
@@ -307,7 +345,7 @@ const GIVERS = {
   },
   build(p) {
     const S = G.S, cands = [], have = new Set();
-    for (const it of S.items.values()) have.add(it.t);
+    for (const it of S.items.values()) if (!it.forb) have.add(it.t);
     for (const b of S.blds.values()) {
       const d = G.BLD[b.t];
       if (b.bp) {
@@ -317,7 +355,7 @@ const GIVERS = {
         if (keys.length && !keys.some(k => have.has(k))) continue;
         cands.push({ i: b.i, key: 'b:' + b.id, b, t: 'build' });
       } else if ((S.desig[b.i] & 8) && d.layer !== 'floor') cands.push({ i: b.i, key: 'b:' + b.id, b, t: 'decon' });
-      else if (b.hp < G.maxHp(b) && S.tick - (b.hitT || -1e9) > G.TPH * 2) cands.push({ i: b.i, key: 'b:' + b.id, b, t: 'repair' });
+      else if (!b.ruin && b.hp < G.maxHp(b) && S.tick - (b.hitT || -1e9) > G.TPH * 2) cands.push({ i: b.i, key: 'b:' + b.id, b, t: 'repair' });
     }
     for (let i = 0; i < S.desig.length; i++) if ((S.desig[i] & 8) && !C.bld[i] && S.floor[i]) cands.push({ i, key: 'f:' + i, t: 'decon', floor: true });
     const c = nearestOf(p, cands, true);
@@ -365,7 +403,7 @@ const GIVERS = {
   haul(p) {
     const S = G.S, W = S.W, from = G.ptile(p);
     // 매장
-    const graves = []; for (const b of S.blds.values()) if (!b.bp && G.BLD[b.t].grave && !b.corpse && !G.isRes('grave:' + b.id, p)) graves.push(b);
+    const graves = []; for (const b of S.blds.values()) if (!b.bp && (G.BLD[b.t].grave || G.BLD[b.t].pyre) && !b.corpse && !G.isRes('grave:' + b.id, p)) graves.push(b);
     if (graves.length) {
       const ci = G.findItem(p, (it, i) => it.t === 'corpse' && !G.stockAccepts(i, it));
       if (ci != null) {
@@ -375,7 +413,7 @@ const GIVERS = {
     }
     const cands = [];
     for (const [i, it] of S.items) {
-      if (G.stockAccepts(i, it)) continue;
+      if (it.forb || G.stockAccepts(i, it)) continue;
       if (G.isRes('item:' + i, p) || bad(p, 'item:' + i)) continue;
       cands.push([i, it, Math.hypot(i % W - p.x, ((i / W) | 0) - p.y)]);
     }
@@ -450,6 +488,7 @@ J.eat = function (p, j) {
   if (d.raw && !G.trait(p, 'ascetic')) G.addMem(p, 'rawfood');
   if (d.thought) G.addMem(p, d.thought);
   if (j.seat == null && !G.trait(p, 'ascetic') && !p.mental) G.addMem(p, 'notable');
+  else if (j.seat != null) { const r = G.roomAt(j.seat); if (r && G.impress(r) >= 35) G.addMem(p, 'nice_dining'); }
   p.carry = null; return true;
 };
 function lieDown(p, j) {
@@ -479,7 +518,7 @@ J.bedrest = function (p, j) {
   p.rest = Math.min(1, p.rest + (j.b ? 1 / (7 * G.TPH) : 1 / (10 * G.TPH)));
   if (!G.needsBedRest(p) && p.rest > 0.5) return true;
   if (p.food < 0.2) return true;
-  if (G.S.tick % 120 === 0 && G.needsTend(p) && p.prio.doctor > 0 && !otherDoctor(p) && G.S.tick - j.start > 60) {
+  if (G.S.tick % 120 === 0 && G.needsTend(p) && p.prio && p.prio.doctor > 0 && !otherDoctor(p) && G.S.tick - j.start > 60) {
     G.endJob(p); G.setJob(p, { type: 'tend', pid: p.id, res: ['tend:' + p.id] });
   }
 };
@@ -497,10 +536,10 @@ J.joy = function (p, j) {
     return p.joy >= 0.98 || j.t > 2.5 * G.TPH ? true : undefined;
   }
   if (j.ale != null) {
-    if (j.s === 0) { const it = S.items.get(j.ale); if (!it || it.t !== 'ale') return false; const r = G.goTo(p, j.ale); if (r === -1) return false; if (r !== 1) return; p.carry = G.takeItem(j.ale, 1); j.s = 1; }
+    if (j.s === 0) { const it = S.items.get(j.ale); if (!it || (it.t !== 'ale' && it.t !== 'wine')) return false; const r = G.goTo(p, j.ale); if (r === -1) return false; if (r !== 1) return; p.carry = G.takeItem(j.ale, 1); j.s = 1; }
     j.t = (j.t || 0) + 1; p.working = G.ptile(p);
     if (j.t < 70) return;
-    p.carry = null; p.joy = Math.min(1, p.joy + 0.4); G.addMem(p, 'ale'); return true;
+    const wine = p.carry && p.carry.t === 'wine'; p.carry = null; p.joy = Math.min(1, p.joy + (wine ? 0.5 : 0.4)); G.addMem(p, wine ? 'wine' : 'ale'); return true;
   }
   const b = S.blds.get(j.b); if (!b || b.bp) return false;
   if (j.s === 0) { const r = G.goTo(p, b.i, { adj: true, adjOnly: true }); if (r === -1) return false; if (r !== 1) return; j.s = 1; }
@@ -714,7 +753,7 @@ J.tend = function (p, j) {
 };
 J.feed = function (p, j) {
   const S = G.S, o = G.pawn(j.pid);
-  if (!o || !o.down || o.food > 0.6) return true;
+  if (!o || !(o.down || o.fac === 'prisoner') || o.food > 0.6) return true;
   if (j.s === 0) {
     const src = G.findItem(p, it => !!G.ITEM[it.t].nut);
     if (src == null) return false;
@@ -772,8 +811,98 @@ J.bury = function (p, j) {
   if (!p.carry) return false;
   const r = G.goTo(p, b.i, { adj: true }); if (r === -1) return false; if (r !== 1) return;
   j.w = (j.w || 0) + 1; p.working = b.i; if (j.w < 60) return;
+  if (G.BLD[b.t].pyre) { if (G.fxBurst) G.fxBurst(b.i % S.W, (b.i / S.W) | 0, '#ff8a3a'); p.carry = null; S.stats.buried = (S.stats.buried || 0) + 1; return true; }
   b.corpse = { name: p.carry.name, kind: p.carry.kind, fac: p.carry.fac, day: G.day() }; p.carry = null;
   S.stats.buried = (S.stats.buried || 0) + 1; G.tileChanged(b.i, false); return true;
+};
+J.capture = function (p, j) {
+  const S = G.S, o = G.pawn(j.pid);
+  if (!o || o.fac !== 'enemy' || (o.carriedBy && o.carriedBy !== p.id)) return true;
+  if (!o.down && !o.carriedBy) return true;
+  if (j.s === 0) {
+    const r = G.goTo(p, G.ptile(o), { adj: true, lazy: true }); if (r === -1) return false; if (r !== 1) return;
+    o.carriedBy = p.id; p.carryPawn = o.id; j.s = 1;
+  }
+  const b = S.blds.get(j.b); if (!b || b.bp || !b.prison) return false;
+  const r = G.goTo(p, b.i); if (r === -1) return false; if (r !== 1) return;
+  o.carriedBy = null; p.carryPawn = null; o.x = b.i % S.W; o.y = (b.i / S.W) | 0;
+  G.makePrisoner(o, b);
+  return true;
+};
+G.makePrisoner = function (o, b) {
+  const S = G.S, K = G.KINDS[o.kind];
+  const L = S.lords.find(l => l.id === o.lord); if (L) L.members = L.members.filter(id => id !== o.id);
+  o.fac = 'prisoner'; o.lord = null; o.job = null; o.drafted = false; o.inBed = b ? b.id : null; o.bed = b ? b.id : null;
+  o.resist = Math.round((K.humanoid ? 12 : 30) + (G.lv(o, 'melee') + G.lv(o, 'shoot')) * 1.5 + G.rf(0, 10));
+  o.pmode = 'recruit'; o.food = Math.max(o.food, 0.5); o.rest = 0.8; o.joy = 0.5; o.mem = [];
+  if (S.capSet) delete S.capSet[o.id];
+  G.msg(`${o.name}을(를) 죄수로 붙잡았습니다. 교도 작업을 맡은 정착민이 영입을 설득합니다.`, 'good', G.ptile(o));
+};
+J.chat = function (p, j) {
+  const S = G.S, o = G.pawn(j.pid);
+  if (!o || o.fac !== 'prisoner' || o.down) return true;
+  const r = G.goTo(p, G.ptile(o), { adj: true, lazy: true }); if (r === -1) return false; if (r !== 1) return;
+  p.working = G.ptile(o); j.w = (j.w || 0) + 1; if (j.w < 120) return;
+  o.chatAt = S.tick + G.DAY * 0.5; G.learn(p, 'social', 60);
+  const soc = G.lv(p, 'social');
+  if (o.resist > 0) {
+    const d = Math.max(1, (1 + soc * 0.45) * G.rf(0.7, 1.3) * (o.mood > 40 ? 1.2 : 0.8));
+    o.resist = Math.max(0, o.resist - d);
+    if (G.fxText) G.fxText(o.x, o.y - 0.7, '저항 −' + d.toFixed(1), '#c8e0ff');
+  } else if (G.KINDS[o.kind].humanoid && o.pmode === 'recruit') {
+    if (G.chance(G.clamp(0.25 + soc * 0.035, 0.1, 0.95))) G.recruit(o);
+    else if (G.fxText) G.fxText(o.x, o.y - 0.7, '거절당함', '#ffc0a0');
+  }
+  return true;
+};
+J.release = function (p, j) {
+  const S = G.S, o = G.pawn(j.pid);
+  if (!o || o.fac !== 'prisoner' || o.down) return true;
+  const r = G.goTo(p, G.ptile(o), { adj: true, lazy: true }); if (r === -1) return false; if (r !== 1) return;
+  j.w = (j.w || 0) + 1; if (j.w < 60) return;
+  o.fac = 'visitor'; o.lord = null; o.inBed = null; o.bed = null; o.flee = true;
+  if (o.fid) G.goodwill(o.fid, 12, '죄수 석방');
+  G.msg(`${o.name}을(를) 풀어 주었습니다.`, 'info', G.ptile(o));
+  return true;
+};
+J.tame = function (p, j) {
+  const S = G.S, o = G.pawn(j.pid);
+  if (!o || o.fac !== 'wild' || o.down || !S.tameSet || !S.tameSet[o.id]) return true;
+  const K = G.KINDS[o.kind], food = K.eats === 'meat' ? G.FOOD_PROT : G.FOOD_VEG;
+  if (j.s === 0) {
+    const src = G.findItem(p, it => food.includes(it.t)); if (src == null) return false;
+    const r = G.goTo(p, src); if (r === -1) return false; if (r !== 1) return;
+    p.carry = G.takeItem(src, 4); j.s = 1; return;
+  }
+  if (!p.carry) return false;
+  const r = G.goTo(p, G.ptile(o), { adj: true, lazy: true }); if (r === -1) return false; if (r !== 1) return;
+  p.working = G.ptile(o); j.w = (j.w || 0) + 1; if (j.w < 90) return;
+  p.carry = null; o.tameAt = S.tick + G.DAY * 0.4;
+  const ch = G.clamp(0.12 + G.lv(p, 'animals') * 0.035 - (K.tame || 0.5) * 0.35, 0.02, 0.92) * (S.research.done.husbandry ? 1.5 : 1);
+  G.learn(p, 'animals', 80);
+  if (G.chance(ch)) {
+    o.fac = 'pet'; o.lord = null; o.angry = null; o.job = null; delete S.tameSet[o.id];
+    o.pname = G.pick(['바람', '보리', '구름', '밤톨', '얼룩이', '번개', '솔', '단풍', '모래', '꼬마', '그림자', '호박']);
+    G.msg(`${p.name.split(' ')[0]}이(가) ${K.name}을(를) 길들였습니다! 이름은 ${o.pname}.`, 'good', G.ptile(o));
+  } else {
+    if (G.fxText) G.fxText(o.x, o.y - 0.7, '실패', '#ffc0a0');
+    if (G.chance((K.aggro || 0) * 0.5)) { o.angry = p.id; o.angryUntil = S.tick + G.TPH * 4; G.msg(`${K.name}이(가) 길들이려던 ${p.name.split(' ')[0]}에게 덤벼듭니다!`, 'warn', G.ptile(o)); }
+  }
+  return true;
+};
+/* 죄수: 침대에서 지낸다 */
+G.tickPrisoner = function (p) {
+  if (p.carriedBy) { const c = G.pawn(p.carriedBy); if (c && c.carryPawn === p.id) { p.x = c.x; p.y = c.y; return; } p.carriedBy = null; }
+  if (p.down) { p.food = Math.max(0, p.food - 1 / (1.6 * G.DAY) * 0.6); return; }
+  G.tickNeeds(p); p.joy = Math.max(p.joy, 0.4);
+  if (p.flee) { G.leaveMap(p); return; }
+  if (!p.job) {
+    const b = G.findBed(p);
+    p.job = b ? { type: 'bedrest', b: b.id, s: 0, at: G.ptile(p) } : { type: 'wait', until: G.S.tick + 120, s: 0 };
+  }
+  const r = J[p.job.type](p, p.job);
+  if (p.job && p.job.type === 'bedrest' && p.job.lying) { p.rest = Math.min(1, p.rest + 1 / (7 * G.TPH)); if (r === true && p.food >= 0.2) return; }
+  if (r === true || r === false) { p.job = null; p.inBed = null; }
 };
 J.equip = function (p, j) {
   const S = G.S, it = S.items.get(j.i);

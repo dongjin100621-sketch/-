@@ -1,20 +1,23 @@
 /* 변경의 불씨 — 화면 없이 시뮬레이션 시험
-   사용법: node tools/ember_sim.js [일수=20] [시드=7] [난이도=normal]
+   사용법: node tools/ember_sim.js [일수=20] [시드=7] [난이도=normal] [생물군계=temperate] [지도 크기=100]
    간단한 봇이 비축소·경작지·모닥불·침대·서재·벽을 세우고 연구를 고른다. 하루마다 정착민 상태와 마을 지표를 찍는다. */
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const dir = path.join(__dirname, '..', 'ember', 'js');
 const ctx = { console, Math, JSON, Date, Map, Set, Object, Array, Uint8Array, Uint16Array, Int32Array, Float32Array,
   btoa: s => Buffer.from(s, 'binary').toString('base64'), atob: s => Buffer.from(s, 'base64').toString('binary') };
 ctx.globalThis = ctx; vm.createContext(ctx);
-for (const f of ['core.js', 'data.js', 'world.js', 'pawns.js', 'jobs.js', 'combat.js', 'story.js'])
+for (const f of ['core.js', 'data.js', 'data2.js', 'planet.js', 'world.js', 'pawns.js', 'jobs.js', 'combat.js', 'story.js'])
   vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
 const G = ctx.G; G.headless = true;
 const _letter = null;
-const days = +(process.argv[2] || 20), seed = +(process.argv[3] || 7), diff = process.argv[4] || 'normal';
+const days = +(process.argv[2] || 20), seed = +(process.argv[3] || 7), diff = process.argv[4] || 'normal', biome = process.argv[5] || 'temperate', msize = +(process.argv[6] || 100);
 const rng = G.mkRng(seed);
 const cols = [0, 1, 2].map(() => G.rollColonist(rng));
 const t0 = Date.now();
-G.newGame({ seed, size: 100, diff, colonists: cols });
+const pl = G.genPlanet(seed, 9000, {});
+let site = null; for (let i = 0; i < pl.n; i++) if (G.tileBiome(pl, i) === biome && pl.hill[i] <= 1 && !G.canSettle(pl, i)) { site = i; break; }
+G.newGame({ seed, size: msize, diff, colonists: cols, planet: { seed, n: 9000 }, site });
+console.log('착륙지', G.S.biome, G.HILLS[G.S.hill], '연평균', Math.round(G.S.clim.t), '진폭', Math.round(G.S.clim.a), '세력', G.S.facs.map(f => f.name + f.gw).join(' '), '유적', !!G.S.ruins);
 const S = G.S, W = S.W, sx = S.start % W, sy = (S.start / W) | 0;
 
 function rect(x0, y0, w, h, fn) { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (G.inb(x, y)) fn(x + y * W, x, y); }
@@ -47,7 +50,7 @@ for (const p of S.pawns) if (p.fac === 'wild' && (p.kind === 'deer' || p.kind ==
 /* 봇 전투: 적이 마을 25칸 안에 오면 모두 징집, 근접 무기는 가장 가까운 적에게 돌격 */
 function botFight() {
   const c = G.colonyCenter(), cx = c % W, cy = (c / W) | 0;
-  const foes = S.pawns.filter(p => !p.dead && !p.down && p.fac === 'enemy' && Math.hypot(p.x - cx, p.y - cy) < 25);
+  const foes = S.pawns.filter(p => !p.dead && !p.down && p.fac === 'enemy' && !p.dormant && Math.hypot(p.x - cx, p.y - cy) < 25);
   for (const p of G.colonists()) {
     if (p.down || p.mental) continue;
     if (foes.length && !p.drafted && G.isViolent(p)) { G.setDraft(p, true); p.order = { type: 'move', to: c }; }

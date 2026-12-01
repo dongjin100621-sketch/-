@@ -9,6 +9,7 @@ const CLOTH = ['#7a6a4a', '#5a6a7a', '#6a4a5a', '#4a6a4a', '#7a5a3a', '#5a5a6a']
 
 G.HEDIFF = {
   plague: { name: '역병', tend: true },
+  flu: { name: '독감', tend: true },
   hypo: { name: '저체온증' },
   heat: { name: '열사병' },
   starve: { name: '영양실조' },
@@ -90,10 +91,26 @@ G.spawnKind = function (kind, fac, i, extra) {
     o.sk = { melee: { lv: G.ri(a, b) }, shoot: { lv: G.ri(a, b) }, arcane: { lv: 0 } };
     if (K.gear) { const g = G.wpick(K.gear, x => x[1]); o.weapon = g && g[0]; }
     if (K.armor) { const g = G.wpick(K.armor, x => x[1]); o.armor = g && g[0]; }
+    if (K.helm) { const g = G.wpick(K.helm, x => x[1]); o.helm = g && g[0]; }
     o.look = { skin: K.skin || G.pick(SKIN), hair: G.pick(HAIR), hs: G.ri(0, 3), cloth: kind === 'bandit' ? '#7a2a2a' : '#5a4a3a', beard: G.chance(0.4) };
   }
   if (fac !== 'col') { o.food = 1; o.rest = 1; o.joy = 1; }
   return G.spawnPawn(o, i);
+};
+
+/* 죄수를 식구로: 사람형이면 이름·기술·특성을 새로 지어 붙인다 */
+G.recruit = function (p) {
+  const S = G.S, c = G.rollColonist();
+  const K = G.KINDS[p.kind];
+  const keepSk = p.sk || {};
+  c.sk.melee.lv = Math.max(c.sk.melee.lv, (keepSk.melee || {}).lv || 0);
+  c.sk.shoot.lv = Math.max(c.sk.shoot.lv, (keepSk.shoot || {}).lv || 0);
+  Object.assign(p, { fac: 'col', name: c.name, sk: c.sk, traits: c.traits, no: c.no, age: c.age, story: { c: c.story.c, a: '전직 ' + K.name }, food: Math.max(p.food, 0.4), rest: 0.8, joy: 0.5, mood: 50, mem: [], lord: null, fid: null, resist: 0 });
+  if (!p.look) p.look = c.look;
+  p.prio = {}; for (const w of G.WORKS) p.prio[w.k] = G.canDo(p, w.k) ? 3 : 0;
+  S.stats.joined++;
+  for (const o of G.colonists()) if (o !== p) G.addMem(o, 'prisoner_joined');
+  G.letter({ title: '죄수가 마을에 합류', kind: 'good', at: G.ptile(p), text: `${K.name} 출신 죄수가 마음을 열고 마을 사람이 되었습니다. 이제 ${p.name}(이)라 불립니다.\n잘하는 일: ${G.topSkills(p)}` });
 };
 
 /* ───────────── 기술 ───────────── */
@@ -109,7 +126,7 @@ G.healthF = function (p) { return G.clamp(1 - G.pain(p) * 0.55, 0.2, 1); };
 G.workSpeed = function (p, sk) {
   let s = (sk ? G.skillF(p, sk) : 1) * G.traitVal(p, 'work', 1) * G.healthF(p);
   if (sk === 'plant') s *= G.traitVal(p, 'plant', 1);
-  if (sk === 'arcane') { s *= G.traitVal(p, 'arcane', 1); if (p.armor && G.APPAREL[p.armor].arcane) s *= G.APPAREL[p.armor].arcane; }
+  if (sk === 'arcane') { s *= G.traitVal(p, 'arcane', 1); if (p.armor && G.APPAREL[p.armor].arcane) s *= G.APPAREL[p.armor].arcane; if (p.helm && G.HELM[p.helm].arcane) s *= G.HELM[p.helm].arcane; }
   if (p.mood < 20) s *= 0.85;
   return s;
 };
@@ -117,6 +134,8 @@ G.moveSpeed = function (p) {
   const K = G.KINDS[p.kind];
   let s = 0.085 * (K.speed || 1) * G.traitVal(p, 'speed', 1);
   if (p.armor && G.APPAREL[p.armor].speed) s *= G.APPAREL[p.armor].speed;
+  if (p.helm && G.HELM[p.helm].speed) s *= G.HELM[p.helm].speed;
+  if (p.slowUntil > G.S.tick) s *= 0.5;
   if (!K.noPain) s *= G.clamp(1 - G.pain(p) * 0.45, 0.35, 1);
   if (p.carryPawn) s *= 0.7;
   if (G.S.weather.k === 'snow') s *= 0.9;
@@ -135,12 +154,12 @@ G.addHed = function (p, k, sev) {
   let h = G.hed(p, k); if (!h) { h = { k, sev: 0, imm: 0, tq: 0, tt: -1e9 }; p.hed.push(h); }
   h.sev = G.clamp(h.sev + sev, 0, 1); return h;
 };
-G.armorOf = p => p.armor ? G.APPAREL[p.armor].armor : 0;
+G.armorOf = p => 1 - (1 - (p.armor ? G.APPAREL[p.armor].armor : 0)) * (1 - (p.helm ? G.HELM[p.helm].armor : 0));
 G.hurt = function (p, dmg, src, opts) {
   if (p.dead) return;
   const K = G.KINDS[p.kind];
   opts = opts || {};
-  if (!opts.noArmor) dmg *= (1 - G.armorOf(p) * 0.8);
+  if (!opts.noArmor) dmg *= (1 - G.armorOf(p) * 0.8 * (1 - (opts.pierce || 0)));
   dmg *= G.traitVal(p, 'dmgTaken', 1);
   if (G.S.diff === 'peace' && p.fac === 'col') dmg *= 0.6;
   dmg = Math.max(1, Math.round(dmg));
@@ -167,7 +186,7 @@ G.checkHealth = function (p, src) {
     if (p.job) G.endJob(p);
     p.drafted = false; p.mental = null;
     if (p.fac === 'col') G.msg(`${p.name.split(' ')[0]}이(가) 쓰러졌습니다!`, 'danger', G.ptile(p));
-    else if (p.fac === 'enemy' && G.chance(K.animal || K.beast ? 0.7 : 0.45)) { G.kill(p, src); return; }
+    else if (p.fac === 'enemy' && !(G.S.capSet && G.S.capSet[p.id]) && G.chance(K.animal || K.beast ? 0.7 : 0.3)) { G.kill(p, src); return; }
     else if (p.fac === 'wild' && G.chance(0.6)) { G.kill(p, src); return; }
   }
 };
@@ -181,6 +200,7 @@ G.kill = function (p, src, why) {
   if (p.carryPawn) { const c = G.pawn(p.carryPawn); if (c) c.carriedBy = null; p.carryPawn = null; }
   if (p.weapon) G.dropItem(i, p.weapon, 1);
   if (p.armor && p.armor !== 'rags') G.dropItem(i, p.armor, 1);
+  if (p.helm && p.helm !== 'hood') G.dropItem(i, p.helm, 1);
   if (!K.noCorpse) {
     if (K.humanoid) G.dropItem(i, 'corpse', 1, { name: p.name.split(' ')[0], kind: p.kind, fac: p.fac, rot: 0 });
     else if (K.meat) G.dropItem(i, 'carcass', 1, { kind: p.kind, rot: 0 });
@@ -194,23 +214,27 @@ G.kill = function (p, src, why) {
     S.fallen.push({ name: p.name, day: G.day(), why: cause });
     G.letter({ title: '죽음', text: `${p.name}이(가) 죽었습니다.${cause ? ' (' + cause + ')' : ''}\n변경의 땅이 또 한 사람을 삼켰습니다.`, kind: 'bad', at: i });
     for (const o of G.colonists()) G.addMem(o, 'col_died');
-  } else if (p.fac === 'enemy') { S.stats.kills++; if (src && src.fac === 'col') G.learn(src, 'melee', 0); }
+  } else if (p.fac === 'enemy') { S.stats.kills++; if (src && src.fac === 'col') G.learn(src, 'melee', 0); if (p.fid) G.goodwill(p.fid, -1, null); }
+  else if (p.fac === 'pet') { G.msg(`길들인 ${K.name}${p.pname ? ' ' + p.pname : ''}이(가) 죽었습니다.`, 'bad', i); for (const o of G.colonists()) G.addMem(o, 'pet_died'); }
+  else if (p.fac === 'prisoner') G.msg(`죄수 ${p.name}이(가) 죽었습니다.`, 'bad', i);
+  if (S.capSet) delete S.capSet[p.id]; if (S.tameSet) delete S.tameSet[p.id];
   for (const o of S.pawns) if (o.hunt === p.id) o.hunt = null;
   if (S.huntSet) delete S.huntSet[p.id];
 };
 G.needsTend = function (p) {
   if (p.dead) return false;
   if (p.inj.some(j => !j.tq)) return true;
-  const pl = G.hed(p, 'plague'); if (pl && G.S.tick - pl.tt > G.DAY * 0.5) return true;
+  for (const k of ['plague', 'flu']) { const pl = G.hed(p, k); if (pl && G.S.tick - pl.tt > G.DAY * 0.5) return true; }
   return false;
 };
-G.needsBedRest = p => G.needsTend(p) || G.pain(p) > 0.3 || !!G.hed(p, 'plague') || p.blood < 0.6;
+G.needsBedRest = p => G.needsTend(p) || G.pain(p) > 0.3 || !!G.hed(p, 'plague') || !!(G.hed(p, 'flu') && G.hed(p, 'flu').sev > 0.3) || p.blood < 0.6;
 G.tend = function (p, doc, medK) {
   const med = medK ? (G.ITEM[medK].med || (medK === 'herbs' ? 0.25 : 0)) : 0;
   const self = doc && doc.id === p.id ? 0.7 : 1;
-  const q = G.clamp((0.2 + (doc ? G.lv(doc, 'med') : 0) * 0.035 + med * 0.55) * self * G.rf(0.85, 1.15), 0.1, 1);
+  const bedB = p.inBed && G.S.blds.get(p.inBed), medB = (bedB && G.BLD[bedB.t].med ? 0.12 : 0) + (G.S.research.done.medicine2 ? 0.15 : 0);
+  const q = G.clamp((0.2 + medB + (doc ? G.lv(doc, 'med') : 0) * 0.035 + med * 0.55) * self * G.rf(0.85, 1.15), 0.1, 1);
   for (const j of p.inj) if (!j.tq) { j.tq = q; j.bl = 0; }
-  const pl = G.hed(p, 'plague'); if (pl) { pl.tq = q; pl.tt = G.S.tick; }
+  for (const k of ['plague', 'flu']) { const pl = G.hed(p, k); if (pl) { pl.tq = q; pl.tt = G.S.tick; } }
   if (medK === 'potion') { for (const j of p.inj) j.d *= 0.6; p.blood = Math.min(1, p.blood + 0.25); }
   return q;
 };
@@ -224,11 +248,17 @@ G.tickBleed = function (p) {
 G.tickHealthHour = function (p) {
   if (p.dead) return;
   const K = G.KINDS[p.kind], S = G.S;
-  const bed = p.inBed ? 1.5 : 1;
+  const bedB = p.inBed && S.blds.get(p.inBed), bed = p.inBed ? (bedB && G.BLD[bedB.t].med ? 2.2 : 1.5) : 1;
   for (const j of p.inj) j.d -= (j.tq ? 0.35 + j.tq * 0.75 : 0.1) * bed * (K.regen ? 6 : 1);
   p.inj = p.inj.filter(j => j.d > 0.05);
   if (!p.inj.some(j => j.bl > 0)) p.blood = Math.min(1, p.blood + 0.015 * bed);
   for (const h of p.hed) {
+    if (h.k === 'flu') {
+      const tended = S.tick - h.tt < G.DAY * 0.6;
+      h.sev += 0.006 - (tended ? h.tq * 0.005 : 0);
+      h.imm += 0.013 * (p.inBed ? 1.25 : 1);
+      if (h.imm >= 1) { h.sev = 0; h.done = true; }
+    }
     if (h.k === 'plague') {
       const tended = S.tick - h.tt < G.DAY * 0.6;
       h.sev += 0.012 - (tended ? h.tq * 0.009 : 0);
@@ -254,7 +284,7 @@ G.tickHealthHour = function (p) {
   G.checkHealth(p);
 };
 G.comfort = function (p) {
-  const ins = p.armor ? G.APPAREL[p.armor].insul : 0;
+  const ins = (p.armor ? G.APPAREL[p.armor].insul : 0) + (p.helm ? G.HELM[p.helm].insul : 0);
   return [12 - ins, 30 + (ins < 6 ? 2 : 0)];
 };
 
@@ -279,7 +309,8 @@ G.situational = function (p) {
   if (S.beacon && S.beacon.lit) add('beacon');
   if (G.C.corpses > 0 && !G.trait(p, 'ascetic')) add('corpses');
   if (G.trait(p, 'brawler') && p.weapon && !G.WEAPON[p.weapon].melee) add('brawlerbow');
-  if (p.bed) { const b = G.S.blds.get(p.bed); const r = b && G.roomAt(b.i); if (r && r.beds <= 1 && r.floor > 0.6 && r.furn >= 3) add('nice_room'); }
+  if (p.bed) { const b = G.S.blds.get(p.bed); const r = b && G.roomAt(b.i); if (r && r.beds <= 1) { const im = G.impress(r); if (im >= 45) add('grand_room'); else if (im >= 22) add('nice_room'); } else if (r && r.beds > 4 && G.impress(r) < 10) add('ugly_room'); }
+  if (G.S.ashSky > G.S.tick) add('ash_sky');
   return out;
 };
 G.thoughts = function (p) {

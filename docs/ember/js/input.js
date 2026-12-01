@@ -34,6 +34,7 @@ function canTool(t, i) {
       case 'decon': { const b = G.bldAt(i); return !!((b && !G.BLD[b.t].beacon) || G.fbpAt(i) || S.floor[i]); }
       case 'cancel': return !!(S.desig[i] || G.bldAt(i) && G.bldAt(i).bp || G.fbpAt(i));
       case 'hunt': return S.pawns.some(p => p.fac === 'wild' && !p.dead && G.ptile(p) === i);
+      case 'tame': return S.pawns.some(p => p.fac === 'wild' && !p.dead && G.KINDS[p.kind].tame != null && G.ptile(p) === i);
     }
   }
   return false;
@@ -73,10 +74,11 @@ function applyTool(t, a, b) {
           if (S.desig[i]) { S.desig[i] = 0; n++; }
           const b = G.bldAt(i); if (b && b.bp) { G.removeBld(b, 1); n++; }
           const fb = G.fbpAt(i); if (fb) { G.removeBld(fb, 1); n++; }
-          for (const q of S.pawns) if (G.ptile(q) === i && S.huntSet[q.id]) { delete S.huntSet[q.id]; n++; }
+          for (const q of S.pawns) if (G.ptile(q) === i && (S.huntSet[q.id] || S.tameSet[q.id])) { delete S.huntSet[q.id]; delete S.tameSet[q.id]; n++; }
           break;
         }
         case 'hunt': for (const q of S.pawns) if (q.fac === 'wild' && !q.dead && G.ptile(q) === i) { S.huntSet[q.id] = true; n++; } break;
+        case 'tame': for (const q of S.pawns) if (q.fac === 'wild' && !q.dead && G.KINDS[q.kind].tame != null && G.ptile(q) === i) { S.tameSet[q.id] = true; delete S.huntSet[q.id]; n++; } break;
       }
     }
   }
@@ -200,7 +202,7 @@ function onMove(e) {
   if (pinch && ptrs.size >= 2) {
     const [p1, p2] = [...ptrs.values()];
     const d = Math.hypot(p1.x - p2.x, p1.y - p2.y), cx = (p1.x + p2.x) / 2, cy = (p1.y + p2.y) / 2;
-    R.cam.z = G.clamp(pinch.z * d / pinch.d, 0.28, 3.2);
+    R.cam.z = G.clamp(pinch.z * d / pinch.d, 0.15, 3.2);
     const ts = 32 * R.cam.z;
     R.cam.x = pinch.camx - (cx - pinch.cx) / ts; R.cam.y = pinch.camy - (cy - pinch.cy) / ts;
     R.clampCam(); return;
@@ -246,7 +248,7 @@ function onWheel(e) {
   if (!G.S || document.getElementById('hud').hidden) return;
   e.preventDefault();
   const [wx, wy] = R.toWorld(e.clientX, e.clientY);
-  R.cam.z = G.clamp(R.cam.z * Math.pow(1.0015, -e.deltaY), 0.28, 3.2);
+  R.cam.z = G.clamp(R.cam.z * Math.pow(1.0015, -e.deltaY), 0.15, 3.2);
   const [nx, ny] = R.toWorld(e.clientX, e.clientY);
   R.cam.x += wx - nx; R.cam.y += wy - ny; R.clampCam();
 }
