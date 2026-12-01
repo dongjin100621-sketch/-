@@ -84,7 +84,10 @@ const UI = (() => {
     h += r('인프라', `<span class="${st.infraSup < st.infraDem ? 'bad' : ''}">${f(st.infraSup)}/${f(st.infraDem)}</span>`, '', '철도·항구가 제공. 모자라면 민간 건물 생산이 최대 30% 준다.');
     h += r('수송선', `<span class="${st.convoyDem > st.convoySup ? 'bad' : ''}">${f(st.convoyDem)}/${f(st.convoySup)}</span>`, '', '무역로가 쓰는 수송선 / 항구가 제공하는 수송선');
     h += r('영향력', `<span class="${inf.used > inf.cap ? 'bad' : ''}">${inf.used}/${inf.cap}</span>`, '', '조약과 관계 개선에 쓰인다. 국가 등급과 기술로 늘어난다.');
-    h += r('군사력', f(st.army), '', '병영이 만든다. 국경 위기와 국가 순위에 쓰인다.');
+    h += r('군사력', f(st.army + (st.mobPower || 0)), `<span class="dim">⚓${f(st.navy || 0)}</span>`, `상비군 ${f(st.army)} + 동원 ${f(st.mobPower || 0)} / 해군력 ${f(st.navy || 0)}\n병영·해군 기지가 만들고, 전쟁 탭의 동원령으로 늘린다.`);
+    for (const w of S.wars || []) h += r('전쟁', `<span class="bad">${NATIONS[w.foe].name}</span>`, `<span class="${w.score >= 0 ? 'good' : 'bad'}">${sgn(Math.round(w.score), x => x)}</span>`, `전쟁 점수 ${Math.round(w.score)}, 우리 피로 ${Math.round(w.exh)}%, 상대 피로 ${Math.round(w.foeExh)}%`);
+    for (const p of S.plays || []) h += r('분쟁', `<span class="warn">${NATIONS[p.foe].name}</span>`, `${Math.max(0, p.until - S.week)}주`, `${WAR_GOALS[p.goal].name} ${p.by === 'me' ? '요구 중' : '요구받음'}`);
+    if ((S.infamy || 0) >= 1) h += r('악명', `<span class="${S.infamy > 50 ? 'bad' : S.infamy > 25 ? 'warn' : ''}">${S.infamy.toFixed(1)}</span>`, '', '외교 분쟁을 걸 때 쌓인다. 높으면 모든 나라와의 관계가 나빠지고, 50을 넘으면 포위망이 생긴다. 매주 조금씩 줄어든다.');
     h += r('위신', f(S.prestige + (S._m && S._m.prestige || 0)), '', '사건과 외교로 쌓인다. 국가 순위에 더해진다.');
     h += `</div>`;
     for (const [c, cn] of GOOD_CATS) {
@@ -127,11 +130,11 @@ const UI = (() => {
     { id: 'ind',   name: '산업', icon: '🏭', tabs: [['build', '건물'], ['corp', '기업'], ['region', '지역']] },
     { id: 'eco',   name: '경제', icon: '💰', tabs: [['macro', '지표'], ['market', '시장'], ['trade', '무역'], ['budget', '예산'], ['policy', '정책']] },
     { id: 'soc',   name: '사회', icon: '👥', tabs: [['pops', '인구'], ['religion', '종교'], ['politics', '정치'], ['laws', '법']] },
-    { id: 'world', name: '세계', icon: '🌐', tabs: [['tech', '기술'], ['dip', '외교']] }
+    { id: 'world', name: '세계', icon: '🌐', tabs: [['tech', '기술'], ['dip', '외교'], ['war', '전쟁']] }
   ];
   const groupOf = t => GROUPS.find(g => g.tabs.some(x => x[0] === t)) || GROUPS[0];
   function badges() {
-    return { tech: !S.research ? '!' : '', laws: S.enacting ? '…' : '', build: S.queue.length ? String(S.queue.length) : '', log: '' };
+    return { tech: !S.research ? '!' : '', laws: S.enacting ? '…' : '', build: S.queue.length ? String(S.queue.length) : '', log: '', war: (S.wars || []).length ? '⚔' : (S.plays || []).length ? '!' : '' };
   }
   function groupsBar() {
     const B = badges(), cur = groupOf(V.tab).id;
@@ -167,6 +170,9 @@ const UI = (() => {
     if (S.stability < 30) a.push(['bad', `안정도가 낮습니다 (${S.stability.toFixed(0)}). 생산이 줄고 폭동이 날 수 있습니다.`, 'politics']);
     const inf = SIM.influence(S);
     if (inf.used > inf.cap) a.push(['bad', '영향력을 초과해 쓰고 있습니다.', 'dip']);
+    for (const w of S.wars || []) a.push([w.score < 0 ? 'bad' : 'warn', `${NATIONS[w.foe].name}과(와) 전쟁 중 — 전쟁 점수 ${Math.round(w.score)}, 피로 ${Math.round(w.exh)}%`, 'war']);
+    for (const p of S.plays || []) a.push(['warn', `${NATIONS[p.foe].name}과(와) 외교 분쟁 중 (${WAR_GOALS[p.goal].name}) — ${Math.max(0, p.until - S.week)}주 뒤 결판`, 'war']);
+    if ((S.wars || []).length && (st.mobSupply == null ? 1 : st.mobSupply) < 0.7 && st.mobilized > 0) a.push(['bad', `동원병 군수품 보급이 ${pct(st.mobSupply)}입니다. 소총·탄약 공장을 짓거나 수입하세요.`, 'market']);
     if (!a.length) a.push(['good', '특별한 문제가 없습니다.', null]);
     return a;
   }
@@ -906,8 +912,9 @@ const UI = (() => {
       const rank = (S.ranking || []).findIndex(x => x.n === n) + 1;
       const relW = Math.abs(N.rel) / 2;
       h += `<div class="box nation" style="border-left-color:${D.color}">
-        <div class="hd"><span class="nm" style="color:${D.color}">${D.name}</span><span class="dim small">${rank}위 ${SIM.rankTier(rank)} · GDP ${money(N.gdp)} · 군사력 ${f(N.army)} · 인구 ${f(D.pop * Math.pow(1 + D.growth * 0.5, S.week / 52))} · 관세 ${pct(D.tariff)}</span>
-          <span class="chip ${ac}">${att} ${N.rel >= 0 ? '+' : ''}${N.rel.toFixed(0)}</span>${N.aiEmbargo ? '<span class="chip bad">우리에게 금수</span>' : ''}${N.embargo ? '<span class="chip bad">금수 조치 중</span>' : ''}</div>
+        <div class="hd"><span class="nm" style="color:${D.color}">${D.name}</span><span class="dim small">${rank}위 ${SIM.rankTier(rank)} · GDP ${money(N.gdp)} · 군사력 ${f(N.army)} · 해군 ${f(N.navy || 0)} · 인구 ${f(D.pop * Math.pow(1 + D.growth * 0.5, S.week / 52))} · 관세 ${pct(D.tariff)}</span>
+          <span class="chip ${ac}">${att} ${N.rel >= 0 ? '+' : ''}${N.rel.toFixed(0)}</span>${N.aiEmbargo ? '<span class="chip bad">우리에게 금수</span>' : ''}${N.embargo ? '<span class="chip bad">금수 조치 중</span>' : ''}${SIM.enemyOf(S, n) ? '<span class="chip bad">⚔ 교전 중</span>' : ''}${(S.plays || []).some(p => p.foe === n) ? '<span class="chip warn">⚖ 분쟁 중</span>' : ''}${(S.truce || {})[n] > S.week ? `<span class="chip">휴전 ~${SIM.dateOf(S.truce[n]).y}</span>` : ''}${SIM.aiWarOf(S, n) ? `<span class="chip warn">⚔ ${NATIONS[SIM.aiWarOf(S, n).a === n ? SIM.aiWarOf(S, n).b : SIM.aiWarOf(S, n).a].name}과 전쟁 중</span>` : ''}${N.openMkt && N.openMkt.until > S.week ? `<span class="chip ${N.openMkt.side === 'us' ? 'good' : 'bad'}">${N.openMkt.side === 'us' ? '시장 개방(우리 이득)' : '시장 개방 강요당함'}</span>` : ''}${N.conc > S.week ? '<span class="chip good">자원 이권</span>' : ''}</div>
+
         <div class="small" style="margin:2px 0">${N.res ? Object.entries(N.res).filter(([, v]) => v >= 1.35).sort((a, b) => b[1] - a[1]).map(([k]) => `<span class="chip good" style="margin:1px">${RESOURCES[k]}</span>`).join('') + Object.entries(N.res).filter(([, v]) => v < 0.35).map(([k]) => `<span class="chip bad" style="margin:1px">${RESOURCES[k]} 부족</span>`).join('') + (N.crops || []).map(c => `<span class="chip" style="margin:1px">${CROP_NAMES[c]}</span>`).join('') : ''}${Object.keys(N.bans || {}).filter(g => N.bans[g] > S.week).map(g => `<span class="chip bad" style="margin:1px">${GOODS[g].name} 수출 통제</span>`).join('')}</div>
         ${NATION_FAITH[n] ? `<div class="small" style="margin:1px 0"><span class="chip" style="border-color:${FAITHS[NATION_FAITH[n]].color};color:${FAITHS[NATION_FAITH[n]].color}">${FAITHS[NATION_FAITH[n]].icon} ${FAITHS[NATION_FAITH[n]].name}</span>${S.faithNat && SIM.mainFaith(S) === NATION_FAITH[n] ? ' <span class="good small">같은 신앙 (조약 +6)</span>' : ''}</div>` : ''}
         <div class="relbar"><span class="mid"></span><i style="${N.rel >= 0 ? `left:50%;width:${relW}%;background:var(--good)` : `right:50%;width:${relW}%;background:var(--bad)`}"></i></div>`;
@@ -917,6 +924,7 @@ const UI = (() => {
       h += `<div class="row" style="margin-top:6px;gap:4px">
         <button class="btn sm ${N.improving ? 'on' : ''}" data-a="improve" data-n="${n}">관계 개선${N.improving ? ' 중' : ''}</button>
         <button class="btn sm ${N.embargo ? 'on' : ''}" data-a="embargo" data-n="${n}"${tip('금수: 이 나라와의 무역로를 막고 관계 −15, 매주 하락')}>금수${N.embargo ? ' 해제' : ''}</button>
+        <button class="btn sm danger" data-a="play" data-n="${n}"${tip('외교 분쟁: 요구(전쟁 목표)를 내걸고 대치한다. 상대가 물러서지 않으면 전쟁')}>⚔ 분쟁</button>
         <span class="dim small" style="margin-left:6px">조약 제안:</span>`;
       for (const t in TREATIES) {
         if (N.treaties[t]) continue;
@@ -928,6 +936,108 @@ const UI = (() => {
       }
       h += '</div></div>';
     }
+    return h;
+  }
+
+  /* ── 전쟁 ─────────────────────────────── */
+  const natName = n => `<span style="color:${NATIONS[n].color}">${NATIONS[n].name}</span>`;
+  const natList = a => a && a.length ? a.map(natName).join(', ') : '<span class="dim">없음</span>';
+  function frontBar(v) {
+    const w = Math.min(50, Math.abs(v) / 2);
+    return `<div class="relbar"><span class="mid"></span><i style="${v >= 0 ? `left:50%;width:${w}%;background:var(--good)` : `right:50%;width:${w}%;background:var(--bad)`}"></i></div>`;
+  }
+  function war() {
+    const st = S.stats, mob = S.mob || 0, W = st.W || 1;
+    let h = `<div class="box"><h3>군사력</h3><div class="kv">
+      <span class="k">상비군</span><span>${f(st.army)} <span class="dim">(병영 ${S.b.barracks.levels}레벨 · 병사 ${f(st.soldiers || 0)})</span></span>
+      <span class="k">동원병</span><span>${f(st.mobilized || 0)}명 → 전투력 ${f(st.mobPower || 0)} <span class="${(st.mobSupply == null ? 1 : st.mobSupply) < 0.7 && st.mobilized ? 'bad' : 'dim'}">(군수품 보급 ${pct(st.mobSupply == null ? 1 : st.mobSupply)})</span></span>
+      <span class="k">해군력</span><span>${f(st.navy || 0)} <span class="dim">(해군 기지 ${S.b.naval_base ? S.b.naval_base.levels : 0}레벨 + 수송선)</span></span>
+      <span class="k">동원 비용</span><span>${money(st.mobCost || 0)}/주</span>
+      <span class="k">악명</span><span class="${S.infamy > 50 ? 'bad' : S.infamy > 25 ? 'warn' : ''}">${(S.infamy || 0).toFixed(1)}</span>
+    </div>
+    <div class="row" style="margin-top:8px;gap:4px;flex-wrap:wrap"><b class="small" style="margin-right:4px">동원령</b>${MOBILIZATION.map((x, i) => {
+      const n = W * x.share, cost = n * BASE_WAGE * S.wageIdx * MOB_PAY + n / 1000 * Object.entries(MOB_GOODS).reduce((a, [g, q]) => a + q * S.prices[g], 0);
+      return `<button class="btn sm ${mob === i ? 'on' : ''} ${i === 2 ? 'danger' : ''}" data-a="mob" data-v="${i}"${tip(`${x.name}: ${x.desc}\n징집 약 ${f(n)}명, 전투력 약 +${f(n / 1000 * MOB_POWER)}\n비용 약 ${money(cost)}/주`)}>${x.name}</button>`; }).join('')}</div>
+    <p class="note">${MOBILIZATION[mob].desc}. 징집은 몇 주에 걸쳐 늘어납니다 (현재 노동 인구의 ${pct(S.mobF || 0, 1)}). 동원병은 소총·탄약·식료품·의복을 쓰므로 군수 공장이 모자라면 보급률이 떨어져 전투력이 준다. 평시에 동원하면 비용만 듭니다.</p></div>`;
+
+    // 진행 중인 외교 분쟁
+    for (const p of S.plays) {
+      const sd = SIM.sides(S, p), ratio = sd.us / Math.max(1, sd.them), G = WAR_GOALS[p.goal], mine = p.by === 'me';
+      const need = mine ? SIM.backNeed(S, p) : 1.2 + NATIONS[p.foe].temper * 0.3;
+      h += `<div class="box nation" style="border-left-color:${NATIONS[p.foe].color}"><div class="hd"><span class="nm">⚖ 외교 분쟁 — ${natName(p.foe)}</span><span class="chip warn">${Math.max(0, p.until - S.week)}주 남음</span></div>
+        <p class="small">${mine ? '우리 요구' : '상대 요구'}: <b>${G.name}</b> — ${G.desc}</p>
+        <p class="small">우리 편: ${natList(p.ourAllies)} · 상대 편: ${natList(p.foeAllies)}</p>
+        <div class="row small"><span>전력 ${f(sd.us)} 대 ${f(sd.them)}</span><span class="grow">${bar(Math.min(1, ratio / need), ratio >= need ? 'good' : 'warn')}</span><span class="${ratio >= need ? 'good' : 'warn'}">×${ratio.toFixed(2)} / ×${need.toFixed(2)}</span></div>
+        <p class="note">${mine ? `기한까지 전력비가 약 ×${need.toFixed(2)}를 넘으면 상대가 물러서고, 아니면 전쟁이 납니다.` : `기한까지 전력비가 약 ×${need.toFixed(2)}를 넘으면 상대가 요구를 거두고, 아니면 상대가 쳐들어옵니다.`} 동원을 늘리고 동맹을 맺어 두면 유리합니다.</p>
+        <button class="btn sm danger" data-a="backdown" data-v="${p.id}">${mine ? '요구를 거둔다 (위신 −10)' : '요구를 들어준다 (위신 −10)'}</button></div>`;
+    }
+    // 진행 중인 전쟁
+    for (const w of S.wars) {
+      const G = WAR_GOALS[w.goal], TG = WAR_GOALS[w.theirGoal], pg = SIM.peaceAccept(S, w, 'goal'), pw = SIM.peaceAccept(S, w, 'white'), nv = w.navy || { ours: 0, theirs: 0 };
+      const oc = w.occ > 0 && S.regions[w.occReg] ? `<span class="bad">${esc(S.regions[w.occReg].name)} 생산 −${pct(w.occ)}</span>` : '<span class="dim">없음</span>';
+      h += `<div class="box nation" style="border-left-color:${NATIONS[w.foe].color}"><div class="hd"><span class="nm">⚔ 전쟁 — ${natName(w.foe)}</span><span class="chip ${w.attacker === 'me' ? 'warn' : 'bad'}">${w.attacker === 'me' ? '우리가 공격' : '우리가 방어'}</span><span class="dim small">${Math.max(1, Math.round(w.weeks / 4.3))}개월</span></div>
+        <p class="small">우리 편: ${natList(w.ourAllies)} · 상대 편: ${natList(w.foeAllies)}</p>
+        <div class="kv small">
+          <span class="k">우리 목표</span><span>${G.name} <span class="dim">(강화에 필요한 점수 ${G.score})</span></span>
+          <span class="k">상대 목표</span><span>${TG.name} <span class="dim">— ${TG.desc}</span></span>
+          <span class="k">지상 전력</span><span>${f(w.us || 0)} 대 ${f(w.them || 0)}</span>
+          <span class="k">해군</span><span>${f(nv.ours)} 대 ${f(nv.theirs)} ${w.blockUs > 0 ? `<span class="bad">· 우리 항구 봉쇄 ${pct(w.blockUs)} (무역 감소)</span>` : ''}${w.blockThem > 0 ? `<span class="good">· 상대 봉쇄 ${pct(w.blockThem)}</span>` : ''}</span>
+          <span class="k">사상자</span><span>우리 ${f(w.cas)}명 · 상대 약 ${f(w.foeCas)}명</span>
+          <span class="k">점령</span><span>${oc}</span>
+        </div>
+        <div class="row small" style="margin-top:6px"><span>전쟁 점수</span><b class="${w.score >= 0 ? 'good' : 'bad'}" style="margin-left:6px">${sgn(Math.round(w.score), x => x)}</b><span class="dim" style="margin-left:6px">(전선 ${sgn(Math.round(w.front), x => x)})</span></div>${frontBar(w.score)}
+        <div class="row small"><span style="width:76px">우리 피로</span><span class="grow">${bar(w.exh / 100, w.exh > 70 ? 'bad' : w.exh > 40 ? 'warn' : 'info')}</span><span>${Math.round(w.exh)}%</span></div>
+        <div class="row small"><span style="width:76px">상대 피로</span><span class="grow">${bar(w.foeExh / 100, 'info')}</span><span>${Math.round(w.foeExh)}%</span></div>
+        <div class="row" style="gap:4px;margin-top:8px;flex-wrap:wrap">
+          <button class="btn sm ${pg.ok ? 'pri' : 'off'}" data-a="peace" data-v="${w.id}" data-k="goal"${tip(`${G.name} 요구: ${G.desc}\n상대 수락 점수 ${pg.v} / 필요 ${pg.need}\n(전쟁 점수 + 상대 피로 × 0.3)`)}>강화: ${G.name}</button>
+          <button class="btn sm ${pw.ok ? '' : 'off'}" data-a="peace" data-v="${w.id}" data-k="white"${tip(`백지 평화: 아무것도 주고받지 않는다\n상대 수락 점수 ${pw.v} / 필요 ${pw.need}`)}>백지 평화</button>
+          <button class="btn sm danger" data-a="peace" data-v="${w.id}" data-k="surrender"${tip(`항복: ${TG.name} — ${TG.desc}`)}>항복</button></div>
+        <p class="note">피로가 100%에 이르면 전쟁이 강제로 끝납니다(점수가 지고 있으면 패배). 공세가 진척이 없으면 공격한 쪽이 더 빨리 지칩니다.</p></div>`;
+    }
+    if (!S.plays.length && !S.wars.length) h += `<div class="box"><p class="small">지금은 평화롭습니다. 외교 탭에서 관계가 나쁜(20 이하) 나라에 <b>외교 분쟁</b>을 걸어 요구를 내걸 수 있습니다. 상대가 물러서면 싸우지 않고 얻고, 버티면 전쟁입니다.</p></div>`;
+
+    // 열강의 전쟁
+    h += `<h2 class="sec">열강의 전쟁 <span class="dim">${S.aiWars.length}</span></h2>`;
+    if (!S.aiWars.length) h += '<p class="dim small">지금 다른 나라들 사이에 전쟁은 없습니다. 전쟁이 나면 군수품 국제 가격이 오르고 교전국과의 무역이 줄어듭니다.</p>';
+    for (const w of S.aiWars) {
+      const ch = SIM.mediateChance(S, w), cd = (w.medCd || 0) > S.week, busy = S.wars.length || S.plays.length;
+      h += `<div class="box"><div class="hd"><span class="nm">${natName(w.a)} ⚔ ${natName(w.b)}</span><span class="dim small">${Math.max(1, Math.round((S.week - w.start) / 4.3))}개월</span></div>${frontBar(w.front)}
+        <div class="row small dim"><span>${NATIONS[w.b].name} 우세</span><span class="grow"></span><span>${NATIONS[w.a].name} 우세</span></div>
+        <div class="row" style="gap:4px;margin-top:6px;flex-wrap:wrap">
+          <button class="btn sm ${cd ? 'off' : ''}" data-a="mediate" data-v="${w.id}"${tip(`중재: 국고 −주간 세입 2배\n성공 확률 ${pct(ch)} (국가 순위·위신·두 나라와의 관계)\n성공하면 전쟁이 백지 평화로 끝나고 위신 +8, 두 나라 관계 +5`)}>${cd ? '중재 대기' : `중재 (${pct(ch)})`}</button>
+          <button class="btn sm ${busy ? 'off' : ''}" data-a="joinwar" data-v="${w.id}" data-n="${w.a}"${tip(`${NATIONS[w.a].name} 편으로 ${NATIONS[w.b].name}과(와) 싸운다`)}>${NATIONS[w.a].name} 편 참전</button>
+          <button class="btn sm ${busy ? 'off' : ''}" data-a="joinwar" data-v="${w.id}" data-n="${w.b}"${tip(`${NATIONS[w.b].name} 편으로 ${NATIONS[w.a].name}과(와) 싸운다`)}>${NATIONS[w.b].name} 편 참전</button></div></div>`;
+    }
+    // 열강 사이의 긴장
+    const pairs = Object.entries(S.aiRel || {}).sort((a, b) => a[1] - b[1]).slice(0, 6);
+    h += `<h2 class="sec">열강 사이의 관계</h2><table class="t"><tr><th>두 나라</th><th class="r">관계</th><th></th></tr>${pairs.map(([k, v]) => { const [a, b] = k.split(':'); return `<tr><td>${natName(a)} · ${natName(b)}</td><td class="r ${v < -30 ? 'bad' : v < 0 ? 'warn' : 'good'}">${Math.round(v)}</td><td class="small dim">${v < -30 ? '전쟁 위험' : ''}</td></tr>`; }).join('')}</table>`;
+    // 잃은 땅·휴전·배상금
+    const tr = Object.keys(S.truce || {}).filter(n => S.truce[n] > S.week);
+    if (S.lost.length || tr.length || S.reps.length) {
+      h += '<div class="box" style="margin-top:10px">';
+      if (S.lost.length) h += `<p class="small"><b>빼앗긴 지역</b>: ${S.lost.map(l => `${esc(l.region.name)} → ${natName(l.to)} (${SIM.dateOf(l.week).y}년)`).join(', ')} <span class="dim">— 실지 회복 요구로 되찾을 수 있습니다</span></p>`;
+      if (tr.length) h += `<p class="small"><b>휴전</b>: ${tr.map(n => `${natName(n)} ~${SIM.dateOf(S.truce[n]).y}년`).join(', ')}</p>`;
+      if (S.reps.length) h += `<p class="small"><b>배상금</b>: ${S.reps.map(r => `${r.dir === 'in' ? '받음' : '지급'} ${natName(r.n)} ${money(r.amt)}/주 ~${SIM.dateOf(r.until).y}년`).join(', ')}</p>`;
+      h += '</div>';
+    }
+    return h;
+  }
+  function playModal(m) {
+    const n = m.n, N = S.nations[n], D = NATIONS[n], join = m.join != null;
+    const tmp = D.temper >= 0.6 ? '호전적' : D.temper >= 0.4 ? '보통' : '온건';
+    const fr = Object.keys(NATIONS).filter(x => x !== n && SIM.aiRelOf(S, n, x) >= 40), rv = Object.keys(NATIONS).filter(x => x !== n && SIM.aiRelOf(S, n, x) <= -45);
+    let h = `<h3>${join ? `참전 — ${natName(m.side)} 편으로 ${natName(n)}과(와) 싸운다` : `외교 분쟁 — ${natName(n)}`}<button class="x" data-a="close">×</button></h3>
+      <p class="small">상대: 상비군 ${f(N.army)} · 동원 시 약 ${f(SIM.foePower(S, n, 0.6 + D.temper * 0.6))} · 해군 ${f(N.navy || 0)} · 성향 ${tmp} · 관계 ${Math.round(N.rel)}<br>
+      우리: 상비군 ${f(S.stats.army)} · 동원 전력 ${f(S.stats.mobPower || 0)} · 해군 ${f(S.stats.navy || 0)} · 악명 ${(S.infamy || 0).toFixed(1)}</p>
+      <p class="small dim">${D.name}의 우방(상대 편에 설 수 있음): ${natList(fr)} · 적대국(우리 편에 설 수 있음): ${natList(rv)}</p>`;
+    for (const g in WAR_GOALS) {
+      const G = WAR_GOALS[g], c = SIM.canPlay(S, n, g, join);
+      const need = join ? 0 : SIM.backNeed(S, { foe: n, goal: g });
+      h += `<div class="box" style="margin:6px 0;padding:8px"><div class="row" style="gap:8px"><div class="grow"><b>${G.name}</b> <span class="dim small">강화 점수 ${G.score} · 악명 +${join ? Math.round(G.infamy * 0.5) : G.infamy}</span>
+        <div class="small">${G.desc}</div>${join ? '' : `<div class="small dim">상대가 싸우지 않고 물러서려면 전력비 약 ×${need.toFixed(2)}</div>`}${c.ok ? '' : `<div class="small bad">${c.why}</div>`}</div>
+        <button class="btn sm ${c.ok ? 'pri' : 'off'}" data-a="${join ? 'joingo' : 'playgo'}" data-n="${n}" data-g="${g}"${join ? ` data-v="${m.join}" data-s="${m.side}"` : ''}>${join ? '참전' : '요구'}</button></div></div>`;
+    }
+    h += `<p class="note">${join ? '참전하면 바로 전쟁이 시작되고, 편을 든 나라가 우리 동맹으로 싸웁니다.' : `요구를 걸면 ${PLAY_WEEKS}주 동안 대치합니다. 그사이 동원령을 내리고, 기한에 우리 편 전력(동원·동맹 포함)이 충분하면 상대가 물러서며, 아니면 전쟁이 납니다. 분쟁을 걸면 상대와의 관계 −20, 다른 나라와의 관계도 악명에 비례해 떨어집니다.`}</p>`;
     return h;
   }
 
@@ -976,6 +1086,7 @@ const UI = (() => {
     if (!V.modal) return '';
     let inner = '';
     if (V.modal.type === 'bld') inner = `<div class="dlg">${bldModal(V.modal.id)}</div>`;
+    if (V.modal.type === 'play') inner = `<div class="dlg narrow">${playModal(V.modal)}</div>`;
     if (V.modal.type === 'settings') inner = `<div class="dlg narrow"><h3>설정<button class="x" data-a="close">×</button></h3>
       <p class="small dim">나라 이름</p><div class="row"><input type="text" id="nm" value="${esc(S.name)}" maxlength="20" style="flex:1"><button class="btn" data-a="rename">바꾸기</button></div>
       <p class="small dim" style="margin-top:10px">진행 상황은 이 브라우저에 자동 저장됩니다(15초마다). 다른 기기로 옮기려면 내보내기 문자열을 복사하세요.</p>
@@ -998,10 +1109,13 @@ const UI = (() => {
   }
 
   /* ── 전체 그리기 ──────────────────────── */
-  const VIEWS = { macro, religion, log: () => `<div class="box logview">${right()}</div>`, overview, build, region, corp, policy, market, trade, pops, politics, laws, tech, dip, budget };
+  const VIEWS = { war, macro, religion, log: () => `<div class="box logview">${right()}</div>`, overview, build, region, corp, policy, market, trade, pops, politics, laws, tech, dip, budget };
   let lastLogLen = -1, lastLogF = null;
   function render(state) {
     S = state;
+    // 지역을 잃어 선택한 지역 번호가 사라졌으면 되돌린다
+    if (V.buildRegion != null && !S.regions[V.buildRegion]) V.buildRegion = null;
+    if (V.selRegion != null && !S.regions[V.selRegion]) V.selRegion = 0;
     patch($('#top'), top());
     patch($('#left'), left());
     $('#left').classList.toggle('open', !!V.drawer);

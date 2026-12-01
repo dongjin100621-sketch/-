@@ -1,6 +1,6 @@
 'use strict';
 /* 오프라인에서도 열리도록 앱 파일을 보관한다. tools/build_pwa.py century 가 VERSION과 목록을 갱신한다. */
-const VERSION = 'century-23e3623a';
+const VERSION = 'century-0c055aec';
 const SHELL = ["./", "index.html", "manifest.webmanifest", "css/style.css", "js/app.js", "js/data.js", "js/regions.js", "js/sim.js", "js/ui.js", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png"];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

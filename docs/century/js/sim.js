@@ -43,6 +43,14 @@ const SIM = (() => {
       if (c.charter === 'monopoly') add({ ig_petite: -1, ig_unions: -0.5 });
     }
     if (privCo) add({ ig_industrialists: Math.min(2, privCo * 0.4) });
+    // 전쟁: 피로가 쌓일수록 불안, 군부는 만족
+    if (S.wars && S.wars.length) {
+      const ex = Math.max(...S.wars.map(w => w.exh)), ws = Math.max(0.2, 1 + (m.warStab || 0));
+      add({ stability: -(1 + ex * 0.1) * ws, ig_armed: 2, ig_unions: -ex / 30, ig_rural: -ex / 40, ig_intelligentsia: -ex / 40, legit: -Math.max(0, ex - 50) * 0.1 });
+    }
+    if (S.infamy > 25) add({ ig_intelligentsia: -(S.infamy - 25) / 25 });
+    for (const n in S.nations) { const o = S.nations[n].openMkt; if (o && o.side === 'them' && o.until > S.week) add({ ig_industrialists: -1 }); }
+    if ((S.reps || []).some(r => r.dir === 'out')) add({ stability: -1 });
     // 종교: 전국 신자 비율만큼 신앙별 효과, 교회 보조금
     if (S.faithNat) for (const f in FAITHS) { const sh = S.faithNat[f] || 0; for (const k in FAITHS[f].eff) add({ [k]: FAITHS[f].eff[k] * sh }); }
     if (S.churchSub) add({ ig_devout: S.churchSub * 1, stability: S.churchSub * 1, ig_intelligentsia: -S.churchSub * 0.5 });
@@ -138,6 +146,7 @@ const SIM = (() => {
     initFaith(S);
     for (const n in NATIONS) S.nations[n] = { rel: NATIONS[n].rel, treaties: {}, improving: false, embargo: false, aiEmbargo: false, gdp: 0, army: 0 };
     setupNations(S);
+    initWar(S);
     // 시작 시장이 자리 잡도록 미리 돌린다
     S._warm = true;
     for (let i = 0; i < 60; i++) tick(S);
@@ -150,6 +159,7 @@ const SIM = (() => {
     for (const n in NATIONS) {
       S.nations[n].gdp = S.startGdp * NATIONS[n].gdpX;
       S.nations[n].army = Math.max(50, S.stats.army) * NATIONS[n].armyX;
+      S.nations[n].navy = Math.max(20, S.stats.navy || 0) * (NATIONS[n].navyX || 1);
     }
     computeRank(S);
     S.queue = []; S.privQueue = [];
@@ -185,6 +195,20 @@ const SIM = (() => {
     const wpR = S._wpR || RG.map(() => 1);         // 지역 임금 프리미엄(지난주)
     const infraRat = S._infraR || RG.map(() => 1);  // 지역 인프라 충족(지난주)
 
+    /* 동원: 노동 인구 일부를 징집한다(고용보다 먼저 빠진다) */
+    if (!S._warm) S.mobF = clamp((S.mobF || 0) + clamp(MOBILIZATION[S.mob || 0].share - (S.mobF || 0), -0.004, 0.0025 * (1 + M(S, 'mobSpeed'))), 0, 0.1);
+    // 병영·관청 등 국가 시설이 사람을 뽑은 다음, 민간 고용보다 먼저 징집한다
+    const mobR = RG.map(() => 0);
+    let mobilized = 0, mobDone = false;
+    const conscript = () => {
+      mobDone = true;
+      if (S._warm || !S.mobF) return;
+      RG.forEach((g, i) => { const h = Math.min(remR[i], Wr[i] * S.mobF); mobR[i] = h; remR[i] -= h; mobilized += h; if (h > 0) hiredR[i].soldiers = (hiredR[i].soldiers || 0) + h; });
+    };
+    // 적에게 점령된 지역은 생산이 준다
+    const occR = RG.map(() => 0);
+    for (const w of S.wars || []) if (w.occ > 0 && w.occReg != null && occR[w.occReg] != null) occR[w.occReg] = Math.max(occR[w.occReg], w.occ);
+
     /* 안정도에 따른 생산 배수 */
     const stabF = S.stability < 30 ? 1 - (30 - S.stability) / 100 : S.stability > 70 ? 1.03 : 1;
 
@@ -193,6 +217,7 @@ const SIM = (() => {
     const order = ids.slice().sort((a, b) => prio(S, b) - prio(S, a));
     const R = {};
     for (const id of order) {
+      if (!mobDone && !isState(id)) conscript();
       const b = S.b[id], sp = spec(S, id), B = BUILDINGS[id];
       const act = id === 'construction' ? clamp(S._constrUtil == null ? 1 : S._constrUtil + 0.1, 0.15, 1) : isState(id) || b.sub ? 1 : b.activity;
       let wantW = 0, gotW = 0, tm = 0, infF = 0;
@@ -209,11 +234,12 @@ const SIM = (() => {
           hr[i][p] = can; hired[p] = (hired[p] || 0) + can; hiredR[i][p] = (hiredR[i][p] || 0) + can; remR[i] -= can;
           const wt = PROFS[p].wage; wantW += want * wt; gotW += can * wt;
         }
-        tm += lv * (1 + regionCat(RG[i], B.cat));
+        tm += lv * (1 + regionCat(RG[i], B.cat)) * (1 - occR[i]);
         infF += lv * (0.7 + 0.3 * Math.min(1, infraRat[i] == null ? 1 : infraRat[i]));
       }
       R[id] = { sp, hired, hr, staff: wantW > 0 ? gotW / wantW : 0, act, tm: b.levels ? tm / b.levels : 1, infF: b.levels ? infF / b.levels : 1 };
     }
+    if (!mobDone) conscript();
     // 공공 사업: 지역마다 남은 노동력(실업자 우선, 자급농은 목표의 30%까지)
     const P = S.policy || { rate: 0.05, print: 0, minWage: 0, works: 0 };
     const pwR = RG.map((g, i) => {
@@ -310,12 +336,25 @@ const SIM = (() => {
     const pwIn = goodOk(S, 'cement') ? { wood: pwUnits * 0.15, cement: pwUnits * 0.15 } : { wood: pwUnits * 0.3 };
     let pwCost = pwHired * BASE_WAGE * S.wageIdx;
     for (const g in pwIn) { G[g].bld += pwIn[g]; pwCost += pwIn[g] * S.prices[g] * S.ratio[g]; }
+    // 동원병: 급여와 군수품(소총·탄약·식료품·의복)
+    const mobK = mobilized / 1000, mobWage = mobilized * BASE_WAGE * S.wageIdx * MOB_PAY;
+    const mobIn = Object.assign({}, MOB_GOODS); if (S.techs.m_artillery) mobIn.artillery = MOB_ARTY;
+    let mobGoodsCost = 0, mfv = 0, mtv = 0;
+    for (const g in mobIn) {
+      if (!G[g]) continue;
+      const q = mobIn[g] * mobK; G[g].bld += q; mobGoodsCost += q * S.prices[g] * S.ratio[g];
+      const v = mobIn[g] * GOODS[g].base; mtv += v; mfv += v * S.ratio[g];
+    }
+    const mobSupply = mtv > 0 ? mfv / mtv : 1;
+    const mobCost = (mobWage + mobGoodsCost) * Math.max(0.3, 1 + M(S, 'mobCost'));
+    const mobPower = mobK * MOB_POWER * (1 + M(S, 'armyMult')) * (1 + M(S, 'mobMult')) * (0.3 + 0.7 * mobSupply);
     const infraSupR = RG.map((g, i) => TERRAINS[g.terrain].infra + regionSum(g, 'infra') + M(S, 'infra') / NR + (outR[i].infra || 0) + pwR[i] / 1000 * 0.12 + (g.focus ? 6 : 0));
     const infraDemR = RG.map((g, i) => { let d = 0; for (const id of ids) if (!isState(id)) d += (S.b[id].rl[i] || 0) * 0.6; return d; });
     S._infraR = RG.map((g, i) => infraDemR[i] > 0 ? infraSupR[i] / infraDemR[i] : 2);
     const infraSup = infraSupR.reduce((a, b) => a + b, 0), infraDem = infraDemR.reduce((a, b) => a + b, 0);
     S._infraRatio = infraDem > 0 ? infraSup / infraDem : 1;
     const army = (out.army || 0) * (1 + M(S, 'armyMult'));
+    const navy = (out.navy || 0) * (1 + M(S, 'navyMult'));
     const innovation = (20 + (out.innovation || 0) + L * 40 + (S._coInnov || 0) + RG.reduce((a, g) => a + regionSum(g, 'innov'), 0)) * (1 + M(S, 'innovMult'));
     const convoySup = (6 + (out.convoys || 0) + M(S, 'convoys') + RG.reduce((a, g) => a + regionSum(g, 'convoys'), 0)) * Math.max(0.1, 1 + M(S, 'convoyMult'));
     S._finPts = out.finance || 0;
@@ -413,7 +452,9 @@ const SIM = (() => {
     const hotMoney = (S.stats.gdpW || 0) * clamp(gap, -0.04, 0.06) * 0.04;
     poolIn += hotMoney;
     income.laborers += pwHired * BASE_WAGE * S.wageIdx;
+    income.soldiers = (income.soldiers || 0) + mobWage;
     RG.forEach((g, i) => {
+      if (mobR[i] > 0) { incR[i].soldiers = (incR[i].soldiers || 0) + mobWage * mobR[i] / mobilized; gdpR[i] += mobWage * mobR[i] / mobilized; }
       incR[i].laborers = (incR[i].laborers || 0) + pwR[i] * BASE_WAGE * S.wageIdx;
       incR[i].peasants = peasR[i] * (0.034 + welfare * 0.5);
       incR[i].unemployed = unR[i] * welfare;
@@ -526,7 +567,7 @@ const SIM = (() => {
         if (w < 1 || realP[p] == null || !workers[p]) continue;
         const rel = (incR[i][p] / w) / Math.max(1e-9, income[p] / workers[p]);
         const s2 = PROFS[p].strata;
-        const v = clamp(5 + 4.5 * Math.log2(Math.max(realP[p] * rel, 1e-6) / SOL_REF) + solMod[s2] - (s2 === 'lower' ? hR : s2 === 'middle' ? hR * 0.5 : 0) + (s2 === 'lower' ? hRi : s2 === 'middle' ? hRi * 0.5 : 0) + regionSum(g, 'sol') - M(S, 'discrim') * minorityShare(g) + tl.sol, 0, 60);
+        const v = clamp(5 + 4.5 * Math.log2(Math.max(realP[p] * rel, 1e-6) / SOL_REF) + solMod[s2] - (s2 === 'lower' ? hR : s2 === 'middle' ? hR * 0.5 : 0) + (s2 === 'lower' ? hRi : s2 === 'middle' ? hRi * 0.5 : 0) + regionSum(g, 'sol') - M(S, 'discrim') * minorityShare(g) + tl.sol - occR[i] * 8, 0, 60);
         sv += v * w; sw += w;
         if (s2 === 'lower') { lv += v * w; lw += w; }
       }
@@ -539,18 +580,20 @@ const SIM = (() => {
     const tarImp = M(S, 'tarImp'), tarExp = M(S, 'tarExp');
     let convoyDem = 0;
     for (const rt of S.routes) convoyDem += rt.level * routeConvoy(S, rt);
-    const convoyF = convoyDem > 0 ? Math.min(1, convoySup / convoyDem) : 1;
+    const blockUs = Math.max(0, ...(S.wars || []).map(w => w.blockUs || 0));
+    const convoyF = (convoyDem > 0 ? Math.min(1, convoySup / convoyDem) : 1) * (1 - 0.6 * blockUs);
     let tariffInc = 0, tradeProfit = 0;
     const usedCap = {};
     for (const rt of S.routes) {
       const N = S.nations[rt.nation];
-      const blocked = N.embargo || N.aiEmbargo;
+      const blocked = N.embargo || N.aiEmbargo || enemyOf(S, rt.nation);
+      const om = N.openMkt && N.openMkt.until > S.week ? N.openMkt.side : null;
       const key = rt.nation + ':' + rt.good + ':' + rt.dir, cap = tradeCap(S, rt.nation, rt.good, rt.dir), used = usedCap[key] || 0;
       const q = blocked ? 0 : Math.max(0, Math.min(rt.level * TRADE_UNIT * convoyF, cap - used));
       usedCap[key] = used + q;
       // 많이 사 갈수록 비싸지고, 많이 팔수록 싸진다
       const u = cap > 0 ? (used + q) / cap : 1;
-      const fp = foreignPrice(S, rt.nation, rt.good) * (rt.dir === 'imp' ? 1 + 0.35 * u : 1 - 0.25 * u);
+      const fp = foreignPrice(S, rt.nation, rt.good) * (rt.dir === 'imp' ? 1 + 0.35 * u : 1 - 0.25 * u) * (rt.dir === 'imp' && N.conc > S.week && RAW_GOODS[rt.good] ? 0.85 : 1);
       rt.cap = cap; rt.capped = q < rt.level * TRADE_UNIT * convoyF - 0.01 && !blocked;
       const dp = S.prices[rt.good];
       const tm = treatyTariffMult(S, rt.nation);
@@ -559,13 +602,13 @@ const SIM = (() => {
       if (rt.dir === 'imp') {
         G[rt.good].imp += q;
         const ov = (S.tariffOv || {})[rt.good];
-        const tar = ov === 'free' ? 0 : q * dp * (tarImp + (ov === 'protect' ? TARIFF_OV.protect.add : 0)) * tm;
+        const tar = ov === 'free' || om === 'them' ? 0 : q * dp * (tarImp + (ov === 'protect' ? TARIFF_OV.protect.add : 0)) * tm;
         profit = q * dp - q * fp * (1 + transport) - tar;
         tariffInc += tar;
       } else {
         G[rt.good].exp += q;
         const tar = exportCharter(S, rt.good) ? 0 : q * dp * tarExp * tm;
-        profit = q * fp * (1 - NATIONS[rt.nation].tariff * tm) - q * dp - q * fp * transport - tar;
+        profit = q * fp * (1 - NATIONS[rt.nation].tariff * tm * (om === 'us' ? 0 : 1)) - q * dp - q * fp * transport - tar;
         tariffInc += tar;
       }
       rt.q = q; rt.profit = profit; rt.fp = fp;
@@ -654,6 +697,8 @@ const SIM = (() => {
     inc['소득세'] = incomeTax; inc['배당세'] = divTaxInc; inc['소비세'] = consTaxInc; inc['관세'] = tariffInc; inc['국영 기업 이윤'] = stateProfit; inc['금 채굴'] = goldInc; inc['예금 이자'] = deposit; inc['화폐 발행'] = seigniorage;
     exp['정부 시설'] = govCost; exp['건설'] = govConstrCost; exp['교육'] = eduCost; exp['보건'] = healthCost;
     exp['복지'] = welfareCost; exp['보조금'] = subsidy; exp['공공 사업'] = pwCost; exp['지역 개발'] = RG.reduce((a, g) => a + (g.focus ? focusCost(S, g) : 0), 0); exp['교회 보조금'] = (S.churchSub || 0) * S.pop * 0.00012; exp['이자'] = interest + loanInt;
+    if (mobCost > 0) exp['군사 동원'] = mobCost;
+    for (const r of S.reps || []) { const k = r.dir === 'in' ? inc : exp; k['배상금'] = (k['배상금'] || 0) + r.amt; }
     const net = sum(inc) - sum(exp);
     S.treasury += net;
     st.budget.net = net;
@@ -685,7 +730,7 @@ const SIM = (() => {
     st.cap = cap; st.sol = sol; st.solP = solP; st.income = income; st.spend = spend; st.needUse = needUse;
     st.gdpGross = (gdpW + peasants * 0.034 + pwHired * BASE_WAGE * S.wageIdx) * 52;
     // 부가가치 GDP: 건물 매출 − 중간재 + 정부 서비스(국가 시설·공공 사업 임금) + 자급 농업
-    const sec = { agri: peasants * 0.034, res: 0, man: 0, srv: 0, gov: pwHired * BASE_WAGE * S.wageIdx };
+    const sec = { agri: peasants * 0.034, res: 0, man: 0, srv: 0, gov: pwHired * BASE_WAGE * S.wageIdx + mobWage };
     for (const id of order) {
       const r = R[id], B = BUILDINGS[id];
       const va = isState(id) ? r.wages : r.rev - r.inCost;
@@ -697,12 +742,14 @@ const SIM = (() => {
     // 지출 측: 소비 + 투자(건설·재고 변화) + 정부 구매 + 순수출
     let ex = 0, im = 0;
     for (const rt of S.routes) { if (rt.dir === 'exp') ex += (rt.q || 0) * (rt.fp || 0); else im += (rt.q || 0) * (rt.fp || 0); }
-    st.expend = { C: (spend.lower + spend.middle + spend.upper + peasants * 0.034 * 0.6 + (tithe || 0)) * 52, I: (govConstrCost + privConstrCost + coConstrCost + invChange) * 52, G: (govCost + pwCost) * 52, NX: (ex - im) * 52 };
+    st.expend = { C: (spend.lower + spend.middle + spend.upper + peasants * 0.034 * 0.6 + (tithe || 0)) * 52, I: (govConstrCost + privConstrCost + coConstrCost + invChange) * 52, G: (govCost + pwCost + mobCost) * 52, NX: (ex - im) * 52 };
     st.realGdp = st.gdp / ((S.cpi || 100) / 100);
     st.vacP = vacP; st.wantP = wantP; st.invChange = invChange;
     // 기업 부채 합계
     let fd = 0, fc = 0; for (const id in S.b) { const F = S.b[id].fin; if (F) { fd += F.debt; fc += F.cash; } }
     st.firmDebt = fd; st.firmCash = fc;
+    st.navy = navy + convoySup * 0.1; st.mobilized = mobilized; st.mobPower = mobPower; st.mobSupply = mobSupply; st.mobCost = mobCost;
+    st.soldiers = Math.max(0, (hiredTot.soldiers || 0) - mobilized);
     st.innovation = innovation; st.army = army; st.bureauSup = bureauSup; st.bureauDem = bureauDem; st.taxEff = taxEff;
     st.infraSup = infraSup; st.infraDem = infraDem; st.convoySup = convoySup; st.convoyDem = convoyDem;
     st.constrCap = capPts; st.constrUsed = constrUsed; st.ptCost = ptCost; st.credit = credit;
@@ -731,6 +778,7 @@ const SIM = (() => {
     if (!S._warm) religionTick(S);
     research(S);
     diplomacy(S);
+    if (!S._warm) warTick(S);
     privateInvest(S);
     S.timed = S.timed.filter(x => x.until > S.week);
     if (!S._warm) {
@@ -1442,8 +1490,9 @@ const SIM = (() => {
     const E = nationE(S, n, g);
     const tm = N.treaties.customs ? 1.6 : N.treaties.trade ? 1.3 : 1;
     const tc = 1 + M(S, 'tradeCap');
-    if (dir === 'imp') return Math.round(E * 45 * sz * tm * tc);
-    return Math.round((E < 0.6 ? 70 : E < 1.1 ? 35 : 12) * sz * tm);
+    const om = N.openMkt && N.openMkt.until > S.week ? N.openMkt.side : null, aw = aiWarOf(S, n);
+    if (dir === 'imp') return Math.round(E * 45 * sz * tm * tc * (N.conc > S.week && RAW_GOODS[g] ? 2 : 1) * (om === 'them' ? 1.5 : 1) * (aw ? 0.75 : 1));
+    return Math.round((E < 0.6 ? 70 : E < 1.1 ? 35 : 12) * sz * tm * (om === 'us' ? 1.5 : 1) * (aw && GOODS[g].cat === 'mil' ? 2.5 : 1));
   }
   function treatyTariffMult(S, n) {
     const T = S.nations[n].treaties;
@@ -1465,7 +1514,7 @@ const SIM = (() => {
     let used = 0;
     for (const n in S.nations) {
       const N = S.nations[n];
-      for (const t in N.treaties) used += TREATIES[t].upkeep;
+      for (const t in N.treaties) if (!N.treaties[t].forced) used += TREATIES[t].upkeep;
       if (N.improving) used += 6;
     }
     return { cap, used };
@@ -1481,10 +1530,12 @@ const SIM = (() => {
       const N = S.nations[n], D = NATIONS[n];
       // 경제 성장
       N.gdp *= 1 + (D.growth + (rnd() - 0.5) * 0.01) / 52;
-      N.army *= 1 + (0.008 + (rnd() - 0.5) * 0.004) / 52;
-      // 관계 변화
-      let d = (D.rel - N.rel) * 0.004;
-      if (N.improving) d += N.rel < 100 ? 0.7 : 0;
+      N.army *= 1 + (0.012 + D.growth * 0.4 + (rnd() - 0.5) * 0.004) / 52;
+      if (aiWarOf(S, n)) N.gdp *= 1 - 0.02 / 52;
+      // 관계 변화(악명이 높으면 모두가 경계한다)
+      let d = (D.rel - (S.infamy || 0) * 0.4 - N.rel) * 0.004;
+      if (enemyOf(S, n)) d -= 0.1;
+      if (N.improving && !enemyOf(S, n)) d += N.rel < 100 ? 0.7 : 0;
       if (N.treaties.trade && N.rel < 60) d += 0.05;
       if (N.treaties.alliance && N.rel < 100) d += 0.08;
       if (N.treaties.customs && N.rel < 80) d += 0.05;
@@ -1525,15 +1576,15 @@ const SIM = (() => {
     }
     // 세계 가격 변동
     for (const g in S.world) {
-      const wb = (S.worldBase && S.worldBase[g]) || 1;
+      const wb = ((S.worldBase && S.worldBase[g]) || 1) * (GOODS[g].cat === 'mil' ? 1 + 0.15 * ((S.aiWars || []).length + (S.wars || []).length) : 1);
       S.world[g] += (wb - S.world[g]) * 0.01 + (rnd() - 0.5) * 0.025;
       S.world[g] = clamp(S.world[g], wb * 0.7, wb * 1.4);
     }
   }
   function nationScore(S, n) {
-    if (n === 'me') return (S.stats.gdp || 0) / 1e5 + (S.stats.army || 0) * 0.5 + S.prestige + M(S, 'prestige');
+    if (n === 'me') return (S.stats.gdp || 0) / 1e5 + (S.stats.army || 0) * 0.5 + (S.stats.navy || 0) * 0.3 + S.prestige + M(S, 'prestige');
     const N = S.nations[n];
-    return N.gdp / 1e5 + N.army * 0.5;
+    return N.gdp / 1e5 + N.army * 0.5 + (N.navy || 0) * 0.3;
   }
   function computeRank(S) {
     const list = ['me', ...Object.keys(S.nations)].map(n => ({ n, s: nationScore(S, n) })).sort((a, b) => b.s - a.s);
@@ -1563,10 +1614,362 @@ const SIM = (() => {
     const others = Object.keys(N.treaties).filter(x => x !== t).length;
     if (others) parts.push(['기존 조약', -others * 2]);
     if (N.embargo || N.aiEmbargo) parts.push(['금수 조치', -100]);
+    if (enemyOf(S, n)) parts.push(['전쟁 중', -200]);
+    if ((S.infamy || 0) >= 2) parts.push(['악명', -Math.round(S.infamy * 0.5)]);
+    if ((t === 'defense' || t === 'alliance') && S.wars && S.wars.length) parts.push(['전쟁에 휘말릴 우려', -10]);
     if (renewing) parts.push(['관례', 5]);
     if (N.rel < T.minRel) parts.push([`최소 관계 ${T.minRel}`, -50]);
     const total = parts.reduce((a, p) => a + p[1], 0);
     return { parts, total };
+  }
+
+  /* ── 외교 분쟁·전쟁 ───────────────────── */
+  function initWar(S) {
+    S.wars = S.wars || []; S.plays = S.plays || []; S.aiWars = S.aiWars || [];
+    S.mob = S.mob || 0; S.mobF = S.mobF || 0; S.infamy = S.infamy || 0;
+    S.truce = S.truce || {}; S.lost = S.lost || []; S.reps = S.reps || []; S.warSeq = S.warSeq || 1;
+    if (!S.aiRel) {
+      S.aiRel = {};
+      const ks = Object.keys(NATIONS);
+      for (const a of ks) for (const b of ks) if (a < b) S.aiRel[a + ':' + b] = aiRelBase(a, b);
+    }
+    for (const n in S.nations) {
+      const N = S.nations[n];
+      if (N.navy == null) N.navy = Math.max(20, (S.stats && S.stats.navy) || 0) * (NATIONS[n].navyX || 1);
+      if (N.mob == null) N.mob = 0;
+    }
+  }
+  const pairKey = (a, b) => a < b ? a + ':' + b : b + ':' + a;
+  function aiRelBase(a, b) { const v = AI_REL[a + ':' + b]; return v != null ? v : (AI_REL[b + ':' + a] || 0); }
+  const aiRelOf = (S, a, b) => (S.aiRel || {})[pairKey(a, b)] || 0;
+  const aiWarOf = (S, n) => (S.aiWars || []).find(w => w.a === n || w.b === n);
+  const warWith = (S, n) => (S.wars || []).find(w => w.foe === n || w.foeAllies.includes(n));
+  const enemyOf = (S, n) => !!warWith(S, n);
+  const allyIn = (S, n) => (S.wars || []).some(w => w.ourAllies.includes(n)) || (S.plays || []).some(p => p.ourAllies.includes(n));
+  const hotNation = (S, n) => !!(enemyOf(S, n) || allyIn(S, n) || aiWarOf(S, n) || (S.plays || []).some(p => p.foe === n || p.foeAllies.includes(n)));
+  function ourPower(S) { const st = S.stats || {}; return (st.army || 0) + (st.mobPower || 0); }
+  function foePower(S, n, mob) { const N = S.nations[n]; return N.army * (1 + (mob == null ? (N.mob || 0) : mob)); }
+  // 분쟁·전쟁에서 양쪽 전력(동맹 포함, 방어하는 쪽 가산)
+  function sides(S, x) {
+    let us = ourPower(S), them = foePower(S, x.foe);
+    for (const a of x.ourAllies || []) us += S.nations[a].army * (1 + (S.nations[a].mob || 0)) * 0.5;
+    for (const a of x.foeAllies || []) them += S.nations[a].army * (1 + (S.nations[a].mob || 0)) * 0.6;
+    const weDefend = x.attacker ? x.attacker === 'foe' : x.by !== 'me';
+    if (weDefend) us *= 1.1 + M2(S, 'defBonus'); else them *= 1.1;
+    return { us, them };
+  }
+  function navies(S, x) {
+    let ours = (S.stats && S.stats.navy) || 0, theirs = S.nations[x.foe].navy;
+    for (const a of x.ourAllies || []) ours += S.nations[a].navy * 0.5;
+    for (const a of x.foeAllies || []) theirs += S.nations[a].navy * 0.5;
+    return { ours, theirs };
+  }
+  // 상대가 물러서려면 필요한 전력비(우리/상대)
+  function backNeed(S, p) {
+    const D = NATIONS[p.foe];
+    return 1.5 + D.temper * 0.6 + ({ annex: 0.6, concession: 0.25, open_market: 0.2, reparations: 0.1, humiliate: -0.2, reclaim: 0.1 }[p.goal] || 0);
+  }
+  function peaceAccept(S, w, kind) {
+    const bonus = M2(S, 'peaceAccept'), G = WAR_GOALS[w.goal];
+    if (kind === 'surrender') return { ok: true, need: 0 };
+    if (kind === 'white') { const v = w.score + w.foeExh * 0.4 + bonus; return { ok: v >= 15, need: 15, v: Math.round(v) }; }
+    const v = w.score + w.foeExh * 0.3 + bonus;
+    return { ok: v >= G.score, need: G.score, v: Math.round(v) };
+  }
+  function mediateChance(S, w) { return clamp(0.2 + (8 - (S.rank || 8)) * 0.05 + (S.prestige || 0) / 300 + Math.min(S.nations[w.a].rel, S.nations[w.b].rel) / 400, 0.05, 0.8); }
+  function canPlay(S, n, goal, joining) {
+    const N = S.nations[n], G = WAR_GOALS[goal];
+    if (!G || !N) return { ok: false, why: '알 수 없는 요구' };
+    if ((S.wars || []).length || (S.plays || []).length) return { ok: false, why: '이미 진행 중인 분쟁이나 전쟁이 있습니다' };
+    if ((S.truce[n] || 0) > S.week) return { ok: false, why: `휴전 중입니다 (~${dateOf(S.truce[n]).y}년)` };
+    if (N.treaties.alliance || N.treaties.defense || N.treaties.nonaggr) return { ok: false, why: '동맹·방위·불가침 조약을 먼저 파기해야 합니다' };
+    if (!joining && N.rel > 20) return { ok: false, why: '관계가 너무 좋습니다 (20 이하일 때 가능)' };
+    if (!joining && aiWarOf(S, n)) return { ok: false, why: '이미 다른 나라와 전쟁 중입니다 — 전쟁 탭에서 참전할 수 있습니다' };
+    if (goal === 'reclaim' && !S.lost.some(l => l.to === n)) return { ok: false, why: '이 나라에 빼앗긴 지역이 없습니다' };
+    if (goal === 'annex' && S.week < 104) return { ok: false, why: '아직 정세가 안정되지 않았습니다 (1842년부터)' };
+    return { ok: true };
+  }
+  // 분쟁에 끼어들 나라들
+  function playAllies(S, foe, weAttack) {
+    const ours = [], theirs = [];
+    for (const x in S.nations) {
+      if (x === foe || enemyOf(S, x) || aiWarOf(S, x)) continue;
+      const X = S.nations[x], T = X.treaties, rf = aiRelOf(S, foe, x);
+      if (T.alliance && (!weAttack || X.rel >= 50)) { ours.push(x); continue; }
+      if (T.defense && !weAttack) { ours.push(x); continue; }
+      if (rf >= 40 && X.rel < 25 && rnd() < 0.6) theirs.push(x);
+      else if (rf <= -45 && X.rel >= 30 && rnd() < 0.45) ours.push(x);
+      else if (S.infamy > 50 && X.rel < 0 && rnd() < (S.infamy - 50) / 80) theirs.push(x);   // 악명이 높으면 포위망
+    }
+    return { ours, theirs };
+  }
+  // 상대가 우리에게 걸 요구
+  function aiGoal(S, n) {
+    const D = NATIONS[n], ratio = foePower(S, n, 0.6 + D.temper * 0.6) / Math.max(1, ourPower(S));
+    if (ratio > 2 && D.temper >= 0.5 && S.regions.length > 5 && S.week > 520 && rnd() < 0.5) return 'annex';
+    if (S.lost.some(l => l.to === n) && rnd() < 0.3) return 'humiliate';
+    return ['reparations', 'humiliate', 'open_market'][Math.floor(rnd() * 3)];
+  }
+  // 전선에 가까운(빼앗길 위험이 있는) 지역: 그 나라에서 편입한 곳, 없으면 수도가 아닌 곳 중 자원이 많은 곳
+  function frontRegion(S, n) {
+    const RG = S.regions;
+    let i = RG.findIndex(g => g.from === n);
+    if (i >= 0) return i;
+    let best = -1, bs = -1;
+    RG.forEach((g, k) => {
+      if (g.traits.includes('capital')) return;
+      const v = Object.values(g.res).reduce((a, b) => a + b, 0) + g.pop / 5e5 + rnd() * 6;
+      if (v > bs) { bs = v; best = k; }
+    });
+    return best;
+  }
+  function startWar(S, p, attacker) {
+    for (const x of [p.foe].concat(p.foeAllies)) {
+      const X = S.nations[x];
+      for (const t in X.treaties) { if (t === 'loan') continue; delete X.treaties[t]; }
+      X.improving = false;
+    }
+    const w = { id: p.id, foe: p.foe, foeAllies: p.foeAllies.slice(), ourAllies: p.ourAllies.slice(), attacker,
+      goal: attacker === 'me' ? p.goal : (S.lost.some(l => l.to === p.foe) ? 'reclaim' : 'reparations'),
+      theirGoal: attacker === 'me' ? (p.theirGoal || aiGoal(S, p.foe)) : p.goal,
+      front: p.front || 0, score: 0, exh: 0, foeExh: 0, weeks: 0, start: S.week, cas: 0, foeCas: 0, occ: 0, occReg: frontRegion(S, p.foe), joined: p.joined || null };
+    S.wars.push(w);
+    const allies = w.ourAllies.length ? ` 우리 편: ${w.ourAllies.map(a => NATIONS[a].name).join(', ')}.` : '';
+    const foes = w.foeAllies.length ? ` 상대 편: ${w.foeAllies.map(a => NATIONS[a].name).join(', ')}.` : '';
+    log(S, 'dip', `⚔ ${NATIONS[p.foe].name}과(와) 전쟁이 시작됐습니다! 우리 목표: ${WAR_GOALS[w.goal].name}, 상대 목표: ${WAR_GOALS[w.theirGoal].name}.${allies}${foes}`, 'bad');
+    if (!S.mob) log(S, 'dip', '동원령을 내리지 않았습니다. 전쟁 탭에서 동원 수준을 정하세요.', 'warn');
+    return w;
+  }
+  function playsTick(S) {
+    for (const p of S.plays.slice()) {
+      if (S.week < p.until) continue;
+      S.plays = S.plays.filter(x => x !== p);
+      const { us, them } = sides(S, p), D = NATIONS[p.foe], ratio = us / Math.max(1, them);
+      if (p.by === 'me') {
+        if (ratio >= backNeed(S, p) * (0.9 + rnd() * 0.2)) {
+          log(S, 'dip', `${D.name}이(가) 물러서 ${WAR_GOALS[p.goal].name} 요구를 받아들였습니다. (전력비 ×${ratio.toFixed(2)})`, 'good');
+          applyGoal(S, p.foe, p.goal, true);
+          S.truce[p.foe] = S.week + TRUCE_WEEKS; S.prestige += 5;
+        } else startWar(S, p, 'me');
+      } else if (ratio >= (1.2 + D.temper * 0.3) * (0.9 + rnd() * 0.2)) {
+        S.prestige += 10; S.nations[p.foe].rel -= 5; S.truce[p.foe] = S.week + 104;
+        log(S, 'dip', `${D.name}이(가) 우리의 결의 앞에 요구를 거둬들였습니다. 위신 +10 (전력비 ×${ratio.toFixed(2)})`, 'good');
+      } else startWar(S, p, 'foe');
+      if (!S.wars.length && !S.plays.length && S.mob) { S.mob = 0; log(S, 'dip', '분쟁이 끝나 동원을 해제합니다.', ''); }
+    }
+  }
+  function fight(S, w) {
+    const st = S.stats, N = S.nations[w.foe], D = NATIONS[w.foe];
+    w.weeks++;
+    const { us, them } = sides(S, w);
+    w.us = us; w.them = them;
+    w.front = clamp(w.front + 3 * (us - them) / Math.max(1, us + them) + (rnd() - 0.5) * 1.6, -100, 100);
+    // 해상 봉쇄
+    const nv = navies(S, w), bk = 1 + M(S, 'blockade');
+    w.navy = nv;
+    w.blockUs = nv.theirs > nv.ours ? clamp(1 - nv.ours / Math.max(1, nv.theirs), 0, 0.85) : 0;
+    w.blockThem = nv.ours > nv.theirs ? clamp((1 - nv.theirs / Math.max(1, nv.ours)) * bk, 0, 0.85) : 0;
+    w.score = clamp(w.front * 0.75 + (w.blockThem - w.blockUs) * 20, -100, 100);
+    // 사상자: 동원병과 상비군이 싸운다
+    const engaged = (st.mobilized || 0) + (st.soldiers || 0);
+    const cas = engaged * 0.0025 * (0.5 + them / Math.max(1, us + them)) * Math.max(0.2, 1 - M(S, 'casRed'));
+    w.cas += cas;
+    if (cas > 0 && S.pop > 0) scalePop(S, 1 - cas / S.pop);
+    w.foeCas += cas * clamp(Math.sqrt(us / Math.max(1, them)), 0.5, 2);
+    N.army *= 1 - 0.0012 * (0.5 + us / Math.max(1, us + them));
+    N.gdp *= 1 - (0.03 + w.blockThem * 0.06) / 52;
+    for (const a of w.ourAllies) S.nations[a].army *= 0.9995;
+    // 전쟁 피로
+    const exR = Math.max(0.3, 1 - M(S, 'exhRed'));
+    w.exh = clamp(w.exh + (0.12 + S.mob * 0.03 + Math.max(0, -w.front) * 0.004 + w.blockUs * 0.15 + ((st.mobSupply == null ? 1 : st.mobSupply) < 0.6 && S.mob ? 0.12 : 0) + (S.treasury < -(st.credit || 0) ? 0.1 : 0)) * exR, 0, 100);
+    w.foeExh = clamp(w.foeExh + (0.12 + (N.mob || 0) * 0.05 + Math.max(0, w.front) * 0.004 + w.blockThem * 0.15) * (1 - D.temper * 0.3) * (w.foeAllies.length ? 0.85 : 1), 0, 100);
+    // 공세가 진척이 없으면 공격한 쪽이 더 빨리 지친다
+    if (w.attacker === 'foe' && w.front > -10) w.foeExh = Math.min(100, w.foeExh + 0.1);
+    if (w.attacker === 'me' && w.front < 10) w.exh = Math.min(100, w.exh + 0.1 * exR);
+    // 전선이 밀리면 지역이 점령된다
+    w.occ = w.front < -15 ? clamp((-w.front - 15) / 70, 0, 0.6) : 0;
+    if (w.occ > 0 && w.weeks % 13 === 0 && S.regions[w.occReg]) log(S, 'dip', `${S.regions[w.occReg].name} 일부가 적에게 점령돼 생산이 ${Math.round(w.occ * 100)}% 줄었습니다.`, 'bad');
+    // 끝내기
+    if (w.exh >= 100) return endWar(S, w, w.score < 0 ? 'lose' : 'white', '전쟁 피로가 한계에 이르러');
+    if (w.foeExh >= 100) return endWar(S, w, w.score >= 0 ? 'win' : 'white', `${D.name}이(가) 지쳐 무너지며`);
+    if (S.pending) return;
+    const tg = WAR_GOALS[w.theirGoal];
+    if (w.weeks % 4 === 0 && w.score <= -tg.score + w.exh * 0.3) {
+      S.pending = { id: 'peace_demand', war: w.id, title: '강화 요구', text: `${D.name}이(가) 강화 조건으로 ${tg.name}(${tg.desc})을(를) 요구합니다. 전쟁 점수 ${Math.round(w.score)}, 우리 전쟁 피로 ${Math.round(w.exh)}%.`,
+        opts: [{ t: `받아들인다 (${tg.name})`, fx: 'peace_yield' }, { t: '거부하고 계속 싸운다', fx: 'none' }] };
+    } else if (w.weeks % 6 === 0 && w.foeExh > 55 && w.score > -10 && w.score < WAR_GOALS[w.goal].score) {
+      S.pending = { id: 'peace_offer', war: w.id, title: '백지 평화 제안', text: `지친 ${D.name}이(가) 아무 조건 없이 전쟁을 끝내자고 제안합니다. 전쟁 점수 ${Math.round(w.score)}, 상대 피로 ${Math.round(w.foeExh)}%.`,
+        opts: [{ t: '받아들인다 (백지 평화)', fx: 'peace_white' }, { t: '거부하고 목표를 끝까지 노린다', fx: 'none' }] };
+    }
+  }
+  function endWar(S, w, how, why) {
+    S.wars = S.wars.filter(x => x !== w);
+    const D = NATIONS[w.foe], pre = why ? why + ' ' : '';
+    if (how === 'win') { log(S, 'dip', `🏳 ${pre}${D.name}이(가) 항복했습니다! ${WAR_GOALS[w.goal].name}을(를) 얻어 냈습니다.`, 'good'); applyGoal(S, w.foe, w.goal, true, w); S.prestige += 10; }
+    else if (how === 'lose') { log(S, 'dip', `🏳 ${pre}${D.name}에게 패했습니다. ${WAR_GOALS[w.theirGoal].name}을(를) 내줍니다.`, 'bad'); applyGoal(S, w.foe, w.theirGoal, false, w); S.prestige -= 10; }
+    else log(S, 'dip', `🕊 ${pre}${D.name}과(와) 백지 평화로 전쟁을 끝냈습니다.`, '');
+    for (const n of [w.foe].concat(w.foeAllies)) { S.truce[n] = S.week + TRUCE_WEEKS; S.nations[n].rel = Math.min(S.nations[n].rel, -20); }
+    for (const a of w.ourAllies) { S.nations[a].rel = Math.min(100, S.nations[a].rel + 10); S.aiRel[pairKey(a, w.foe)] = Math.min(aiRelOf(S, a, w.foe), -30); }
+    if (w.exh > 30) addTimed(S, 'stability', -w.exh * 0.05, 52, '전쟁의 상처');
+    log(S, 'dip', `전사자 ${fmt(w.cas)}명, 전쟁 기간 ${Math.round(w.weeks / 4.3)}개월.`, '');
+    if (!S.wars.length && !S.plays.length && S.mob) { S.mob = 0; log(S, 'dip', '전쟁이 끝나 동원을 해제합니다.', ''); }
+  }
+  // 요구 실행: weWin이면 우리가 n에게서 얻고, 아니면 n이 우리에게서 얻는다
+  function applyGoal(S, n, goal, weWin, w) {
+    const N = S.nations[n], nm = NATIONS[n].name;
+    if (goal === 'humiliate') {
+      if (weWin) { S.prestige += 20; N.rel -= 10; log(S, 'dip', `${nm}에게 굴욕을 안겼습니다. 위신 +20`, 'good'); }
+      else { S.prestige -= 20; addTimed(S, 'legit', -5, 104, '굴욕'); log(S, 'dip', `${nm}에게 굴욕을 당했습니다. 위신 −20, 정당성 −5`, 'bad'); }
+    } else if (goal === 'reparations') {
+      const amt = (weWin ? N.gdp : S.stats.gdp) * 0.008 / 52;
+      S.reps.push({ n, dir: weWin ? 'in' : 'out', amt, until: S.week + 260 });
+      log(S, 'dip', weWin ? `${nm}이(가) 5년간 매주 £${fmt(amt)}을(를) 배상합니다.` : `${nm}에 5년간 매주 £${fmt(amt)}을(를) 배상해야 합니다.`, weWin ? 'good' : 'bad');
+    } else if (goal === 'open_market') {
+      N.openMkt = { side: weWin ? 'us' : 'them', until: S.week + 520 };
+      N.treaties.trade = { since: S.week, until: S.week + 520, renew: false, forced: true };
+      log(S, 'dip', weWin ? `${nm} 시장이 10년간 우리 상품에 무관세로 열렸습니다.` : `10년간 ${nm} 상품에 관세를 매길 수 없게 됐습니다 (산업 자본가 불만).`, weWin ? 'good' : 'bad');
+    } else if (goal === 'concession') {
+      if (weWin) { N.conc = S.week + 520; log(S, 'dip', `${nm}의 원자재 이권을 얻었습니다. 10년간 원자재를 2배까지 15% 싸게 들여옵니다.`, 'good'); }
+      else { S.prestige -= 10; S.reps.push({ n, dir: 'out', amt: S.stats.gdp * 0.004 / 52, until: S.week + 260 }); }
+    } else if (goal === 'annex') {
+      if (weWin) addRegionFrom(S, n); else loseRegion(S, n, w && w.occReg);
+    } else if (goal === 'reclaim') {
+      if (weWin) { if (!restoreRegion(S, n)) S.prestige += 10; }
+      else { S.prestige -= 10; }
+    }
+  }
+  function resetRegionCaches(S) { delete S._wpR; delete S._infraR; delete S._unempR; delete S._churchEduR; }
+  function addRegionFrom(S, n) {
+    const N = S.nations[n], R = N.res || {}, r = REGION_GEN.rng(Math.floor(rnd() * 1e9));
+    const top = Object.keys(R).filter(k => k !== 'oil').sort((a, b) => R[b] - R[a])[0];
+    const terr = { plantation: 'tropical', fish: 'coast', coal: 'hills', iron: 'mountains', forest: 'forest', arable: 'plains', sulfur: 'plateau', lead: 'hills', gold: 'mountains' }[top] || 'plains';
+    const T = TERRAINS[terr], res = {};
+    for (const k in T.res) res[k] = Math.round((T.res[k][0] + r() * (T.res[k][1] - T.res[k][0])) * clamp(R[k] == null ? 1 : R[k], 0.3, 2));
+    const used = new Set(S.regions.map(g => g.name));
+    let name;
+    for (let k = 0; k < 30; k++) { name = REGION_SYL.a[Math.floor(r() * REGION_SYL.a.length)] + REGION_SYL.b[Math.floor(r() * REGION_SYL.b.length)] + ' ' + REGION_SYL.suffix[terr][Math.floor(r() * 2)]; if (!used.has(name)) break; }
+    const i = S.regions.length;
+    const pop = Math.min(S.pop * 0.12, NATIONS[n].pop * (N.popMul || 1) * 0.03);
+    const g = { id: i, name, terrain: terr, coastal: !!T.coastal, traits: ['annexed'], res, pop, lit: clamp(S.literacy * 0.6 + r() * 0.05, 0.08, 0.6),
+      oilPot: (R.oil || 0) > 1 ? Math.round(2 + R.oil * 2) : 0, x: i % 4, y: Math.floor(i / 4), focus: false, annexed: S.week, from: n };
+    const nf = NATION_FAITH[n] || 'state';
+    g.faith = {}; for (const f in FAITHS) g.faith[f] = f === nf ? 0.7 : 0.3 / (Object.keys(FAITHS).length - 1);
+    S.regions.push(g);
+    resetRegionCaches(S); syncRegions(S); faithNational(S);
+    N.gdp *= 0.93; N.army *= 0.95; N.popMul = (N.popMul || 1) * 0.97;
+    log(S, 'dip', `🗺 ${NATIONS[n].name}에게서 ${name}(${T.name}, 인구 ${fmt(pop)})을(를) 할양받았습니다. 10년간 '편입 지역'으로 불안정합니다.`, 'good');
+    return g;
+  }
+  function loseRegion(S, n, idx) {
+    const RG = S.regions;
+    let i = idx != null && RG[idx] && !RG[idx].traits.includes('capital') ? idx : frontRegion(S, n);
+    if (RG.length <= 3 || i < 0) { applyGoal(S, n, 'reparations', false); return; }
+    const g = RG[i], kept = {};
+    for (const id in S.b) {
+      const b = S.b[id], lv = b.rl[i] || 0;
+      if (lv) {
+        kept[id] = lv;
+        if (b.fin && b.levels) { b.fin.debt *= (b.levels - lv) / b.levels; b.fin.cash *= (b.levels - lv) / b.levels; }
+        b.levels -= lv; if (b.fin) b.fin.lv = b.levels; if (b.stateLv > b.levels) b.stateLv = b.levels;
+      }
+      const nrl = {};
+      for (const k in b.rl) { const j = +k; if (j < i) nrl[j] = b.rl[k]; else if (j > i) nrl[j - 1] = b.rl[k]; }
+      b.rl = nrl;
+    }
+    const fixQ = Q => Q.filter(q => q.r !== i).map(q => { if (q.r != null && q.r > i) q.r--; return q; });
+    S.queue = fixQ(S.queue); S.privQueue = fixQ(S.privQueue);
+    S.devs = S.devs.filter(d => d.reg !== i); for (const d of S.devs) if (d.reg > i) d.reg--;
+    S.missions = (S.missions || []).filter(m => m.reg !== i); for (const m of S.missions) if (m.reg > i) m.reg--;
+    for (const w of S.wars) if (w.occReg != null) { if (w.occReg === i) w.occReg = frontRegion(S, w.foe); else if (w.occReg > i) w.occReg--; }
+    RG.splice(i, 1);
+    RG.forEach((x, k) => { x.id = k; x.x = k % 4; x.y = Math.floor(k / 4); });
+    if (S._sectReg != null) S._sectReg = 0;
+    resetRegionCaches(S); syncRegions(S); faithNational(S);
+    S.lost.push({ to: n, week: S.week, region: g, rl: kept });
+    const N = S.nations[n]; N.gdp *= 1.04; N.popMul = (N.popMul || 1) * 1.01;
+    const nb = Object.values(kept).reduce((a, b) => a + b, 0);
+    log(S, 'dip', `🗺 ${g.name}을(를) ${NATIONS[n].name}에 빼앗겼습니다 (인구 ${fmt(g.pop)}, 건물 ${nb}레벨). 실지 회복 전쟁으로 되찾을 수 있습니다.`, 'bad');
+  }
+  function restoreRegion(S, n) {
+    const k = S.lost.findIndex(l => l.to === n);
+    if (k < 0) return false;
+    const L = S.lost.splice(k, 1)[0], g = L.region, i = S.regions.length;
+    g.id = i; g.x = i % 4; g.y = Math.floor(i / 4); g.focus = false; delete g.st;
+    S.regions.push(g);
+    for (const id in L.rl) { const b = S.b[id]; if (!b) continue; b.levels += L.rl[id]; b.rl[i] = (b.rl[i] || 0) + L.rl[id]; }
+    resetRegionCaches(S); syncRegions(S); faithNational(S);
+    S.nations[n].gdp *= 0.96;
+    log(S, 'dip', `🗺 ${g.name}을(를) 되찾았습니다! 남아 있던 건물도 돌아왔습니다.`, 'good');
+    return true;
+  }
+  // 상대가 먼저 요구를 걸어온다(국경 위기)
+  function aiDemand(S) {
+    if (S.wars.length || S.plays.length) return null;
+    const P = Math.max(1, ourPower(S));
+    const foes = Object.keys(S.nations).filter(n => {
+      const N = S.nations[n], T = N.treaties;
+      return !T.nonaggr && !T.alliance && !T.defense && N.rel < S.infamy * 0.4 && !((S.truce[n] || 0) > S.week) && !aiWarOf(S, n)
+        && foePower(S, n, 0.6 + NATIONS[n].temper * 0.6) >= P * (1.2 - Math.min(0.4, S.infamy / 100));
+    });
+    if (!foes.length) return null;
+    const wt = foes.map(n => NATIONS[n].temper * clamp(foePower(S, n, 1) / P, 0.3, 3) * (1 + Math.max(0, -S.nations[n].rel) / 50));
+    let x = rnd() * wt.reduce((a, b) => a + b, 0), n = foes[0];
+    for (let k = 0; k < foes.length; k++) { x -= wt[k]; if (x <= 0) { n = foes[k]; break; } }
+    const goal = aiGoal(S, n), G = WAR_GOALS[goal];
+    S._demand = { n, goal };
+    return { id: 'demand', title: '외교 분쟁', text: `${NATIONS[n].name}이(가) ${G.name}을(를) 요구합니다 — ${G.desc}. 거부하면 ${PLAY_WEEKS}주 동안 대치하고, 그사이 우리 전력이 충분하지 않으면 전쟁이 납니다. 상대 동원 전력 약 ${Math.round(foePower(S, n, 0.6 + NATIONS[n].temper * 0.6))}, 우리 상비군 ${Math.round(S.stats.army || 0)}.`,
+      opts: [{ t: `요구를 들어준다 (${G.name}, 위신 −5)`, fx: 'demand_yield' }, { t: '거부한다 (대치 시작 — 동원과 동맹을 준비)', fx: 'demand_resist' }] };
+  }
+  function aiWarsTick(S) {
+    for (const k in S.aiRel) { const [a, b] = k.split(':'); S.aiRel[k] = clamp(S.aiRel[k] + (aiRelBase(a, b) - S.aiRel[k]) * 0.003 + (rnd() - 0.5) * 0.9, -100, 100); }
+    if (S.week % 4 === 0 && S.aiWars.length < 2) {
+      for (const k in S.aiRel) {
+        const [a, b] = k.split(':');
+        if (S.aiRel[k] > -30 || hotNation(S, a) || hotNation(S, b)) continue;
+        if (rnd() < 0.02 * (NATIONS[a].temper + NATIONS[b].temper) * (-S.aiRel[k] - 25) / 50) {
+          S.aiWars.push({ id: S.warSeq++, a, b, front: 0, start: S.week, until: S.week + 52 + Math.floor(rnd() * 150) });
+          log(S, 'dip', `⚔ ${NATIONS[a].name}과(와) ${NATIONS[b].name} 사이에 전쟁이 터졌습니다! 군수품 국제 가격이 오르고 두 나라와의 무역이 줄어듭니다. 전쟁 탭에서 중재하거나 참전할 수 있습니다.`, 'warn');
+          break;
+        }
+      }
+    }
+    for (const w of S.aiWars.slice()) {
+      const A = S.nations[w.a], B = S.nations[w.b];
+      const pa = A.army * (1 + A.mob), pb = B.army * (1 + B.mob);
+      w.front = clamp(w.front + 3 * (pa - pb) / Math.max(1, pa + pb) + (rnd() - 0.5) * 2, -100, 100);
+      A.army *= 0.9993; B.army *= 0.9993; A.gdp *= 1 - 0.025 / 52; B.gdp *= 1 - 0.025 / 52;
+      if (Math.abs(w.front) >= 60 || S.week >= w.until) endAiWar(S, w);
+    }
+  }
+  function endAiWar(S, w, mediated) {
+    S.aiWars = S.aiWars.filter(x => x !== w);
+    const win = mediated ? null : w.front >= 15 ? w.a : w.front <= -15 ? w.b : null;
+    if (win) {
+      const lose = win === w.a ? w.b : w.a, Wn = S.nations[win], L = S.nations[lose], t = L.gdp * 0.03;
+      Wn.gdp += t; L.gdp -= t; L.army *= 0.9;
+      log(S, 'dip', `${NATIONS[win].name}이(가) ${NATIONS[lose].name}과(와)의 전쟁에서 이겼습니다.`, '');
+    } else log(S, 'dip', `${NATIONS[w.a].name}과(와) ${NATIONS[w.b].name}의 전쟁이 ${mediated ? '우리 중재로' : ''} 백지 평화로 끝났습니다.`, mediated ? 'good' : '');
+    S.aiRel[pairKey(w.a, w.b)] = -20;
+  }
+  function warTick(S) {
+    S.infamy = Math.max(0, S.infamy - 0.08 * (1 + M(S, 'infamyDecay')));
+    for (const n in S.nations) {
+      const N = S.nations[n], D = NATIONS[n];
+      const tgt = hotNation(S, n) ? 0.6 + D.temper * 0.6 : 0;
+      N.mob = clamp((N.mob || 0) + clamp(tgt - (N.mob || 0), -0.05, 0.08), 0, 1.5);
+      N.navy *= 1 + (0.01 + D.growth * 0.4 + (rnd() - 0.5) * 0.004) / 52;
+      if (N.openMkt && N.openMkt.until <= S.week) delete N.openMkt;
+    }
+    playsTick(S);
+    for (const w of S.wars.slice()) fight(S, w);
+    aiWarsTick(S);
+    S.reps = S.reps.filter(r => r.until > S.week);
+    for (const g of S.regions) if (g.annexed != null && S.week - g.annexed >= 520) {
+      g.traits = g.traits.filter(t => t !== 'annexed'); delete g.annexed;
+      log(S, 'pol', `${g.name}이(가) 나라에 완전히 통합됐습니다.`, 'good');
+    }
+    // 악명이 높으면 이웃들이 먼저 요구를 걸어온다
+    if (!S.pending && S.infamy > 40 && rnd() < (S.infamy - 40) * 0.0002) { const p = aiDemand(S); if (p) { S.pending = p; log(S, 'event', '사건: 외교 분쟁', 'warn'); } }
   }
 
   /* ── 사건 ─────────────────────────────── */
@@ -1577,6 +1980,8 @@ const SIM = (() => {
     openMigration: S => S.laws.migration === 'open',
     hasRail: S => S.b.railway.levels > 0,
     crisisOk: S => S.week > 150,
+    atWar: S => (S.wars || []).length > 0,
+    warWeary: S => (S.wars || []).some(w => w.exh > 35),
     intelAngry: S => (S.approval.intelligentsia || 0) <= -3,
     bigGap: S => (S.disparity || 0) > 0.45 && S.week > 100,
     notSecularHeavy: S => S.faithNat && (S.faithNat.secular || 0) < 0.4,
@@ -1639,6 +2044,22 @@ const SIM = (() => {
     trust_keep(S) { S.stability -= 4; addTimed(S, 'ig_industrialists', 1.5, 52, '독점 옹호'); addTimed(S, 'ig_petite', -1.5, 52, '독점 옹호'); },
     ipo_yes(S) { S.pool += weeklyRev(S) * 5; },
     ipo_no(S) { S.stability += 1; },
+    // 외교 분쟁·전쟁
+    demand_yield(S) { const d = S._demand; if (!d) return; applyGoal(S, d.n, d.goal, false); S.prestige -= 5; S.truce[d.n] = S.week + 104; delete S._demand; },
+    demand_resist(S) {
+      const d = S._demand; if (!d) return;
+      const al = playAllies(S, d.n, false);
+      S.plays.push({ id: S.warSeq++, by: d.n, foe: d.n, goal: d.goal, until: S.week + PLAY_WEEKS, start: S.week, ourAllies: al.ours, foeAllies: al.theirs });
+      S.nations[d.n].rel = Math.max(-100, S.nations[d.n].rel - 10);
+      log(S, 'dip', `${NATIONS[d.n].name}의 요구를 거부했습니다. ${PLAY_WEEKS}주 대치가 시작됩니다.${al.ours.length ? ' 우리 편: ' + al.ours.map(a => NATIONS[a].name).join(', ') + '.' : ''}${al.theirs.length ? ' 상대 편: ' + al.theirs.map(a => NATIONS[a].name).join(', ') + '.' : ''}`, 'warn');
+      delete S._demand;
+    },
+    peace_yield(S) { const w = S.wars.find(x => x.id === S.pending.war); if (w) endWar(S, w, 'lose'); },
+    peace_white(S) { const w = S.wars.find(x => x.id === S.pending.war); if (w) endWar(S, w, 'white'); },
+    war_bonds(S) { S.treasury += weeklyRev(S) * 8; addTimed(S, 'interest', 0.005, 260, '전쟁 채권'); },
+    war_tax(S) { S.treasury += weeklyRev(S) * 4; S.stability -= 3; },
+    peace_repress(S) { S.stability -= 2; addTimed(S, 'ig_intelligentsia', -3, 52, '반전 운동 탄압'); for (const w of S.wars) w.exh = Math.max(0, w.exh - 5); },
+    peace_listen(S) { addTimed(S, 'legit', 3, 52, '반전 여론 수용'); for (const w of S.wars) w.exh = Math.min(100, w.exh + 5); },
     // 외교 제안
     prop_accept(S) { const p = S.pending; signTreaty(S, p.nation, p.treaty); },
     prop_decline(S) { const p = S.pending; S.nations[p.nation].rel -= 5; }
@@ -1667,10 +2088,9 @@ const SIM = (() => {
         r -= e.w;
         if (r <= 0) {
           if (e.id === 'crisis') {
-            const foes = Object.keys(S.nations).filter(n => !S.nations[n].treaties.nonaggr && !S.nations[n].treaties.alliance && S.nations[n].rel < 30);
-            if (!foes.length) break;
-            S.crisisFoe = foes[Math.floor(rnd() * foes.length)];
-            S.pending = { id: e.id, title: e.title, text: `${NATIONS[S.crisisFoe].name}이(가) 국경 지역 양보를 요구합니다. 상대 군사력 약 ${Math.round(S.nations[S.crisisFoe].army)}, 우리 ${Math.round(S.stats.army)}.`, opts: e.opts };
+            const p = aiDemand(S);
+            if (!p) break;
+            S.pending = p;
           } else if (e.id === 'sectarian') {
             const i = S.regions.reduce((m, g, k) => (g.tension || 0) > (S.regions[m].tension || 0) ? k : m, 0), g = S.regions[i];
             S._sectReg = i;
@@ -1686,7 +2106,7 @@ const SIM = (() => {
       const cands = [];
       for (const n in S.nations) {
         const N = S.nations[n];
-        if (N.rel < 15 || N.embargo || N.aiEmbargo) continue;
+        if (N.rel < 15 || N.embargo || N.aiEmbargo || enemyOf(S, n)) continue;
         for (const t of ['trade', 'research', 'nonaggr', 'investment', 'defense']) {
           if (N.treaties[t] || !known(S, TREATIES[t].unlock) || N.rel < TREATIES[t].minRel) continue;
           cands.push([n, t]);
@@ -1894,6 +2314,63 @@ const SIM = (() => {
       rt.level += d;
       if (rt.level <= 0) S.routes = S.routes.filter(r => r !== rt);
     },
+    setMob(S, v) { S.mob = clamp(v | 0, 0, MOBILIZATION.length - 1); },
+    startPlay(S, n, goal) {
+      const c = canPlay(S, n, goal);
+      if (!c.ok) return c;
+      const G = WAR_GOALS[goal], N = S.nations[n], al = playAllies(S, n, true);
+      S.plays.push({ id: S.warSeq++, by: 'me', foe: n, goal, until: S.week + PLAY_WEEKS, start: S.week, ourAllies: al.ours, foeAllies: al.theirs, theirGoal: aiGoal(S, n) });
+      S.infamy += G.infamy; N.rel = Math.max(-100, N.rel - 20); N.improving = false;
+      for (const x in S.nations) if (x !== n) S.nations[x].rel -= G.infamy * 0.3;
+      log(S, 'dip', `${NATIONS[n].name}에 ${G.name}을(를) 요구하는 외교 분쟁을 시작했습니다 (악명 +${G.infamy}). ${PLAY_WEEKS}주 뒤 상대가 물러서지 않으면 전쟁입니다.${al.ours.length ? ' 우리 편: ' + al.ours.map(a => NATIONS[a].name).join(', ') + '.' : ''}${al.theirs.length ? ' 상대 편: ' + al.theirs.map(a => NATIONS[a].name).join(', ') + '.' : ''}`, 'warn');
+      return { ok: true };
+    },
+    backDown(S, id) {
+      const p = S.plays.find(x => x.id === id);
+      if (!p) return;
+      S.plays = S.plays.filter(x => x !== p);
+      if (p.by === 'me') { S.prestige -= 10; log(S, 'dip', `${NATIONS[p.foe].name}과(와)의 분쟁에서 물러섰습니다. 위신 −10`, 'warn'); }
+      else { applyGoal(S, p.foe, p.goal, false); S.prestige -= 10; S.truce[p.foe] = S.week + 104; log(S, 'dip', `${NATIONS[p.foe].name}의 요구에 결국 굴복했습니다. 위신 −10`, 'bad'); }
+      if (!S.wars.length && !S.plays.length && S.mob) { S.mob = 0; log(S, 'dip', '분쟁이 끝나 동원을 해제합니다.', ''); }
+    },
+    // 강화 제안: kind = goal(우리 목표), white(백지 평화), surrender(상대 목표 수용)
+    peace(S, id, kind) {
+      const w = S.wars.find(x => x.id === id);
+      if (!w) return { ok: false };
+      const pa = peaceAccept(S, w, kind);
+      if (!pa.ok) { log(S, 'dip', `${NATIONS[w.foe].name}이(가) 강화 제안을 거절했습니다.`, 'warn'); return pa; }
+      endWar(S, w, kind === 'goal' ? 'win' : kind === 'white' ? 'white' : 'lose');
+      return { ok: true };
+    },
+    mediate(S, id) {
+      const w = S.aiWars.find(x => x.id === id);
+      if (!w) return { ok: false };
+      if ((w.medCd || 0) > S.week) return { ok: false, why: '최근에 중재를 시도했습니다' };
+      const cost = weeklyRev(S) * 2;
+      S.treasury -= cost; w.medCd = S.week + 26;
+      if (rnd() < mediateChance(S, w)) {
+        endAiWar(S, w, true); S.prestige += 8;
+        for (const n of [w.a, w.b]) S.nations[n].rel = Math.min(100, S.nations[n].rel + 5);
+        return { ok: true };
+      }
+      for (const n of [w.a, w.b]) S.nations[n].rel -= 2;
+      log(S, 'dip', `${NATIONS[w.a].name}과(와) ${NATIONS[w.b].name}의 중재가 실패했습니다.`, 'warn');
+      return { ok: false, why: '중재 실패' };
+    },
+    joinWar(S, id, side, goal) {
+      const w = S.aiWars.find(x => x.id === id);
+      if (!w || (side !== w.a && side !== w.b)) return { ok: false };
+      const foe = side === w.a ? w.b : w.a;
+      const c = canPlay(S, foe, goal, true);
+      if (!c.ok) return c;
+      S.aiWars = S.aiWars.filter(x => x !== w);
+      const G = WAR_GOALS[goal];
+      S.infamy += Math.round(G.infamy * 0.5);
+      S.nations[side].rel = Math.min(100, S.nations[side].rel + 15);
+      S.nations[foe].rel = Math.min(S.nations[foe].rel, -30);
+      startWar(S, { id: S.warSeq++, foe, goal, ourAllies: [side], foeAllies: [], theirGoal: aiGoal(S, foe), front: (side === w.a ? w.front : -w.front) * 0.5, joined: side }, 'me');
+      return { ok: true };
+    },
     propose(S, n, t) {
       const N = S.nations[n];
       if (N.treaties[t] || !known(S, TREATIES[t].unlock)) return { ok: false };
@@ -1971,7 +2448,8 @@ const SIM = (() => {
     nationScore, dateStr, dateOf, year, fmt, mods, constructionPointCost, creditLimit, clamp, isState,
     scaleBonus, cycleLabel, devCost, canDevelop, ownershipValue,
     rateRange, printMax, inflationTarget, firmOf, initFaith, majorFaith, mainFaith, minorityShare, nationE, tradeCap, homeLevel, resLevel, setupNations, rollProfile, profileTargets, regionCat, regionSum, canBuildIn, bestRegion, resUsedIn, focusCost, setupRegions, syncRegions,
-    companyOf, coThroughput, companySlots, companyFoundCost, canFound, freeIndustries
+    companyOf, coThroughput, companySlots, companyFoundCost, canFound, freeIndustries,
+    initWar, canPlay, backNeed, sides, navies, ourPower, foePower, peaceAccept, mediateChance, enemyOf, aiWarOf, warWith, aiRelOf, playAllies
   };
 })();
 if (typeof module !== 'undefined') module.exports = SIM;
