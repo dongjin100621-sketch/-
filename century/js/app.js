@@ -35,6 +35,8 @@
     for (const id in o.b) if (!o.b[id].rl) o.b[id].rl = {};
     if (!o.profile) o.profile = Object.fromEntries(PROFILE_KEYS.concat(['arable']).map(k => [k, 1]));
     if (!o.nations.albion.res) SIM.setupNations(o);
+    if (o.regions && !o.regions[0].faith) SIM.initFaith(o);
+    if (!o.stock) { o.stock = {}; o._rebaseGdp = true; o._oldGdp = o.stats.gdp; }
     if (!o.policy) { o.policy = { rate: 0.05, print: 0, minWage: 0, works: 0 }; o.rateEff = 0.05; o.inflation = 0.015; o.cpi = 100; o.bubble = 0; o.tariffOv = {}; }
     if (!o.devs) o.devs = []; if (!o.devDone) o.devDone = {};
     if (o.cycPh == null) { o.cycPh = Math.random() * Math.PI * 2; o.cycShock = 0; o.cycle = 0; o.cycLabel = '확장'; }
@@ -87,6 +89,11 @@
     rmetric(d) { V.rMetric = d.v; },
     focus(d) { const r = SIM.A.toggleFocus(S, +d.v); if (!r.ok && r.why) UI.toast(r.why); },
     buildhere(d) { V.buildRegion = +d.v; V.tab = 'build'; scrollTop(); },
+    churchsub(d) { SIM.A.setChurchSub(S, +d.v); },
+    misreg(d) { V.misReg = +d.v; },
+    misfaith(d) { V.misFaith = d.v; },
+    mission() { const r = SIM.A.mission(S, V.misReg, V.misFaith); UI.toast(r.ok ? '선교를 시작했습니다' : r.why); },
+    confiscate() { if (confirm('교회 재산을 몰수할까요? 종교계가 격분하고 안정도가 크게 떨어집니다.')) { const r = SIM.A.confiscate(S); if (!r.ok) UI.toast(r.why); } },
     rate(d) { SIM.A.setRate(S, d.d === 'neutral' ? NEUTRAL_RATE : S.policy.rate + +d.d); },
     policy(d) { const r = SIM.A.setPolicy(S, d.k, +d.v); if (!r.ok) UI.toast(r.why); },
     tariff(d) { SIM.A.cycleTariff(S, d.g); },

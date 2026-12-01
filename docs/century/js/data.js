@@ -355,6 +355,10 @@ const BUILDINGS = {
       { name: '비료', pms: [
         { id: 'phos', name: '인산 비료', in: { sulfur: 14, coal: 5 }, out: { fertilizer: 46 }, jobs: { laborers: 2500, machinists: 600, engineers: 150, clerks: 100, capitalists: 50 } },
         { id: 'nitro', name: '질소 고정', unlock: 'p_nitrogen', in: { electricity: 15, coal: 10 }, out: { fertilizer: 72 }, jobs: { laborers: 2500, machinists: 700, engineers: 250, clerks: 100, capitalists: 50 } }
+      ] },
+      { name: '합성', pms: [
+        { id: 'none', name: '없음' },
+        { id: 'rubber', name: '합성 고무', unlock: 'p_synth_rubber', in: { oil: 10, coal: 4 }, out: { rubber: 24 }, jobs: { laborers: 800, machinists: 300, engineers: 100 } }
       ] }
     ] },
   explosives_f: { name: '폭약 공장', cat: 'heavy', cost: 500, owner: 'capitalists', unlock: 'p_explosives',
@@ -573,6 +577,23 @@ const TECHS = {
   p_concrete:      { name: '철근 콘크리트', tree: 'p', era: 4, req: ['p_open_hearth', 'p_explosives'], desc: '철근 콘크리트 건설', mod: { infra: 10 } },
   p_tractors:      { name: '트랙터',        tree: 'p', era: 5, req: ['p_automobile'], desc: '농업 기계화(트랙터)' },
   p_assembly:      { name: '조립 라인',     tree: 'p', era: 5, req: ['p_automobile', 'p_electricity'], desc: '전기로, 회전식 시추, 공업 생산 +10%, 규모의 경제 한도 +10%p', mod: { prod_ind: 0.1, prod_heavy: 0.1, scaleCap: 0.1 } },
+  p_seed_drill:    { name: '파종기',        tree: 'p', era: 1, req: [], desc: '곡물 생산 +10%', mod: { out_grain: 0.1 } },
+  p_coke:          { name: '코크스 제련',   tree: 'p', era: 1, req: [], desc: '철광석 +10%, 강철 +5%', mod: { out_iron: 0.1, out_steel: 0.05 } },
+  p_water_frame:   { name: '수력 방적기',   tree: 'p', era: 1, req: ['p_lathe'], desc: '의류 +8%, 직물 +5%', mod: { out_clothes: 0.08, out_fabric: 0.05 } },
+  p_drainage:      { name: '배수 개량',     tree: 'p', era: 1, req: ['p_seed_drill'], desc: '곡물 +5%, 자원 개발 비용 −15%', mod: { out_grain: 0.05, devCost: -0.15 } },
+  p_interchangeable:{ name: '호환 부품',    tree: 'p', era: 2, req: ['p_mech_tools'], desc: '공구·소총 +10%', mod: { out_tools: 0.1, out_small_arms: 0.1 } },
+  p_gas_light:     { name: '가스 조명',     tree: 'p', era: 2, req: ['p_steam'], desc: '서비스·기반 시설 생산 +5%, 중산층 생활 수준 +0.3', mod: { prod_srv: 0.05, sol_middle: 0.3 } },
+  p_rotary_press:  { name: '윤전 인쇄기',   tree: 'p', era: 2, req: ['p_steam'], desc: '종이 +12%, 행정력 +5%', mod: { out_paper: 0.12, bureauMult: 0.05 } },
+  p_harvester:     { name: '기계식 수확기', tree: 'p', era: 3, req: ['p_mech_tools', 'p_steel'], desc: '곡물 +10%, 농업 생산 +5%', mod: { out_grain: 0.1, prod_agri: 0.05 } },
+  p_pasteurization:{ name: '저온 살균',     tree: 'p', era: 3, req: ['p_canning'], desc: '식료품 +10%, 식품 부패 −50%, 인구 증가 +0.1%p', mod: { out_groceries: 0.1, spoil: -0.5, growth: 0.001 } },
+  p_rail_signal:   { name: '철도 신호 체계', tree: 'p', era: 3, req: ['p_railways', 'p_telegraph'], desc: '운송 +15%, 인프라 +6', mod: { out_transportation: 0.15, infra: 6 } },
+  p_turbine:       { name: '증기 터빈',     tree: 'p', era: 4, req: ['p_electricity'], desc: '전력 +15%, 수송선 +10%', mod: { out_electricity: 0.15, convoyMult: 0.1 } },
+  p_refrig_ships:  { name: '냉동선',        tree: 'p', era: 4, req: ['p_refrigeration', 'p_steel_ships'], desc: '상대국 무역 여력 +20%, 부패 −30%', mod: { tradeCap: 0.2, spoil: -0.3 } },
+  p_elevator:      { name: '엘리베이터·고층 건물', tree: 'p', era: 4, req: ['p_open_hearth', 'p_electricity'], desc: '서비스·기반 시설 생산 +8%', mod: { prod_srv: 0.08 } },
+  p_electric_light:{ name: '전기 조명',     tree: 'p', era: 4, req: ['p_electricity'], desc: '서비스 +8%, 중산층 생활 수준 +0.5', mod: { out_services: 0.08, sol_middle: 0.5 } },
+  p_sci_mgmt:      { name: '과학적 관리',   tree: 'p', era: 4, req: ['p_electricity', 's_statistics'], desc: '경공업·중공업 생산 +5%', mod: { prod_ind: 0.05, prod_heavy: 0.05 } },
+  p_diesel:        { name: '디젤 기관',     tree: 'p', era: 5, req: ['p_combustion'], desc: '운송 +10%, 수송선 +15%', mod: { out_transportation: 0.1, convoyMult: 0.15 } },
+  p_synth_rubber:  { name: '합성 고무',     tree: 'p', era: 5, req: ['p_rubber', 'p_combustion'], desc: '화학 공장 합성 고무(석유→고무)' },
   p_canal:         { name: '운하 건설',     tree: 'p', era: 1, req: ['p_lathe'], desc: '인프라 +12', mod: { infra: 12 } },
   p_cement:        { name: '포틀랜드 시멘트', tree: 'p', era: 2, req: ['p_steam'], desc: '시멘트 공장, 시멘트 상품' },
   p_telegraph:     { name: '전신',          tree: 'p', era: 2, req: ['p_steam'], desc: '전신국, 행정력 +5%', mod: { bureauMult: 0.05 } },
@@ -600,6 +621,18 @@ const TECHS = {
   s_socialism:     { name: '사회주의',      tree: 's', era: 3, req: ['s_labor'], desc: '계획 경제 법' },
   s_welfare:       { name: '사회 보장',     tree: 's', era: 4, req: ['s_socialism', 's_medicine'], desc: '노령 연금 법' },
   s_suffrage:      { name: '여성 참정권',   tree: 's', era: 4, req: ['s_democracy', 's_mass_media'], desc: '노동 인구 +5%p', mod: { workforce: 0.05 } },
+  s_bookkeeping:   { name: '근대 회계',     tree: 's', era: 1, req: [], desc: '세금 징수 +3%, 기업 대출 가산 금리 −0.5%p', mod: { taxEff: 0.03, firmSpread: -0.005 } },
+  s_statistics:    { name: '국가 통계',     tree: 's', era: 2, req: ['s_civil_service'], desc: '행정력 +10%, 세금 징수 +2%', mod: { bureauMult: 0.1, taxEff: 0.02 } },
+  s_income_tax:    { name: '소득세 행정',   tree: 's', era: 2, req: ['s_economics'], desc: '세금 징수 +4%', mod: { taxEff: 0.04 } },
+  s_limited_liab:  { name: '유한 책임 회사', tree: 's', era: 2, req: ['s_joint_stock'], desc: '투자율 +3%p, 파산 손실 −50%', mod: { reinvest: 0.03, bankrCushion: 0.5 } },
+  s_sanitation:    { name: '위생 개혁',     tree: 's', era: 2, req: ['s_medicine'], desc: '인구 증가 +0.2%p, 보건력 +15%', mod: { growth: 0.002, healthMult: 0.15 } },
+  s_vaccination:   { name: '예방 접종',     tree: 's', era: 3, req: ['s_sanitation'], desc: '인구 증가 +0.2%p', mod: { growth: 0.002 } },
+  s_credit_rating: { name: '신용 평가',     tree: 's', era: 3, req: ['s_central_bank'], desc: '기업 가산 금리 −1%p, 신용 한도 +20%', mod: { firmSpread: -0.01, creditMult: 0.2 } },
+  s_advertising:   { name: '광고·대중 소비', tree: 's', era: 4, req: ['s_mass_media'], desc: '중산층·상류층 소비 +4%', mod: { consumer: 0.04 } },
+  s_antitrust:     { name: '독점 규제법',   tree: 's', era: 4, req: ['s_economics', 's_mass_media'], desc: '모든 생산 +2%, 소시민 +1', mod: { prod: 0.02, ig_petite: 1 } },
+  s_social_ins:    { name: '사회 보험',     tree: 's', era: 4, req: ['s_welfare'], desc: '복지 비용 −20%, 보건력 +10%', mod: { welfareEff: 0.2, healthMult: 0.1 } },
+  s_antibiotics:   { name: '항생제',        tree: 's', era: 5, req: ['s_vaccination', 'p_chem'], desc: '인구 증가 +0.3%p, 보건력 +20%', mod: { growth: 0.003, healthMult: 0.2 } },
+  s_planning:      { name: '경제 계획 기법', tree: 's', era: 5, req: ['s_socialism', 's_statistics'], desc: '건설 효율 +10%', mod: { constrMult: 0.1 } },
   s_joint_stock:   { name: '주식회사',      tree: 's', era: 1, req: ['s_banking'], desc: '금융 지구, 투자율 +3%p', mod: { reinvest: 0.03 } },
   s_surveying:     { name: '지질 조사',     tree: 's', era: 1, req: [], desc: '광물 탐사(자원 개발) 가능' },
   s_stock_exchange:{ name: '증권 거래소',   tree: 's', era: 3, req: ['s_central_bank', 's_joint_stock'], desc: '금융 지구 증권 거래소, 민간 건설 몫 +10%p', mod: { privShare: 0.1 } },
@@ -613,6 +646,10 @@ const TECHS = {
   m_artillery:     { name: '근대 포병',     tree: 'm', era: 2, req: ['m_rifling', 'p_steel'], desc: '대포 주조, 포병 대대' },
   m_general_staff: { name: '참모 본부',     tree: 'm', era: 3, req: ['m_conscription'], desc: '군사력 +20%, 영향력 +10', mod: { armyMult: 0.2, influence: 10 } },
   m_machine_guns:  { name: '기관총',        tree: 'm', era: 4, req: ['m_artillery', 'p_open_hearth'], desc: '기관총 생산, 참호 보병' },
+  m_telegraph_cmd: { name: '전신 지휘',     tree: 'm', era: 3, req: ['p_telegraph', 'm_drill'], desc: '군사력 +5%, 영향력 +5', mod: { armyMult: 0.05, influence: 5 } },
+  m_rail_mobil:    { name: '철도 동원',     tree: 'm', era: 3, req: ['p_railways', 'm_general_staff'], desc: '군사력 +10%', mod: { armyMult: 0.1 } },
+  m_naval_guns:    { name: '근대 함포',     tree: 'm', era: 4, req: ['p_steel_ships', 'm_artillery'], desc: '수송선 +10, 군사력 +5%', mod: { convoys: 10, armyMult: 0.05 } },
+  m_air_defense:   { name: '방공',          tree: 'm', era: 5, req: ['m_aviation'], desc: '군사력 +10%', mod: { armyMult: 0.1 } },
   m_breech:        { name: '후장식 소총',   tree: 'm', era: 3, req: ['m_rifling'], desc: '군사력 +10%', mod: { armyMult: 0.1 } },
   m_mobile:        { name: '기계화 부대',   tree: 'm', era: 5, req: ['p_automobile', 'm_logistics'], desc: '병영 기계화 부대' },
   m_aviation:      { name: '군용 항공',     tree: 'm', era: 5, req: ['p_aeroplanes', 'm_machine_guns'], desc: '병영 항공 지원' },
@@ -693,9 +730,15 @@ const LAWS = {
     pensions: { name: '노령 연금', unlock: 's_welfare', ig: { unions: 2, intelligentsia: 1, petite: 1, industrialists: -2, landowners: -1 }, mod: { welfare: 0.035, pension: 0.012, sol_lower: 1 }, desc: '실업자 지원 + 모든 하층에 연금' }
   } },
   church: { name: '종교와 국가', opts: {
-    state:    { name: '국교',       ig: { devout: 2, landowners: 1, intelligentsia: -2 }, mod: { devoutMult: 0.5, legit: 5 }, desc: '종교계 영향력 +50%, 정당성 +5' },
-    separate: { name: '정교 분리',  ig: { intelligentsia: 1, petite: 1, industrialists: 1, devout: -1 }, mod: {}, desc: '' },
-    secular:  { name: '세속주의',   unlock: 's_rationalism', ig: { intelligentsia: 2, devout: -2, rural: -1 }, mod: { devoutMult: -0.5, innovMult: 0.1 }, desc: '종교계 영향력 −50%, 혁신 +10%' }
+    state:    { name: '국교',       ig: { devout: 2, landowners: 1, intelligentsia: -2 }, mod: { devoutMult: 0.5, legit: 5, tithe: 1, piety: 0.08 }, desc: '종교계 영향력 +50%, 정당성 +5, 국교회가 십일조를 걷음(교회 재산↑), 신앙심 +8%p, 국교로 개종 압력' },
+    separate: { name: '정교 분리',  ig: { intelligentsia: 1, petite: 1, industrialists: 1, devout: -1 }, mod: { tithe: 0.5 }, desc: '교회는 헌금으로만 운영(교회 재산 증가 절반)' },
+    secular:  { name: '세속주의',   unlock: 's_rationalism', ig: { intelligentsia: 2, devout: -2, rural: -1 }, mod: { devoutMult: -0.5, innovMult: 0.1, tithe: 0.25, piety: -0.1, secularize: 0.5 }, desc: '종교계 영향력 −50%, 혁신 +10%, 신앙심 −10%p, 세속화 +50%' }
+  } },
+  tolerance: { name: '종교 관용', opts: {
+    persecution: { name: '이교 탄압',   ig: { devout: 2, landowners: 1, intelligentsia: -2, petite: -1 }, mod: { tension: 0.6, discrim: 2, convert: 1.5, stability: -2 }, desc: '국교로 강하게 개종시키지만 종교 긴장 +60%, 소수 신자 생활 수준 −2' },
+    privileged:  { name: '국교 우대',   ig: { devout: 1, landowners: 1, intelligentsia: -1 }, mod: { discrim: 1, convert: 0.6 }, desc: '소수 신자 생활 수준 −1, 국교로 약한 개종 압력' },
+    tolerance:   { name: '종교 관용',   unlock: 's_rationalism', ig: { intelligentsia: 1, petite: 1, devout: -1 }, mod: { tension: -0.4 }, desc: '종교 긴장 −40%, 차별 없음' },
+    freedom:     { name: '신앙의 자유', unlock: 's_democracy', ig: { intelligentsia: 2, unions: 1, devout: -2, landowners: -1 }, mod: { tension: -0.7, secularize: 0.25, migAttract: 1 }, desc: '종교 긴장 −70%, 세속화 +25%, 이민 매력 +' }
   } },
   migration: { name: '이민', opts: {
     closed: { name: '이민 제한', ig: { rural: 1, devout: 1, industrialists: -1 }, mod: { migration: 0 }, desc: '이민 없음' },
@@ -720,7 +763,7 @@ const LAWS = {
 const START_LAWS = {
   governance: 'monarchy', power: 'oligarchy', economy: 'traditionalism', trade: 'mercantilism', tax: 'consumption',
   labor: 'none', child: 'allowed', education: 'religious', health: 'none', welfare: 'none', church: 'state',
-  migration: 'closed', bureaucracy: 'hereditary', currency: 'bimetallic', army: 'professional'
+  migration: 'closed', tolerance: 'privileged', bureaucracy: 'hereditary', currency: 'bimetallic', army: 'professional'
 };
 const TAX_LEVELS = [
   { name: '매우 낮음', mult: 0.5, sol: 0.6, stab: 3 },
@@ -788,6 +831,12 @@ const EVENTS = [
     opts: [ { t: '거부하고 군을 동원한다 (군사력 비교로 결과 결정)', fx: 'crisis_resist' }, { t: '양보한다 (위신 −15, 안정도 −5)', fx: 'crisis_yield' } ] },
   { id: 'gap',      title: '낙후 지역의 불만', text: '가난한 지방에서 "중앙만 잘산다"는 불만이 터져 나오고 있습니다.', w: 3, when: 'bigGap',
     opts: [ { t: '지역 개발 기금을 푼다 (국고 −주간 세입 4배, 가장 가난한 지역을 개발 거점으로·문해율 +4%p)', fx: 'gap_fund' }, { t: '무시한다 (안정도 −5, 농민 단체·노동조합 불만)', fx: 'gap_ignore' } ] },
+  { id: 'revival',  title: '신앙 부흥 운동', text: '떠돌이 설교자들이 시골을 돌며 사람들의 신앙심을 일깨우고 있습니다.', w: 2, when: 'notSecularHeavy',
+    opts: [ { t: '지원한다 (신앙심 +8%p, 종교계 만족, 지식인 불만)', fx: 'revival_yes' }, { t: '거리를 둔다', fx: 'none' } ] },
+  { id: 'sectarian', title: '종파 충돌', text: '', w: 3, when: 'highTension',
+    opts: [ { t: '군대로 진압한다 (안정도 −3, 소수 신자 국교로 개종 압력)', fx: 'sect_force' }, { t: '종교 지도자들을 중재한다 (국고 −주간 세입 2배, 1년간 종교 긴장 −40%)', fx: 'sect_mediate' } ] },
+  { id: 'holyletter', title: '성좌의 서한', text: '성광회 최고 지도자가 정부의 세속화 정책을 비판하는 공개서한을 보냈습니다.', w: 2, when: 'secularLaws',
+    opts: [ { t: '교회에 양보한다 (정당성 +5, 종교계 만족, 지식인 불만)', fx: 'letter_yield' }, { t: '무시한다 (종교계 격분, 신앙심 −3%p)', fx: 'letter_ignore' } ] },
   { id: 'trust',    title: '반독점 여론', text: '신문들이 독점 기업의 횡포를 연일 비판하고 있습니다.', w: 3, when: 'hasMonopoly',
     opts: [ { t: '독점권을 모두 회수한다 (소시민·노동조합 만족)', fx: 'trust_break' }, { t: '기업 편을 든다 (안정도 −4, 산업 자본가 만족)', fx: 'trust_keep' } ] },
   { id: 'boom_co',  title: '기업 공개 열풍', text: '번영하는 기업의 주식을 사려는 사람들이 줄을 섰습니다.', w: 2, when: 'hasProsperousCo',
@@ -913,3 +962,28 @@ const CROP_NAMES = { tea: '차·커피', rubber: '고무', silk: '비단', dye: 
 const PROFILE_KEYS = ['plantation', 'forest', 'fish', 'coal', 'iron', 'sulfur', 'lead', 'gold', 'oil'];
 const PROFILE_ABSENT = ['plantation', 'sulfur', 'lead', 'oil', 'gold'];
 const RES_LEVEL = [[1.45, '풍부', 'good'], [1.1, '넉넉', 'good'], [0.75, '보통', ''], [0.35, '부족', 'warn'], [0.01, '희소', 'bad'], [-1, '없음', 'bad']];
+
+/* ── 종교 ─────────────────────────────────
+   지역마다 신자 비율이 있고, 문해율·산업화·이민·법·정책에 따라 바뀐다.
+   eff: 전국 신자 비율 1당 효과(비율만큼 곱해 적용) */
+const FAITHS = {
+  state:    { name: '성광회',    color: '#f4c862', icon: '☀', desc: '국가와 오랜 동맹을 맺은 위계적 교회. 정당성·안정의 기둥', eff: { legit: 10 } , edesc: '정당성 +10 × 비율' },
+  reformed: { name: '개혁파',    color: '#66b9ff', icon: '✚', desc: '성서 읽기와 근면을 강조하는 개혁 교회. 문해율과 투자를 끌어올린다', eff: { litRate: 0.8, reinvest: 0.06 }, edesc: '문해율 상승 +80%, 투자율 +6%p × 비율' },
+  folk:     { name: '민간 신앙', color: '#7ccb6a', icon: '❀', desc: '마을 신령과 조상을 모시는 오래된 믿음. 대가족과 농촌 공동체', eff: { growth: 0.004, innovMult: -0.1 }, edesc: '인구 증가 +0.4%p, 혁신 −10% × 비율' },
+  moon:     { name: '월광 교단', color: '#b892ff', icon: '☾', desc: '바다 건너에서 들어온 교단. 동방·남해와 같은 신앙', eff: { convoys: 20 }, edesc: '수송선 +20 × 비율(동방·남해 상인 연결망)' },
+  secular:  { name: '무종교',    color: '#9aa5a8', icon: '○', desc: '교육과 도시화로 늘어나는 세속적 인구', eff: { innovMult: 0.15 }, edesc: '혁신 +15% × 비율, 종교계 영향력 감소' }
+};
+const NATION_FAITH = { albion: 'reformed', gallia: 'state', teutonia: 'reformed', tsardom: 'state', orient: 'moon', columbia: 'reformed', sultanate: 'moon' };
+const CHURCH_SUBSIDY = ['없음', '소액', '후원'];
+const MISSION_COST = 12000, MISSION_WEEKS = 52;
+
+/* ── 경제 세부 ─────────────────────────────
+   재고: 상하는 상품은 매주 더 많이 없어진다. 가격은 재고 주수(몇 주치 수요를 쌓아 두었나)에도 반응한다. */
+const PERISHABLE = { grain: 0.02, fish: 0.05, meat: 0.04, groceries: 0.02, liquor: 0.005, sugar: 0.01, tea: 0.01, tobacco: 0.01 };
+const STOCK_DECAY = 0.004, STOCK_TARGET_WEEKS = 3, STOCK_MAX_WEEKS = 8;
+/* 엥겔의 법칙: 1인당 소득이 기준보다 높으면 필수재 비중이 줄고 서비스·사치재 비중이 는다 */
+const NECESSITY = { food: -0.35, heating: -0.3, clothing: -0.15, furnish: 0, intox: 0, services: 0.25, transit: 0.2, reading: 0.25, luxury: 0.35, modern: 0.35 };
+const ENGEL_REF = { lower: 0.03, middle: 0.12, upper: 1.2 };   // 1인당 주간 지출 기준(£)
+/* 기업 재무: 새 레벨은 가치의 일부를 빌려 짓고, 영업 이익으로 이자·원금을 갚는다 */
+const FIRM_LEVERAGE = 0.4, FIRM_SPREAD = 0.02, FIRM_AMORT = 0.0012, FIRM_RETAIN = 0.2;
+const GDP_SECTORS = { agri: '농업', res: '광업·임업', man: '제조업', srv: '서비스', gov: '정부' };
