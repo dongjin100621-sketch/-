@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>지도 조각 퀴즈</title>
+<meta name="description" content="위성 지도에서 찢어낸 한 조각을 보고 도시·강·산맥·산·나라와 44가지 지형의 이름을 맞히는 퀴즈">
+<meta name="theme-color" content="#0f171b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://tiles.maps.eox.at" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <h1>지도 조각 퀴즈</h1>
+      <small>세계지도에서 찢어낸 한 조각, 표시된 지형의 이름은?</small>
+    </div>
+    <div class="controls">
+      <select id="topic" aria-label="주제">
+        <option value="mix">모두 섞기</option>
+        <option value="city">도시</option>
+        <option value="river">강</option>
+        <option value="range">산맥</option>
+        <option value="peak">산·화산</option>
+        <option value="water">물 지형 (바다·만·해협·호수·폭포…)</option>
+        <option value="land">땅 지형 (사막·평야·계곡·협곡…)</option>
+        <option value="country">나라</option>
+      </select>
+      <select id="sub" aria-label="지형 종류"></select>
+      <div class="seg" role="group" aria-label="난이도" id="diff">
+        <button type="button" id="d-easy" data-d="easy" aria-pressed="true">쉬움</button>
+        <button type="button" id="d-normal" data-d="normal" aria-pressed="false">보통</button>
+        <button type="button" id="d-hard" data-d="hard" aria-pressed="false">어려움</button>
+      </div>
+      <select id="region" aria-label="지역">
+        <option value="ALL">전 세계</option>
+        <option value="AS">아시아</option>
+        <option value="EU">유럽</option>
+        <option value="AF">아프리카</option>
+        <option value="NA">북중미</option>
+        <option value="SA">남아메리카</option>
+        <option value="OC">오세아니아</option>
+        <option value="AN">남극</option>
+      </select>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div class="piece-col">
+    <div class="piece-holder">
+      <div class="piece-stack" id="pieceStack">
+      <svg viewBox="0 0 600 600" aria-hidden="true">
+        <polygon id="tearPaper" class="paper" points="0,0 600,0 600,600 0,600" style="fill: var(--paper)"></polygon>
+      </svg>
+      <canvas id="globe" aria-hidden="true"></canvas>
+      <svg id="piece" viewBox="0 0 600 600" role="img" aria-label="위성 지도 조각 (휠·끌기·두 손가락으로 확대와 이동)">
+        <defs>
+          <clipPath id="tear"><polygon id="tearClip" points="0,0 600,0 600,600 0,600"></polygon></clipPath>
+          <!-- 바다 영역 정답은 육지 부분을 가려서 물 위에만 칠한다 -->
+          <mask id="waterMask" maskUnits="userSpaceOnUse" x="0" y="0" width="600" height="600">
+            <rect x="0" y="0" width="600" height="600" fill="#fff"></rect>
+            <path id="pLandMask" fill="#000"></path>
+          </mask>
+        </defs>
+        <g clip-path="url(#tear)">
+          <path id="pGrat" class="grat"></path>
+          <path id="pLand" class="borders"></path>
+          <path id="pHalo" class="halo"></path>
+          <path id="pUnder" class="t-area" mask="url(#waterMask)"></path>
+          <path id="pTarget" class="target"></path>
+          <g id="gMark"></g>
+          <text id="pLabel" class="label" x="300" y="300"></text>
+        </g>
+      </svg>
+      </div>
+      <div class="zoombar" aria-label="확대·축소">
+        <button type="button" id="zoomIn" aria-label="확대" title="확대 (+)">+</button>
+        <button type="button" id="zoomOut" aria-label="축소" title="축소 (−)">−</button>
+        <button type="button" id="zoomReset" aria-label="처음 보기로" title="처음 보기로" disabled>⟲</button>
+      </div>
+      <div class="loading" id="loading">지도를 펼치는 중…</div>
+    </div>
+    <div class="piece-foot">
+      <span>영상: <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless 2023</a> by EOX IT Services GmbH (Copernicus Sentinel 데이터 2023 가공, CC BY-NC-SA 4.0), 색 보정</span>
+      <button type="button" class="toggle" id="gradeToggle" aria-pressed="true">색감: 겨울 톤</button>
+    </div>
+
+    </div>
+    <section class="panel" id="panel" aria-live="polite">
+      <div id="quiz">
+        <div style="display:flex;flex-direction:column;gap:16px">
+          <div class="status">
+            <span class="eyebrow" id="qnum">문제 1 / 10</span>
+            <span class="score">점수 <b id="score">0</b> / <span id="maxScore">30</span></span>
+          </div>
+          <div class="progress" id="progress"></div>
+          <h2 id="question">주황색으로 칠해진 나라는 어디일까요?</h2>
+          <div class="meta">
+            <span class="chip">조각 너비 약 <b id="width">-</b> km</span>
+            <span class="chip">이번 문제 <b id="worth">3</b>점</span>
+            <span class="chip" id="contChip" hidden>대륙 <b id="cont"></b></span>
+            <span class="chip" id="elevChip" hidden>해발 <b id="elev"></b> m</span>
+          </div>
+          <div class="choices" id="choices"></div>
+          <div class="row">
+            <button type="button" class="btn" id="hintBtn">더 넓게 보기 −1점<span class="kbd">H</span></button>
+          </div>
+          <div class="reveal" id="reveal" hidden>
+            <div class="verdict" id="verdict"></div>
+            <div class="answer" id="answer"></div>
+            <div class="facts" id="names"></div>
+            <div class="facts" id="facts"></div>
+            <svg id="mini" viewBox="0 0 360 185" aria-label="세계지도에서의 위치"></svg>
+            <div class="row"><button type="button" class="btn primary" id="nextBtn">다음 문제<span class="kbd">Enter</span></button></div>
+          </div>
+          <p class="help">주제와 종류(폭포·협곡·해협 등 44가지 지형)를 골라 풀 수 있습니다. 숫자키 1–4로 고르고, H로 시야를 넓힙니다. 지도는 휠·끌기·두 손가락(또는 +/− 키)으로 더 가까이 볼 수 있고, 정답을 맞힌 뒤에는 자유롭게 둘러볼 수 있습니다. 힌트 없이 맞히면 3점, 힌트 한 번마다 1점씩 줄어듭니다.</p>
+        </div>
+      </div>
+      <div class="result" id="result" hidden>
+        <span class="eyebrow">결과</span>
+        <div class="big" id="finalScore"></div>
+        <div class="meta" id="finalMeta"></div>
+        <ul class="log" id="log"></ul>
+        <div class="row"><button type="button" class="btn primary" id="againBtn">새 조각 10장으로 다시<span class="kbd">Enter</span></button></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script src="js/globe.js"></script>
+<script src="js/quiz.js"></script>
+<script>
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
