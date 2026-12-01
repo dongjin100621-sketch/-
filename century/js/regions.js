@@ -28,7 +28,8 @@ const REGION_TRAITS = {
   mild:       { name: '온화한 기후', desc: '인구 증가 +0.2%p, 생활 수준 +0.6', growth: 0.002, sol: 0.6, w: 2, not: ['malaria'] },
   frontier:   { name: '변경 지대',   desc: '인프라 −4, 문해율 목표 −5%p, 개척민 유입(이주 매력 +)', infra: -4, lit: -0.05, attract: 2, w: 2 },
   trade_hub:  { name: '교역 중심지', desc: '서비스·기반 시설 생산 +15%, 인프라 +2', cat: { srv: 0.15 }, infra: 2, w: 2 },
-  waterway:   { name: '수운의 요지', desc: '인프라 +8', infra: 8, w: 2 }
+  waterway:   { name: '수운의 요지', desc: '인프라 +8', infra: 8, w: 2 },
+  annexed:    { name: '편입 지역',   desc: '생활 수준 −1.2, 인프라 −2 (편입 10년 뒤 통합되며 사라짐)', sol: -1.2, infra: -2, w: 0 }
 };
 const REGION_SYL = {
   a: ['하', '벨', '아', '로', '카', '엘', '미', '세', '토', '바', '레', '누', '오', '가', '실', '라', '무', '펠', '도', '키'],

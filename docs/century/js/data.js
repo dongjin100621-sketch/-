@@ -546,6 +546,19 @@ const BUILDINGS = {
         { id: 'motor', name: '기계화 부대', unlock: 'm_mobile', in: { automobiles: 2, oil: 2 }, special: { army: 15 }, jobs: { soldiers: 300, officers: 50 } },
         { id: 'air', name: '항공 지원', unlock: 'm_aviation', in: { aeroplanes: 2, oil: 2 }, special: { army: 22 }, jobs: { soldiers: 300, officers: 80 } }
       ] }
+    ] },
+  naval_base: { name: '해군 기지', cat: 'gov', cost: 250, owner: 'state', coastal: true,
+    desc: '해군력. 전쟁 때 해상 봉쇄를 하거나 막는다. 수송선도 조금 보호한다.',
+    groups: [
+      { name: '함대', pms: [
+        { id: 'sail', name: '범선 함대', in: { ships: 1, wood: 2, ammunition: 1 }, special: { navy: 8 }, jobs: { soldiers: 900, officers: 60 } },
+        { id: 'ironclad', name: '증기 철갑함', unlock: 'p_steel_ships', in: { ships: 2, coal: 3, ammunition: 2 }, special: { navy: 18 }, jobs: { soldiers: 900, officers: 90, machinists: 100 } },
+        { id: 'dread', name: '노급 전함', unlock: 'm_dreadnought', in: { ships: 3, oil: 3, ammunition: 3, artillery: 1 }, special: { navy: 34 }, jobs: { soldiers: 1000, officers: 120, machinists: 200 } }
+      ] },
+      { name: '보조', pms: [
+        { id: 'none', name: '없음' },
+        { id: 'sub', name: '잠수함 전대', unlock: 'm_submarine', in: { ships: 1, oil: 1, ammunition: 1 }, special: { navy: 10 }, jobs: { soldiers: 200, officers: 40, machinists: 60 } }
+      ] }
     ] }
 };
 
@@ -648,11 +661,20 @@ const TECHS = {
   m_machine_guns:  { name: '기관총',        tree: 'm', era: 4, req: ['m_artillery', 'p_open_hearth'], desc: '기관총 생산, 참호 보병' },
   m_telegraph_cmd: { name: '전신 지휘',     tree: 'm', era: 3, req: ['p_telegraph', 'm_drill'], desc: '군사력 +5%, 영향력 +5', mod: { armyMult: 0.05, influence: 5 } },
   m_rail_mobil:    { name: '철도 동원',     tree: 'm', era: 3, req: ['p_railways', 'm_general_staff'], desc: '군사력 +10%', mod: { armyMult: 0.1 } },
-  m_naval_guns:    { name: '근대 함포',     tree: 'm', era: 4, req: ['p_steel_ships', 'm_artillery'], desc: '수송선 +10, 군사력 +5%', mod: { convoys: 10, armyMult: 0.05 } },
+  m_naval_guns:    { name: '근대 함포',     tree: 'm', era: 4, req: ['p_steel_ships', 'm_artillery'], desc: '수송선 +10, 군사력 +5%, 해군력 +15%', mod: { convoys: 10, armyMult: 0.05, navyMult: 0.15 } },
   m_air_defense:   { name: '방공',          tree: 'm', era: 5, req: ['m_aviation'], desc: '군사력 +10%', mod: { armyMult: 0.1 } },
   m_breech:        { name: '후장식 소총',   tree: 'm', era: 3, req: ['m_rifling'], desc: '군사력 +10%', mod: { armyMult: 0.1 } },
   m_mobile:        { name: '기계화 부대',   tree: 'm', era: 5, req: ['p_automobile', 'm_logistics'], desc: '병영 기계화 부대' },
   m_aviation:      { name: '군용 항공',     tree: 'm', era: 5, req: ['p_aeroplanes', 'm_machine_guns'], desc: '병영 항공 지원' },
+  m_fortify:       { name: '근대 요새',     tree: 'm', era: 2, req: ['m_drill', 'p_cement'], desc: '방어전 전투력 +15%', mod: { defBonus: 0.15 } },
+  m_field_hosp:    { name: '야전 병원',     tree: 'm', era: 2, req: ['m_drill', 's_medicine'], desc: '전사자 −25%, 전쟁 피로 −10%', mod: { casRed: 0.25, exhRed: 0.1 } },
+  m_mass_mobil:    { name: '대량 동원',     tree: 'm', era: 3, req: ['m_conscription', 'p_railways'], desc: '동원병 전투력 +25%, 동원 속도 2배', mod: { mobMult: 0.25, mobSpeed: 1 } },
+  m_dreadnought:   { name: '노급 전함',     tree: 'm', era: 4, req: ['m_naval_guns'], desc: '해군 기지 노급 전함, 해군력 +10%', mod: { navyMult: 0.1 } },
+  m_submarine:     { name: '잠수함',        tree: 'm', era: 5, req: ['m_dreadnought', 'p_diesel'], desc: '해군 기지 잠수함 전대, 봉쇄 효과 +25%', mod: { blockade: 0.25 } },
+  m_combined_arms: { name: '제병 협동',     tree: 'm', era: 5, req: ['m_machine_guns', 'm_logistics'], desc: '군사력 +10%, 동원병 전투력 +15%', mod: { armyMult: 0.1, mobMult: 0.15 } },
+  s_intl_law:      { name: '국제법',        tree: 's', era: 3, req: ['s_intl_relations'], desc: '악명 감소 2배, 강화 수락 +10', mod: { infamyDecay: 1, peaceAccept: 10 } },
+  s_war_economy:   { name: '전시 경제',     tree: 's', era: 4, req: ['s_statistics', 'm_general_staff'], desc: '동원 비용 −20%, 전쟁 피로 −15%', mod: { mobCost: -0.2, exhRed: 0.15 } },
+  s_propaganda:    { name: '전시 선전',     tree: 's', era: 4, req: ['s_mass_media'], desc: '전쟁 중 안정도 하락 −30%, 전쟁 피로 −10%', mod: { warStab: -0.3, exhRed: 0.1 } },
   m_logistics:     { name: '군수 보급',     tree: 'm', era: 4, req: ['m_general_staff', 'p_railways'], desc: '군사력 +15%, 병영 투입재 −10%', mod: { armyMult: 0.15 } }
 };
 const START_TECHS = [];
@@ -777,19 +799,19 @@ const TAX_LEVELS = [
    gdpX: 시작 시 우리 GDP 대비 배수, growth: 연 성장률, prices: 그 나라 시장 가격 배수(낮을수록 싸게 판다),
    tariff: 그 나라 관세, temper: 성향(공격성) */
 const NATIONS = {
-  albion:   { name: '알비온 연합왕국', color: '#c0504d', gdpX: 3.4, growth: 0.020, armyX: 1.6, pop: 26e6, tariff: 0.05, temper: 0.4, rel: 10,
+  albion:   { name: '알비온 연합왕국', color: '#c0504d', gdpX: 3.4, growth: 0.020, armyX: 1.6, navyX: 2.6, pop: 26e6, tariff: 0.05, temper: 0.4, rel: 10,
               prices: { clothes: 0.75, fabric: 0.8, tools: 0.8, engines: 0.8, steel: 0.85, coal: 0.85, tea: 0.85, grain: 1.2, wood: 1.15, liquor: 1.1 } },
-  gallia:   { name: '갈리아 공화국', color: '#4f81bd', gdpX: 2.3, growth: 0.016, armyX: 1.5, pop: 35e6, tariff: 0.15, temper: 0.5, rel: 0,
+  gallia:   { name: '갈리아 공화국', color: '#4f81bd', gdpX: 2.3, growth: 0.016, armyX: 1.5, navyX: 1.4, pop: 35e6, tariff: 0.15, temper: 0.5, rel: 0,
               prices: { liquor: 0.7, lux_clothes: 0.7, lux_furniture: 0.75, glass: 0.85, grain: 0.95, iron: 1.15, coal: 1.2 } },
-  teutonia: { name: '테우토니아 연방', color: '#7f7f7f', gdpX: 1.25, growth: 0.034, armyX: 1.3, pop: 30e6, tariff: 0.15, temper: 0.6, rel: 5,
+  teutonia: { name: '테우토니아 연방', color: '#7f7f7f', gdpX: 1.25, growth: 0.034, armyX: 1.3, navyX: 0.9, pop: 30e6, tariff: 0.15, temper: 0.6, rel: 5,
               prices: { coal: 0.75, iron: 0.85, steel: 0.85, fertilizer: 0.75, explosives: 0.8, paper: 0.9, tea: 1.2, sugar: 1.2 } },
-  tsardom:  { name: '북방 차르국', color: '#9bbb59', gdpX: 1.4, growth: 0.014, armyX: 1.8, pop: 52e6, tariff: 0.25, temper: 0.7, rel: -10,
+  tsardom:  { name: '북방 차르국', color: '#9bbb59', gdpX: 1.4, growth: 0.014, armyX: 1.8, navyX: 0.8, pop: 52e6, tariff: 0.25, temper: 0.7, rel: -10,
               prices: { grain: 0.65, wood: 0.65, fabric: 0.9, iron: 0.9, oil: 0.75, tools: 1.3, clothes: 1.2, engines: 1.35 } },
-  orient:   { name: '동방 제국', color: '#f79646', gdpX: 2.6, growth: 0.007, armyX: 1.2, pop: 380e6, tariff: 0.08, temper: 0.3, rel: 0,
+  orient:   { name: '동방 제국', color: '#f79646', gdpX: 2.6, growth: 0.007, armyX: 1.2, navyX: 0.7, pop: 380e6, tariff: 0.08, temper: 0.3, rel: 0,
               prices: { tea: 0.55, fabric: 0.7, sugar: 0.85, grain: 0.85, lux_clothes: 0.8, tools: 1.4, engines: 1.5, small_arms: 1.4 } },
-  columbia: { name: '신대륙 연방', color: '#4bacc6', gdpX: 1.1, growth: 0.045, armyX: 0.5, pop: 17e6, tariff: 0.25, temper: 0.3, rel: 15,
+  columbia: { name: '신대륙 연방', color: '#4bacc6', gdpX: 1.1, growth: 0.045, armyX: 0.5, navyX: 0.9, pop: 17e6, tariff: 0.25, temper: 0.3, rel: 15,
               prices: { grain: 0.7, meat: 0.7, wood: 0.75, fabric: 0.65, tobacco: 0.75, coal: 0.85, oil: 0.7, lux_clothes: 1.3, tools: 1.15 } },
-  sultanate:{ name: '남해 술탄국', color: '#8064a2', gdpX: 0.7, growth: 0.012, armyX: 0.8, pop: 30e6, tariff: 0.1, temper: 0.4, rel: 5,
+  sultanate:{ name: '남해 술탄국', color: '#8064a2', gdpX: 0.7, growth: 0.012, armyX: 0.8, navyX: 0.6, pop: 30e6, tariff: 0.1, temper: 0.4, rel: 5,
               prices: { tea: 0.6, sugar: 0.6, rubber: 0.55, tobacco: 0.7, fish: 0.8, tools: 1.3, small_arms: 1.3, clothes: 1.15 } }
 };
 
@@ -827,8 +849,12 @@ const EVENTS = [
     opts: [ { t: '환영한다 (인구 +1.5%)', fx: 'migrants_yes' }, { t: '돌려보낸다 (산업 자본가 불만)', fx: 'migrants_no' } ] },
   { id: 'railboom', title: '철도 투기 열풍', text: '너도나도 철도 주식을 사들입니다.', w: 2, when: 'hasRail',
     opts: [ { t: '부추긴다 (투자 자금 +주간 세입 6배, 1년 뒤 위험)', fx: 'rail_boom' }, { t: '규제한다 (안정도 +2)', fx: 'rail_calm' } ] },
-  { id: 'crisis',   title: '국경 위기', text: '이웃 강대국이 국경 지역 양보를 요구합니다.', w: 2, when: 'crisisOk',
-    opts: [ { t: '거부하고 군을 동원한다 (군사력 비교로 결과 결정)', fx: 'crisis_resist' }, { t: '양보한다 (위신 −15, 안정도 −5)', fx: 'crisis_yield' } ] },
+  { id: 'crisis',   title: '외교 분쟁', text: '이웃 나라가 요구를 들이밉니다.', w: 2, when: 'crisisOk',
+    opts: [ { t: '거부한다', fx: 'crisis_resist' }, { t: '양보한다', fx: 'crisis_yield' } ] },
+  { id: 'warbonds', title: '전쟁 자금', text: '전비가 바닥나고 있습니다. 재무 대신이 자금 조달 방법을 묻습니다.', w: 4, when: 'atWar',
+    opts: [ { t: '전쟁 채권을 발행한다 (국고 +주간 세입 8배, 5년간 국채 금리 +0.5%p)', fx: 'war_bonds' }, { t: '전시 특별세를 걷는다 (국고 +주간 세입 4배, 안정도 −3)', fx: 'war_tax' } ] },
+  { id: 'antiwar',  title: '반전 운동', text: '길어지는 전쟁에 지친 시민들이 거리로 나와 평화를 외칩니다.', w: 4, when: 'warWeary',
+    opts: [ { t: '집회를 금지한다 (안정도 −2, 지식인 불만, 전쟁 피로 −5)', fx: 'peace_repress' }, { t: '여론에 귀 기울인다 (정당성 +3, 전쟁 피로 +5)', fx: 'peace_listen' } ] },
   { id: 'gap',      title: '낙후 지역의 불만', text: '가난한 지방에서 "중앙만 잘산다"는 불만이 터져 나오고 있습니다.', w: 3, when: 'bigGap',
     opts: [ { t: '지역 개발 기금을 푼다 (국고 −주간 세입 4배, 가장 가난한 지역을 개발 거점으로·문해율 +4%p)', fx: 'gap_fund' }, { t: '무시한다 (안정도 −5, 농민 단체·노동조합 불만)', fx: 'gap_ignore' } ] },
   { id: 'revival',  title: '신앙 부흥 운동', text: '떠돌이 설교자들이 시골을 돌며 사람들의 신앙심을 일깨우고 있습니다.', w: 2, when: 'notSecularHeavy',
@@ -870,7 +896,7 @@ const GOALS = [
 const START_BUILDINGS = {
   farm: 18, ranch: 5, cotton: 5, sugar: 2, tobacco: 2, fishing: 4, logging: 8, coal_mine: 3, iron_mine: 1, sulfur_mine: 1,
   food_ind: 3, textile: 3, furniture: 3, paper_mill: 2, tooling: 3, arms: 1, munitions: 1, lead_mine: 1, gold_mine: 1, dye_plant: 1, school: 2, hospital: 1,
-  commerce: 3, port: 2, construction: 4, admin: 4, university: 1, barracks: 3
+  commerce: 3, port: 2, construction: 4, admin: 4, university: 1, barracks: 3, naval_base: 1
 };
 const START_PM = { food_ind: [0, 1], textile: [0, 1], furniture: [0, 1] };
 const START_CONS_TAX = ['liquor', 'tobacco', 'tea', 'sugar'];
@@ -987,3 +1013,33 @@ const ENGEL_REF = { lower: 0.03, middle: 0.12, upper: 1.2 };   // 1인당 주간
 /* 기업 재무: 새 레벨은 가치의 일부를 빌려 짓고, 영업 이익으로 이자·원금을 갚는다 */
 const FIRM_LEVERAGE = 0.4, FIRM_SPREAD = 0.02, FIRM_AMORT = 0.0012, FIRM_RETAIN = 0.2;
 const GDP_SECTORS = { agri: '농업', res: '광업·임업', man: '제조업', srv: '서비스', gov: '정부' };
+
+/* ── 외교 분쟁·전쟁 ─────────────────────────
+   외교 분쟁: 요구(전쟁 목표)를 내걸고 PLAY_WEEKS 동안 대치한다. 상대가 물러서면 요구가 그대로 이뤄지고, 아니면 전쟁.
+   전쟁: 매주 양쪽 전투력(상비군 + 동원병 + 동맹)으로 전선이 움직이고, 전쟁 점수가 목표 점수를 넘으면 강화를 받아낼 수 있다.
+   score: 강화로 받아내는 데 필요한 전쟁 점수, infamy: 분쟁을 걸 때 쌓이는 악명 */
+const WAR_GOALS = {
+  humiliate:   { name: '굴욕',      score: 15, infamy: 3,  desc: '위신 +20, 상대 위신 하락' },
+  reparations: { name: '배상금',    score: 25, infamy: 5,  desc: '5년간 상대 GDP의 0.8%를 매년 받는다' },
+  open_market: { name: '시장 개방', score: 30, infamy: 6,  desc: '10년간 상대가 우리 상품에 관세를 매기지 못하고, 무역 협정이 강제된다' },
+  concession:  { name: '자원 이권', score: 35, infamy: 8,  desc: '10년간 이 나라 원자재를 2배까지 더 싸게(−15%) 들여온다' },
+  annex:       { name: '영토 할양', score: 60, infamy: 20, desc: '상대 영토 일부가 우리 새 지역이 된다(상대 자원·신앙을 지님)' },
+  reclaim:     { name: '실지 회복', score: 40, infamy: 2,  desc: '이 나라에 빼앗긴 지역을 건물째 되찾는다' }
+};
+const PLAY_WEEKS = 8, TRUCE_WEEKS = 260;
+/* 동원: share = 노동 인구 중 징집 비율, cost = 동원병 1인당 주간 급여(기본 임금 배수) */
+const MOBILIZATION = [
+  { name: '평시',      share: 0,     desc: '상비군(병영·해군 기지)만 유지한다' },
+  { name: '부분 동원', share: 0.015, desc: '노동 인구의 1.5%를 징집한다. 일손이 줄고 소총·탄약 수요가 는다' },
+  { name: '총동원',    share: 0.04,  desc: '노동 인구의 4%를 징집한다. 경제에 큰 부담' }
+];
+const MOB_GOODS = { small_arms: 0.35, ammunition: 0.6, groceries: 0.4, clothes: 0.15 };   // 동원병 1000명당 주간 소비
+const MOB_ARTY = 0.12;              // 근대 포병 이후 동원병 1000명당 대포
+const MOB_POWER = 1.0;              // 동원병 1000명당 전투력
+const MOB_PAY = 0.5;                // 동원병 급여(기본 임금 대비)
+/* 열강 사이의 관계(서로). 나쁠수록 그 둘이 전쟁할 가능성이 크다 */
+const AI_REL = {
+  'albion:gallia': -25, 'gallia:teutonia': -45, 'albion:tsardom': -30, 'teutonia:tsardom': -15, 'tsardom:orient': -35,
+  'albion:orient': -10, 'albion:columbia': 15, 'gallia:sultanate': -10, 'orient:sultanate': -20, 'albion:teutonia': 10,
+  'gallia:columbia': 20, 'teutonia:sultanate': 10, 'columbia:orient': 0, 'tsardom:sultanate': -40
+};

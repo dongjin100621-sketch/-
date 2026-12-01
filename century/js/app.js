@@ -40,6 +40,7 @@
     if (!o.policy) { o.policy = { rate: 0.05, print: 0, minWage: 0, works: 0 }; o.rateEff = 0.05; o.inflation = 0.015; o.cpi = 100; o.bubble = 0; o.tariffOv = {}; }
     if (!o.devs) o.devs = []; if (!o.devDone) o.devDone = {};
     if (o.cycPh == null) { o.cycPh = Math.random() * Math.PI * 2; o.cycShock = 0; o.cycle = 0; o.cycLabel = '확장'; }
+    SIM.initWar(o);
     if (!o.startProfit) { o.startProfit = 1; o._profitSm = 1; o.stockIdx = 100; o._needStockBase = true; }
     o._warm = false;
     return o;
@@ -68,6 +69,19 @@
     tab(d) { V.tab = d.v; V.lastTab[UI.groupOf(d.v).id] = d.v; V.drawer = false; scrollTop(); },
     group(d) { const G = UI.GROUPS.find(g => g.id === d.v); const wide = !matchMedia('(max-width: 760px)').matches; let t = V.lastTab[d.v] || G.tabs[0][0]; if (t === 'log' && wide) t = G.tabs[0][0]; V.tab = t; V.drawer = false; scrollTop(); },
     drawer() { V.drawer = !V.drawer; },
+    mob(d) { SIM.A.setMob(S, +d.v); },
+    play(d) { V.modal = { type: 'play', n: d.n }; },
+    playgo(d) { const r = SIM.A.startPlay(S, d.n, d.g); if (r.ok) { V.modal = null; V.tab = 'war'; V.lastTab.world = 'war'; scrollTop(); UI.toast('외교 분쟁을 시작했습니다'); } else UI.toast(r.why || '할 수 없습니다'); },
+    joinwar(d) { const w = (S.aiWars || []).find(x => x.id === +d.v); if (!w) return; V.modal = { type: 'play', n: d.n === w.a ? w.b : w.a, join: w.id, side: d.n }; },
+    joingo(d) { const r = SIM.A.joinWar(S, +d.v, d.s, d.g); if (r.ok) { V.modal = null; UI.toast('참전했습니다'); } else UI.toast(r.why || '할 수 없습니다'); },
+    backdown(d) { if (confirm('정말 물러설까요? 위신이 떨어집니다.')) SIM.A.backDown(S, +d.v); },
+    peace(d) {
+      const w = (S.wars || []).find(x => x.id === +d.v); if (!w) return;
+      if (d.k === 'surrender' && !confirm(`항복하고 ${WAR_GOALS[w.theirGoal].name}을(를) 내줄까요?`)) return;
+      const r = SIM.A.peace(S, +d.v, d.k);
+      UI.toast(r.ok ? '전쟁이 끝났습니다' : '상대가 강화 제안을 거절했습니다');
+    },
+    mediate(d) { const r = SIM.A.mediate(S, +d.v); UI.toast(r.ok ? '중재에 성공했습니다! 위신 +8' : (r.why || '중재 실패')); },
     speed(d) { S.speed = +d.v; },
     bld(d) { V.modal = { type: 'bld', id: d.id }; },
     build(d, el, e) {
