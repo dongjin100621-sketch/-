@@ -1,0 +1,16 @@
+{
+  "name": "지도 조각 퀴즈",
+  "short_name": "지도 조각",
+  "description": "위성 지도 조각을 보고 지명과 지형을 맞히는 퀴즈",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f171b",
+  "theme_color": "#0f171b",
+  "lang": "ko",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
