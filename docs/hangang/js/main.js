@@ -1,8 +1,8 @@
 'use strict';
 /* 한강의 기적 — 시작 화면·진행·입력·저장 */
 const SAVE_KEY = 'hangang-save-v1';
-const Game = {S: null, speed: 0, prevSpeed: 1, timer: 0, last: 0, acc: 0, lastSave: 0, lastRender: 0};
-const SPEED_MS = [0, 1400, 700, 320, 110];
+const Game = {S: null, speed: 0, prevSpeed: 1, timer: 0, last: 0, acc: 0, lastSave: 0, lastRender: 0, lastTop: 0};
+const SPEED_MS = [0, 200, 100, 40, 8]; // 하루에 걸리는 시간(ms): 기본 0.2초 = 1일
 const HQ_CHOICES = ['k11020', 'k11190', 'k21010', 'k22010', 'k23010', 'k24010', 'k25030', 'k26020', 'k31011'];
 
 /* ── 시작 화면 ─────────────────────────── */
@@ -50,7 +50,7 @@ function titleScreen() {
 }
 function startGame(fresh) {
   $('#titleBox').hidden = true; $('#game').hidden = false;
-  if (!Game.mapReady) { MapView.init($('#map'), r => { UI.region = r; UI.zone = U[r] ? U[r].z : null; UI.tab = 'region'; UI.dirty = true; renderAll(); }); Game.mapReady = true; }
+  if (!Game.mapReady) { MapView.init($('#map'), (r, level) => { const D = DG[r]; if (!D) return; UI.tab = 'region'; $('#panel').scrollTop = 0; if (level === 0) { UI.zone = D.z; UI.unit = null; UI.region = null; MapView.focus(D.z); } else if (level === 1) { UI.zone = D.z; UI.unit = D.u; UI.region = null; MapView.focus(D.u, 90); } else { UI.zone = D.z; UI.unit = D.u; UI.region = r; } UI.dirty = true; renderAll(); }); Game.mapReady = true; }
   UI.region = null; UI.tab = 'group'; UI.mode = 'mine';
   Game.speed = 0;
   renderAll();
@@ -69,12 +69,19 @@ function loop(ts) {
     Game.acc += dt;
     const ms = SPEED_MS[Game.speed];
     let n = 0;
-    while (Game.acc >= ms && n < 4 && !S.queue.length && !S.over) { Game.acc -= ms; step(S); n++; }
-    if (n) { UI.dirty = true; const last = S.log[S.log.length - 1]; if (last && last.t === S.t && !last.minor) UI.newLog = true; }
+    const t0 = S.t, l0 = S.logN;
+    while (Game.acc >= ms && n < 12 && !S.queue.length && !S.over) { Game.acc -= ms; dayTick(S); n++; if (S.t !== t0) break; } // 결산이 있는 날은 그 프레임에서 멈춘다
+    if (Game.acc > ms * 12) Game.acc = ms * 12;
+    if (n) {
+      // 날짜만 바뀐 날은 윗줄만, 달이 바뀌거나 준공·사건이 있으면 전체를 다시 그린다
+      if (S.t !== t0 || S.logN !== l0) UI.dirty = true; else UI.dayDirty = true;
+      const last = S.log[S.log.length - 1]; if (last && last.t === S.t && !last.minor && S.logN !== l0) UI.newLog = true;
+    }
     if (S.queue.length) { Game.speedBeforeEv = Game.speed; Game.speed = 0; renderEvent(); }
     if (S.over) gameOver();
   } else Game.acc = 0;
-  if (UI.dirty && ts - Game.lastRender > 180) { Game.lastRender = ts; UI.dirty = false; renderAll(); }
+  if (UI.dirty && ts - Game.lastRender > 180) { Game.lastRender = ts; UI.dirty = false; UI.dayDirty = false; renderAll(); }
+  else if (UI.dayDirty && ts - Game.lastTop > 60) { Game.lastTop = ts; UI.dayDirty = false; renderTop(); }
   if (ts - Game.lastSave > 15000) { Game.lastSave = ts; save(); }
 }
 function save() { try { if (Game.S && !Game.S.over) localStorage.setItem(SAVE_KEY, saveStr(Game.S)); } catch (e) { /* 저장 공간 없음 */ } }
@@ -87,8 +94,9 @@ function act(a, d, el) {
     case 'speed': setSpeed(+d.v); break;
     case 'tab': UI.tab = d.v; if (d.v === 'log') UI.newLog = false; $('#panel').scrollTop = 0; break;
     case 'mode': UI.mode = d.v; break;
-    case 'region': UI.region = d.v || null; if (d.v && U[d.v]) UI.zone = U[d.v].z; UI.tab = 'region'; $('#panel').scrollTop = 0; if (d.v && !isOv(d.v)) MapView.focus(d.v, 110); break;
-    case 'zone': UI.zone = d.v || null; UI.region = null; UI.tab = 'region'; $('#panel').scrollTop = 0; if (d.v) MapView.focus(d.v); else MapView.reset(); break;
+    case 'region': UI.region = d.v || null; if (d.v && DG[d.v]) { UI.zone = DG[d.v].z; UI.unit = DG[d.v].u; } UI.tab = 'region'; $('#panel').scrollTop = 0; if (d.v && DG[d.v]) MapView.focus(d.v); break;
+    case 'unit': UI.unit = d.v || null; UI.region = null; if (d.v) UI.zone = U[d.v].z; UI.tab = 'region'; $('#panel').scrollTop = 0; if (d.v) MapView.focus(d.v, 90); break;
+    case 'zone': UI.zone = d.v || null; UI.unit = null; UI.region = null; UI.tab = 'region'; $('#panel').scrollTop = 0; if (d.v) MapView.focus(d.v); else MapView.reset(); break;
     case 'sortR': UI.sortR = d.v; break;
     case 'good': UI.good = d.v || null; if (d.v) $('#panel').scrollTop = 0; break;
     case 'biz': UI.tab = 'biz'; UI.bizT = d.v; $('#panel').scrollTop = 0; break;
@@ -111,6 +119,13 @@ function act(a, d, el) {
     case 'hq': if (relocateHQ(S, P, d.v)) toast('본사를 옮겼습니다'); else toast('현금이나 영향력(20)이 모자랍니다'); break;
     case 'borrow': { const got = borrow(S, P, (creditLimit(S, P) - debtOf(P)) * +d.v); toast(`은행에서 ${money(got)}을(를) 빌렸습니다`); break; }
     case 'repay': { const amt = +d.v >= 1 ? Math.max(0, P.cash) : Math.max(0, P.cash) * +d.v; const got = repay(S, P, amt); toast(`${money(got)}을(를) 갚았습니다`); break; }
+    case 'bond': { const got = issueBond(S, P, (creditLimit(S, P) * 1.25 - debtOf(P)) * +d.v); if (got) toast(`회사채 ${money(got)} 발행(${P.bonds[P.bonds.length - 1].r.toFixed(1)}%, 3년)`); break; }
+    case 'usd': { const got = borrowUSD(S, P, Math.max(0, Math.min(creditLimit(S, P) - debtOf(P), Math.max(0, equityOf(S, P)) * 0.8 + 20 - usdW(P))) * +d.v); if (got) toast(`외화 ${money(got)}을(를) 빌렸습니다`); break; }
+    case 'usdRepay': { const got = repayUSD(S, P, Math.max(0, P.cash)); toast(`외화 빚 ${money(got)}을(를) 갚았습니다`); break; }
+    case 'pol': setPol(P, d.t, d.k, +d.v); break;
+    case 'mgOpen': UI.mgOpen = UI.mgOpen || {}; UI.mgOpen[d.v] = !UI.mgOpen[d.v]; break;
+    case 'subipo': { const got = subIpo(S, P, d.v); if (got) toast(`계열사 상장: ${money(got)}`); break; }
+    case 'holding': if (toHolding(S, P)) toast('지주회사 체제로 전환했습니다'); break;
     case 'usePolicy': P.usePolicy = el.checked ? 1 : 0; break;
     case 'wage': P.wagePol = +d.v; break;
     case 'payout': P.payout = +d.v; break;
@@ -149,7 +164,7 @@ document.addEventListener('keydown', e => {
   if ($('#modal').classList.contains('open')) { if (e.key === 'Escape' && !Game.S.queue.length) closeModal(); return; }
   if (e.code === 'Space') { e.preventDefault(); setSpeed(Game.speed ? 0 : Game.prevSpeed || 1); }
   else if (/^[1-4]$/.test(e.key)) setSpeed(+e.key);
-  else if (e.key === 'Escape') { UI.region = null; UI.dirty = true; renderAll(); }
+  else if (e.key === 'Escape') { if (UI.region) UI.region = null; else if (UI.unit) UI.unit = null; else UI.zone = null; UI.dirty = true; renderAll(); }
 });
 
 /* ── 창 ───────────────────────────────── */
@@ -194,7 +209,7 @@ function helpDialog(first) {
     <p><b>번영도</b> — 총자산 이익률이 높으면 오릅니다. 70 이상이면 창업 업종 보너스, 높을수록 모든 공장 처리량이 오릅니다.</p>
     <p><b>돈</b> — 금액은 2020년 가치입니다. 실질 금리(명목 금리 − 물가)만큼 이자를 냅니다. 1970년대 정책 금융은 실질 금리가 마이너스라 빚이 저절로 줄어듭니다. 1998년부터 대출 한도가 자기 자본의 2배로 줄어드니 외환 위기에 대비하세요.</p>
     <p><b>승계</b> — 총수는 늙고 죽습니다. 후계자를 고르고 상속세를 내야 하며, 밀려난 야심가 형제는 계열사를 들고 나갈 수 있습니다.</p>
-    <p class="dim small">조작: Space 멈춤/재개, 1~4 속도, 휠·두 손가락으로 지도 확대, Esc 지역 선택 해제. 진행은 15초마다 이 브라우저에 저장됩니다.</p></div>
+    <p class="dim small">시간은 하루 단위로 흐릅니다(기본 속도 0.2초 = 1일). 공사는 날마다 나아가고, 생산·시장·결산·인구는 매달 1일에 정산됩니다. 조작: Space 멈춤/재개, 1~4 속도(하루 0.2·0.1·0.04·0.008초), 휠·두 손가락으로 지도 확대, Esc 지역 선택 해제. 진행은 15초마다 이 브라우저에 저장됩니다.</p></div>
     <div class="btns"><button class="btn" data-a="close">${first ? '시작하기' : '닫기'}</button></div>`);
 }
 function gameOver() {

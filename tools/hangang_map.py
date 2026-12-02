@@ -1,10 +1,11 @@
 """한강의 기적 지도 자료(hangang/js/mapdata.js)를 만든다.
 통계청 2013 시군구 경계(southkorea/southkorea-maps, kostat/2013/json/skorea_municipalities_topo.json)의
-공유 경계선(arc)을 하나씩 단순화한 뒤(이웃 지역과 경계가 어긋나지 않음) 시군구 251곳(일반구 포함)을 게임 지역으로 쓰고,
-이를 권역 40곳으로 묶어(shapely union) 권역 경계도 함께 저장한다. 인구는 tools/hangang_pop.tsv(위키백과, 2025년 10월 주민등록 인구).
+공유 경계선(arc)을 하나씩 단순화한 뒤(이웃 지역과 경계가 어긋나지 않음) 읍면동 3,481곳을 공장 터(구역)로 쓰고,
+시군구 251곳(일반구 포함)·권역 40곳으로 묶어 경계를 함께 저장한다. 인구는 tools/hangang_pop.tsv(위키백과, 2025년 10월 주민등록 인구).
     pip install shapely
     curl -O https://raw.githubusercontent.com/southkorea/southkorea-maps/master/kostat/2013/json/skorea_municipalities_topo.json
-    python3 tools/hangang_map.py skorea_municipalities_topo.json
+    curl -O https://raw.githubusercontent.com/southkorea/southkorea-maps/master/kostat/2013/json/skorea_submunicipalities_topo.json
+    python3 tools/hangang_map.py skorea_municipalities_topo.json skorea_submunicipalities_topo.json
 """
 import json, math, os, sys
 import shapely
@@ -61,8 +62,8 @@ R = {
 LON0, LAT0 = 124.55, 38.65
 KX = math.cos(math.radians(36)) * 150
 KY = 150
-TOL = 0.55     # 단순화 허용 오차(화면 단위, 1단위 ≈ 0.74 km)
-KEEP = 3.0     # 이보다 작은 섬은 뺀다(화면 단위²)
+TOL = 0.45     # 단순화 허용 오차(화면 단위, 1단위 ≈ 0.74 km)
+KEEP = 2.0     # 이보다 작은 섬은 뺀다(화면 단위²)
 SIDO = {'11': '서울', '21': '부산', '22': '대구', '23': '인천', '24': '광주', '25': '대전', '26': '울산', '29': '세종',
         '31': '경기', '32': '강원', '33': '충북', '34': '충남', '35': '전북', '36': '전남', '37': '경북', '38': '경남', '39': '제주'}
 METRO = {'11', '21', '22', '23', '24', '25', '26'}
@@ -158,12 +159,15 @@ def load_topo(src):
             if len(rings[0]) < 4:
                 continue
             ps.append(Polygon(rings[0], [r for r in rings[1:] if len(r) >= 4]).buffer(0))
-        keep_rings = []
+        keep_rings, cand = [], []
         for poly in polys:
             rings = [ring(r) for r in poly]
-            if len(rings[0]) < 4 or Polygon(rings[0]).area < KEEP:
+            if len(rings[0]) < 4:
                 continue
-            keep_rings.append([list(r) for r in poly])
+            cand.append((Polygon(rings[0]).area, [list(r) for r in poly]))
+        if cand:
+            big = max(cand, key=lambda c: c[0])
+            keep_rings = [c[1] for c in cand if c[0] >= KEEP or c is big]  # 작은 섬은 빼되 가장 큰 땅은 남긴다
         feats.append((g['properties']['code'], g['properties']['name'], unary_union(ps), sea, keep_rings))
     return feats, arcs
 
@@ -195,18 +199,10 @@ def disp_name(code, name):
     return name
 
 
-def main(src):
-    feats, arcs = load_topo(src)
+def municipal_pop(feats):
+    """시군구 인구(명): 자치구·시·군은 표 그대로, 일반구는 시 인구를 면적^0.3 비율로 나눈다(근사)"""
     pops = load_pop()
-    zone_of = {}
-    for code, name, geom, sea, rings in feats:
-        hit = [k for k, (_, pre) in R.items() if any(code.startswith(p) for p in pre)]
-        if len(hit) != 1:
-            sys.exit(f'{code} {name} → {hit}')
-        zone_of[code] = hit[0]
-    # 인구: 자치구·시·군은 표 그대로, 일반구는 시 인구를 면적^0.3 비율로 나눈다(근사)
-    pop = {}
-    cities = {}
+    pop, cities = {}, {}
     for code, name, geom, sea, rings in feats:
         sd = SIDO[code[:2]]
         city = None
@@ -233,65 +229,89 @@ def main(src):
         sw = sum(w.values())
         for c, a in lst:
             pop[c] = tot * w[c] / sw
-    # 경계선(arc)을 한 번만 저장하고, 지역은 arc 번호 목록으로 그린다(용량 절반)
-    used = sorted({(i if i >= 0 else ~i) for f in feats for poly in f[4] for r in poly for i in r})
+    return pop
+
+
+def label_of(g):
+    parts = list(g.geoms) if isinstance(g, MultiPolygon) else [g]
+    big = max(parts, key=lambda p: p.area)
+    return big.centroid if big.contains(big.centroid) else big.representative_point()
+
+
+def main(msrc, dsrc):
+    mfeats, _ = load_topo(msrc)
+    mname = {code: name for code, name, geom, sea, rings in mfeats}
+    pop = municipal_pop(mfeats)
+    zone_of = {}
+    for code, name in mname.items():
+        hit = [k for k, (_, pre) in R.items() if any(code.startswith(p) for p in pre)]
+        if len(hit) != 1:
+            sys.exit(f'{code} {name} → {hit}')
+        zone_of[code] = hit[0]
+    dfeats, arcs = load_topo(dsrc)
+    dfeats = [f for f in dfeats if f[4]]  # 작은 섬만 있던 곳은 뺀다
+    used = sorted({(i if i >= 0 else ~i) for f in dfeats for poly in f[4] for r in poly for i in r})
     remap = {k: n for n, k in enumerate(used)}
     enc = []
     for k in used:
-        pts = arcs[k]
-        q = [(round(x * 10), round(y * 10)) for x, y in pts]
+        q = [(round(x * 10), round(y * 10)) for x, y in arcs[k]]
         flat = [q[0][0], q[0][1]]
         for a, b in zip(q, q[1:]):
             flat += [b[0] - a[0], b[1] - a[1]]
         enc.append(flat)
-    owner = {}  # arc → 쓰는 권역들
-    units = {}
-    zone_geoms = {k: [] for k in R}
-    allg = []
-    total = 0
-    for code, name, geom, sea, rings in feats:
-        g = geom
-        parts = list(g.geoms) if isinstance(g, MultiPolygon) else [g]
-        big = max(parts, key=lambda p: p.area)
-        lp = big.centroid if big.contains(big.centroid) else big.representative_point()
-        zone_geoms[zone_of[code]].append(geom)
-        allg.append(geom)
+    uown, zown = {}, {}
+    ugeo = {}
+    dongs = []
+    uids = sorted(mname)
+    uidx = {c: i for i, c in enumerate(uids)}
+    for code, name, geom, sea, rings in dfeats:
+        mc = code[:5]
+        if mc not in mname:
+            sys.exit(f'시군구 없음: {code} {name}')
+        ugeo.setdefault(mc, []).append(geom)
         rr = [[[(remap[i] if i >= 0 else ~remap[~i]) for i in r] for r in poly] for poly in rings]
         for poly in rings:
             for r in poly:
                 for i in r:
-                    owner.setdefault(remap[i if i >= 0 else ~i], set()).add(zone_of[code])
-        units['k' + code] = {'n': disp_name(code, name), 'z': zone_of[code], 'r': rr, 'lx': round(lp.x, 1), 'ly': round(lp.y, 1),
-                             'a': round(geom.area * 0.74 * 0.74), 'b': [round(v, 1) for v in geom.bounds], 'c': 1 if sea >= 3 else 0,
-                             'p': round(pop[code] / 1e4, 1)}
-    cnt = {}
-    for code, name, geom, sea, rings in feats:
-        for poly in rings:
-            for r in poly:
-                for i in r:
                     k = remap[i if i >= 0 else ~i]
-                    cnt[k] = cnt.get(k, 0) + 1
-    # 권역 경계: 서로 다른 권역이 나눠 쓰는 arc
-    zb = [k for k, zs in owner.items() if len(zs) > 1]
+                    uown.setdefault(k, set()).add(mc)
+                    zown.setdefault(k, set()).add(zone_of[mc])
+        lp = label_of(geom)
+        kind = name[-1] if name[-1] in '동읍면' else '동'
+        dongs.append([code, name, uidx[mc], rr, round(lp.x, 1), round(lp.y, 1), round(geom.area * 0.74 * 0.74, 1), 1 if sea >= 2 else 0, kind])
+    units = {}
+    zone_geoms = {k: [] for k in R}
+    allg = []
+    for mc in uids:
+        g = unary_union(ugeo[mc]).buffer(0)
+        zone_geoms[zone_of[mc]].append(g)
+        allg.append(g)
+        lp = label_of(g)
+        coast = any(d[7] for d in dongs if d[2] == uidx[mc])
+        units['k' + mc] = {'n': disp_name(mc, mname[mc]), 'z': zone_of[mc], 'lx': round(lp.x, 1), 'ly': round(lp.y, 1),
+                           'a': round(g.area * 0.74 * 0.74), 'b': [round(v, 1) for v in g.bounds], 'c': 1 if coast else 0,
+                           'p': round(pop[mc] / 1e4, 1)}
     zones = {}
     for k in R:
         g = unary_union(zone_geoms[k]).buffer(0)
-        parts = list(g.geoms) if isinstance(g, MultiPolygon) else [g]
-        big = max(parts, key=lambda p: p.area)
-        lp = big.centroid if big.contains(big.centroid) else big.representative_point()
+        lp = label_of(g)
         if k in LABEL:
             lp = shapely.Point(proj(*LABEL[k]))
         zones[k] = {'n': R[k][0], 'lx': round(lp.x, 1), 'ly': round(lp.y, 1), 'b': [round(v, 1) for v in g.bounds]}
+    ub = [k for k, v in uown.items() if len(v) > 1]
+    zb = [k for k, v in zown.items() if len(v) > 1]
     allb = unary_union(allg).bounds
     dok = proj(131.8655, 37.2421)
-    js = ('/* tools/hangang_map.py 가 만든 지도 자료. 통계청 2013 시군구 경계(southkorea-maps) 251곳과 권역 40곳.\n'
-          '   p: 2025년 10월 주민등록 인구(만 명, 위키백과 「대한민국의 기초자치단체 목록」; 일반구는 시 인구를 나눈 근사치) */\n'
+    js = ('/* tools/hangang_map.py 가 만든 지도 자료. 통계청 2013 읍면동 경계(southkorea-maps) 3,482곳 → 시군구 251곳 → 권역 40곳.\n'
+          '   units.p: 시군구 2025년 10월 주민등록 인구(만 명, 위키백과 「대한민국의 기초자치단체 목록」; 일반구는 시 인구를 나눈 근사치)\n'
+          '   dongs: [코드, 이름, 시군구 번호(uids), 경계 arc, 이름표 x, y, 면적 km², 해안, 동·읍·면] */\n'
           "'use strict';\nconst MAP = " + json.dumps({
               'w': math.ceil(max(allb[2], dok[0]) + 12), 'h': math.ceil(allb[3] + 6),
-              'dokdo': [round(dok[0], 1), round(dok[1], 1)], 'arcs': enc, 'zb': zb, 'zones': zones, 'units': units}, ensure_ascii=False, separators=(',', ':')) + ';\n')
+              'dokdo': [round(dok[0], 1), round(dok[1], 1)], 'arcs': enc, 'ub': ub, 'zb': zb, 'uids': ['k' + c for c in uids],
+              'zones': zones, 'units': units, 'dongs': dongs}, ensure_ascii=False, separators=(',', ':')) + ';\n')
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     open(OUT, 'w', encoding='utf8').write(js)
-    print(len(units), 'units', len(zones), 'zones', len(enc), 'arcs', len(js), 'bytes ->', OUT, 'pop', round(sum(pop.values())))
+    print(len(dongs), 'dongs', len(units), 'units', len(zones), 'zones', len(enc), 'arcs', len(js), 'bytes ->', OUT, 'pop', round(sum(pop.values())))
 
 
 # 권역 이름표 위치(경도, 위도)
@@ -300,4 +320,5 @@ LABEL = {'seoul': (126.99, 37.585), 'yeongdeungpo': (126.88, 37.50), 'gangnam': 
          'ansan': (126.86, 37.37), 'seongnam': (127.20, 37.42), 'uijeongbu': (127.15, 37.85)}
 
 if __name__ == '__main__':
-    main(sys.argv[1] if len(sys.argv) > 1 else 'skorea_municipalities_topo.json')
+    main(sys.argv[1] if len(sys.argv) > 1 else 'skorea_municipalities_topo.json',
+         sys.argv[2] if len(sys.argv) > 2 else 'skorea_submunicipalities_topo.json')

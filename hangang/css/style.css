@@ -130,11 +130,17 @@ p { margin: 6px 0; }
 /* 지도 */
 .map-svg { width: 100%; height: 100%; display: block; touch-action: none; user-select: none; --u: 1; }
 .map-sea { fill: var(--sea); }
-.map-r { stroke: #0b1117; stroke-width: 1px; stroke-linejoin: round; cursor: pointer; transition: fill .25s; vector-effect: non-scaling-stroke; }
+.map-r { stroke: #0b1117; stroke-width: 1px; stroke-linejoin: round; cursor: pointer; vector-effect: non-scaling-stroke; }
 .map-r:hover { filter: brightness(1.18); }
 .map-r.sel { stroke: #fff; stroke-width: 2px; }
-.map-r { stroke: rgba(11, 17, 23, .55); stroke-width: .6px; }
+.map-r { stroke: none; }
+.map-svg.lv2 .map-r { stroke: rgba(11, 17, 23, .45); stroke-width: .5px; }
+.map-r.sel { stroke: #fff !important; stroke-width: 2px !important; }
 .map-zone { fill: none; stroke: #0b1117; stroke-width: 1.6px; vector-effect: non-scaling-stroke; pointer-events: none; stroke-linejoin: round; }
+.map-unit { fill: none; stroke: rgba(11, 17, 23, .55); stroke-width: .7px; vector-effect: non-scaling-stroke; pointer-events: none; }
+.map-svg.lv1 .map-unit { stroke: rgba(11, 17, 23, .85); stroke-width: 1px; }
+.map-label.ul { font-size: calc(11px * var(--u)); }
+.map-label.dl { font-size: calc(10.5px * var(--u)); font-weight: 500; }
 .map-label.zl { font-size: calc(11.5px * var(--u)); }
 .map-r.hatch { stroke-dasharray: 3 2; }
 .map-dokdo { fill: #8fa3b5; }
@@ -251,3 +257,17 @@ p { margin: 6px 0; }
 
 .achs { display: flex; flex-wrap: wrap; gap: 5px; }
 .over .achs { justify-content: center; }
+
+/* 인구 계층 */
+.strata { display: flex; height: 18px; border-radius: 5px; overflow: hidden; border: 1px solid var(--line); margin: 8px 0 6px; background: #0e141a; }
+.strata i { display: block; height: 100%; }
+.strata-leg { display: flex; flex-wrap: wrap; gap: 3px 12px; margin-bottom: 8px; }
+.strata-leg b { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: 0; }
+.strata-leg em { font-style: normal; color: var(--text); }
+.card.sub { background: var(--panel2); margin-top: 10px; }
+.cols2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 520px) { .cols2 { grid-template-columns: 1fr; } }
+.rating { display: inline-block; padding: 0 7px; border-radius: 5px; font-size: 15px; background: var(--panel2); }
+.rating.r0, .rating.r1 { color: var(--good); } .rating.r2, .rating.r3 { color: var(--gold); } .rating.r4, .rating.r5, .rating.r6 { color: var(--bad); }
+.mg { margin: 6px 0; }
+.mg .mg-t { color: var(--info); }

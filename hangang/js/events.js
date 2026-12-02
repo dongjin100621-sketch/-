@@ -121,7 +121,7 @@ const EVENTS = [
   {id: 'e1995_slush', y: 1995, m: 10, title: '전직 대통령 비자금 사건', text: '전직 대통령들의 거액 비자금이 드러났습니다. 돈을 건넨 기업인들도 줄줄이 소환됩니다.',
     on: S => { const P = P_(S); S.queue.push({id: P.slush > 3 || P.polf > 0 ? 'slush_hit' : 'slush_clean'}); }},
   {id: 'e1996_oecd', y: 1996, m: 12, title: 'OECD 가입', text: '선진국 클럽에 들어갔습니다. 해외 단기 자금을 싸게 빌릴 수 있게 되었습니다.',
-    choices: [{t: '해외 단기 차입을 늘린다', d: '현금 +(자산의 8%) 대출(낮은 금리)', fx: (S, P) => { const v = bookOf(S, P) * 0.08; P.bank += v; P.cash += v; P.shortDebt = v; }}, {t: '보수적으로 간다', d: '변화 없음'}]},
+    choices: [{t: '해외 단기 차입을 늘린다', d: '현금 +(자산의 8%) 대출(낮은 금리)', fx: (S, P) => { const v = bookOf(S, P) * 0.08; P.usd = (P.usd || 0) + v / (S.nat.rx || 1); P.usdR = P.usdR || 7; P.cash += v; P.shortDebt = v; }}, {t: '보수적으로 간다', d: '변화 없음'}]},
   {id: 'e1997_hanbo', y: 1997, m: 1, title: '대기업 연쇄 부도', text: '빚더미 위에 사업을 늘리던 대기업들이 하나둘 쓰러집니다.',
     on: S => { const v = aliveAI(S).filter(c => debtOf(c) / Math.max(1, equityOf(S, c)) > 4).sort((a, b) => debtOf(b) / Math.max(1, equityOf(S, b)) - debtOf(a) / Math.max(1, equityOf(S, a)))[0]; if (v) collapse(S, v, '부채 비율이 너무 높아 은행이 돈줄을 끊었습니다'); },
     choices: [{t: '확인', d: ''}]},
@@ -337,7 +337,7 @@ function runEvents(S) {
   if (yf >= 1987 && totalLevels(S, 'p') >= 4) {
     const base = yf < 1991 ? 0.06 : yf < 1998 ? 0.025 : 0.015;
     const fx = coFx(S, P);
-    if (rng(S) < base * (100 - P.labor) / 60 * (1 + (fx.strike || 0))) {
+    if (rng(S) < base * (100 - P.labor) / 60 * (1 + (fx.strike || 0)) * (typeof strikeMul === 'function' ? strikeMul(S) : 1)) {
       const ts = ownedTypes(S, P).filter(t => GD[BT[t].g].c !== 'srv' || t === 'construction');
       if (ts.length) S.queue.push({id: 'strike', t: pick(S, ts)});
     }
@@ -353,6 +353,7 @@ function evView(S, q) { // 화면에 보여 줄 제목·글·선택지
   const P = P_(S);
   choices = choices.map(c => {
     const o = Object.assign({}, c);
+    if (typeof o.dis === 'function') o.dis = o.dis(S, P, q);
     if (o.need && !o.dis) { const v = o.need(S, P, q); o.cost = v; if (v > 0 && P.cash < v) o.dis = `현금이 모자랍니다(${fmtMoney(v)} 필요)`; }
     return o;
   });

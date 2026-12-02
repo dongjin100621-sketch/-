@@ -1,21 +1,24 @@
 'use strict';
-/* 한강의 기적 — 지도(SVG). mapdata.js의 경계선(arc)으로 시군구 251곳을 그리고, 권역 40곳 경계를 굵게 덧그린다. */
+/* 한강의 기적 — 지도(SVG). mapdata.js의 경계선(arc)으로 읍면동 3,481곳(공장 터)을 그리고,
+   시군구 251곳 경계를 가늘게, 권역 40곳 경계를 굵게 덧그린다. 멀리서는 권역, 중간에서는 시군구, 가까이서는 읍면동 이름. */
 const MapView = (function () {
   const NS = 'http://www.w3.org/2000/svg';
   let svg, gRegions, gLabels, gMarks, view, host, tip;
   const paths = {};
   const full = {x: 0, y: 0, w: MAP.w, h: MAP.h};
-  let onPick = null, unit = 1, lastPaint = null, gZone, zoomedIn = false;
-  const labels = [], zlabels = [];
+  let onPick = null, unit = 1, lastPaint = null, level = 0; // 0 권역 · 1 시군구 · 2 읍면동
+  const dlabels = [], ulabels = [], zlabels = [];
+  const DB = {}; // 읍면동 경계 상자
   // arc 풀기: [x0, y0, dx, dy, ...] (×10 정수)
   const ARC = MAP.arcs.map(a => { const out = []; let x = a[0], y = a[1]; out.push([x / 10, y / 10]); for (let i = 2; i < a.length; i += 2) { x += a[i]; y += a[i + 1]; out.push([x / 10, y / 10]); } return out; });
   const arcPts = i => i >= 0 ? ARC[i] : ARC[~i].slice().reverse();
-  function ringPath(ix) {
+  const fmt = p => p[0].toFixed(1) + ',' + p[1].toFixed(1);
+  function ringPts(ix) {
     const pts = [];
     ix.forEach(i => { const a = arcPts(i); a.forEach((p, k) => { if (pts.length && k === 0) return; pts.push(p); }); });
-    return 'M' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ') + 'Z';
+    return pts;
   }
-  function unitPath(u) { return u.r.map(poly => poly.map(ringPath).join('')).join(''); }
+  const lines = ids => ids.map(i => 'M' + ARC[i].map(fmt).join(' ')).join('');
 
   function el(tag, attrs, parent) {
     const e = document.createElementNS(NS, tag);
@@ -26,33 +29,26 @@ const MapView = (function () {
   function init(container, pick) {
     host = container; onPick = pick;
     svg = el('svg', {viewBox: `0 0 ${MAP.w} ${MAP.h}`, class: 'map-svg', role: 'img', 'aria-label': '대한민국 지도'});
-    const defs = el('defs', {}, svg);
-    const pat = el('pattern', {id: 'hatch', width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)'}, defs);
-    el('line', {x1: 0, y1: 0, x2: 0, y2: 6, stroke: 'rgba(255,255,255,.22)', 'stroke-width': 2}, pat);
     el('rect', {x: -2000, y: -2000, width: 6000, height: 6000, class: 'map-sea'}, svg);
     gRegions = el('g', {class: 'map-regions'}, svg);
-    for (const id in MAP.units) {
-      const p = el('path', {d: unitPath(MAP.units[id]), class: 'map-r', 'data-r': id}, gRegions);
-      paths[id] = p;
-    }
-    gZone = el('path', {d: MAP.zb.map(i => 'M' + ARC[i].map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')).join(''), class: 'map-zone'}, svg);
+    MAP.dongs.forEach(d => {
+      const id = 'd' + d[0];
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      const dd = d[3].map(poly => poly.map(r => { const pts = ringPts(r); pts.forEach(p => { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }); return 'M' + pts.map(fmt).join(' ') + 'Z'; }).join('')).join('');
+      DB[id] = [x0, y0, x1, y1];
+      paths[id] = el('path', {d: dd, class: 'map-r', 'data-r': id}, gRegions);
+    });
+    el('path', {d: lines(MAP.ub), class: 'map-unit'}, svg);
+    el('path', {d: lines(MAP.zb), class: 'map-zone'}, svg);
     // 독도(울릉군 동쪽)
     el('circle', {cx: MAP.dokdo[0], cy: MAP.dokdo[1], r: 2.2, class: 'map-dokdo'}, svg);
     el('text', {x: MAP.dokdo[0], y: MAP.dokdo[1] + 11, class: 'map-small', 'text-anchor': 'middle'}, svg).textContent = '독도';
     gMarks = el('g', {class: 'map-marks'}, svg);
     gLabels = el('g', {class: 'map-labels'}, svg);
-    for (const id in MAP.units) {
-      const R = MAP.units[id], nm = unitLabel(R.n);
-      const t = el('text', {x: R.lx, y: R.ly, class: 'map-label', 'text-anchor': 'middle', 'dominant-baseline': 'middle', 'data-r': id}, gLabels);
-      t.textContent = nm;
-      labels.push([t, id, nm.length]);
-    }
-    for (const id in MAP.zones) {
-      const Z = MAP.zones[id], nm = shortName(Z.n);
-      const t = el('text', {x: Z.lx, y: Z.ly, class: 'map-label zl', 'text-anchor': 'middle', 'dominant-baseline': 'middle'}, gLabels);
-      t.textContent = nm;
-      zlabels.push([t, id, nm.length]);
-    }
+    const lab = (list, x, y, nm, id, cls, a, b) => { const t = el('text', {x, y, class: 'map-label ' + cls, 'text-anchor': 'middle', 'dominant-baseline': 'middle'}, gLabels); t.textContent = nm; t.style.display = 'none'; list.push({t, id, len: nm.length, x, y, a, b}); };
+    MAP.dongs.forEach(d => { const id = 'd' + d[0]; lab(dlabels, d[4], d[5], d[1], id, 'dl', d[6], DB[id]); });
+    for (const id in MAP.units) { const R = MAP.units[id]; lab(ulabels, R.lx, R.ly, unitLabel(R.n), id, 'ul', R.a, R.b); }
+    for (const id in MAP.zones) { const Z = MAP.zones[id]; lab(zlabels, Z.lx, Z.ly, shortName(Z.n), id, 'zl', (Z.b[2] - Z.b[0]) * (Z.b[3] - Z.b[1]), Z.b); }
     host.appendChild(svg);
     tip = document.createElement('div'); tip.className = 'map-tip'; tip.hidden = true; host.appendChild(tip);
     view = {x: 0, y: 0, w: MAP.w, h: MAP.h};
@@ -61,8 +57,20 @@ const MapView = (function () {
   }
   function shortName(n) { return n.length > 7 ? n.split('·')[0] : n; }
   function unitLabel(n) { const p = n.split(' '); return p.length > 1 ? p[p.length - 1] : n.replace(/\(.*\)/, ''); }
+  function placeLabels(list, show, v, u, minW) {
+    const placed = [];
+    list.slice().sort((A, B) => B.a - A.a).forEach(L => {
+      let ok = show && (L.b[2] - L.b[0]) / u > L.len * minW;
+      if (ok) {
+        const w = L.len * 11.5 * u, h = 13 * u, x = L.x - w / 2, y = L.y - h / 2;
+        ok = x + w > v.x && x < v.x + v.w && y + h > v.y && y < v.y + v.h && !placed.some(q => x < q[0] + q[2] && q[0] < x + w && y < q[1] + q[3] && q[1] < y + h);
+        if (ok) placed.push([x, y, w, h]);
+      }
+      if (L.t._d !== ok) { L.t.style.display = ok ? '' : 'none'; L.t._d = ok; }
+    });
+  }
   function setView(v) {
-    const minW = 70;
+    const minW = 25;
     v.w = Math.max(minW, Math.min(full.w * 1.2, v.w));
     v.h = v.w * (svg.clientHeight / Math.max(1, svg.clientWidth) || MAP.h / MAP.w);
     v.x = Math.max(-v.w * 0.4, Math.min(full.w - v.w * 0.6, v.x));
@@ -73,31 +81,11 @@ const MapView = (function () {
     const u = v.w / Math.max(1, svg.clientWidth || 800);
     unit = u;
     svg.style.setProperty('--u', u.toFixed(4));
-    // 멀리서는 권역 이름, 가까이서는 시군구 이름
-    zoomedIn = u < 0.42;
-    // 시군구 이름표: 넓은 곳부터 놓고 겹치면 뺀다
-    const placed = [];
-    labels.slice().sort((A, B) => MAP.units[B[1]].a - MAP.units[A[1]].a).forEach(([t, id, len]) => {
-      const R = MAP.units[id], b = R.b;
-      let ok = zoomedIn && (b[2] - b[0]) / u > len * 7.5;
-      if (ok) {
-        const w = len * 11.5 * u, h = 13 * u, x = R.lx - w / 2, y = R.ly - h / 2;
-        ok = x + w > v.x && x < v.x + v.w && y + h > v.y && y < v.y + v.h && !placed.some(q => x < q[0] + q[2] && q[0] < x + w && y < q[1] + q[3] && q[1] < y + h);
-        if (ok) placed.push([x, y, w, h]);
-      }
-      t.style.display = ok ? '' : 'none';
-    });
-    const zplaced = [];
-    zlabels.slice().sort((A, B) => (MAP.zones[B[1]].b[2] - MAP.zones[B[1]].b[0]) - (MAP.zones[A[1]].b[2] - MAP.zones[A[1]].b[0])).forEach(([t, id, len]) => {
-      const Z = MAP.zones[id], b = Z.b;
-      let ok = !zoomedIn && ((b[2] - b[0]) / u > len * 10.5 || (b[3] - b[1]) / u > 60 && (b[2] - b[0]) / u > len * 7);
-      if (ok) {
-        const w = len * 12 * u, h = 14 * u, x = Z.lx - w / 2, y = Z.ly - h / 2;
-        ok = !zplaced.some(q => x < q[0] + q[2] && q[0] < x + w && y < q[1] + q[3] && q[1] < y + h);
-        if (ok) zplaced.push([x, y, w, h]);
-      }
-      t.style.display = ok ? '' : 'none';
-    });
+    level = u < 0.12 ? 2 : u < 0.42 ? 1 : 0;
+    svg.classList.toggle('lv1', level >= 1); svg.classList.toggle('lv2', level >= 2);
+    placeLabels(zlabels, level === 0, v, u, 7);
+    placeLabels(ulabels, level === 1, v, u, 6);
+    placeLabels(dlabels, level === 2, v, u, 5);
     if (lastPaint) paint.apply(null, lastPaint);
   }
   function reset() {
@@ -108,20 +96,20 @@ const MapView = (function () {
     const fh = full.h / (1 - padT - padB);
     let w = full.w * 1.02, h = w * ar;
     if (h < fh) { h = fh; w = h / ar; }
-    setView({x: (full.w - w) / 2 - 10, y: -h * padT + (fh - full.h) * 0 - 4, w, h});
+    setView({x: (full.w - w) / 2 - 10, y: -h * padT - 4, w, h});
   }
+  function boxOf(id) { return DB[id] || (MAP.units[id] || MAP.zones[id] || {}).b; }
   function focus(id, k) {
-    const R = MAP.units[id] || MAP.zones[id]; if (!R) return;
-    const [x0, y0, x1, y1] = R.b;
-    const w = Math.max((x1 - x0) * 2.6, k || 240);
+    const b = boxOf(id); if (!b) return;
+    const [x0, y0, x1, y1] = b;
+    const w = Math.max((x1 - x0) * 2.6, k || (DB[id] ? 60 : 240));
     const r = svg.getBoundingClientRect();
     const h = w * (r.height / Math.max(1, r.width));
     setView({x: (x0 + x1) / 2 - w / 2, y: (y0 + y1) / 2 - h / 2, w, h});
   }
   function zoomAt(f, cx, cy) {
     const v = Object.assign({}, view);
-    const nw = v.w * f, nh = v.h * f;
-    v.x = cx - (cx - v.x) * f; v.y = cy - (cy - v.y) * f; v.w = nw; v.h = nh;
+    v.x = cx - (cx - v.x) * f; v.y = cy - (cy - v.y) * f; v.w *= f; v.h *= f;
     setView(v);
   }
   function toMap(clientX, clientY) {
@@ -161,7 +149,7 @@ const MapView = (function () {
       if (wasTap) {
         const t = document.elementFromPoint(e.clientX, e.clientY);
         const id = t && t.getAttribute && t.getAttribute('data-r');
-        if (id && onPick) onPick(id);
+        if (id && onPick) onPick(id, level);
       }
       if (!pts.size) drag = null;
     };
@@ -175,12 +163,12 @@ const MapView = (function () {
     const t = document.elementFromPoint(e.clientX, e.clientY);
     const id = t && t.getAttribute && t.getAttribute('data-r');
     if (!id || !tipFn) { tip.hidden = true; return; }
-    tip.innerHTML = tipFn(id);
+    tip.innerHTML = tipFn(id, level);
     tip.hidden = false;
     const r = host.getBoundingClientRect();
     let x = e.clientX - r.left + 14, y = e.clientY - r.top + 12;
-    if (x + 230 > r.width) x = e.clientX - r.left - 240;
-    if (y + 120 > r.height) y = e.clientY - r.top - 120;
+    if (x + 240 > r.width) x = e.clientX - r.left - 250;
+    if (y + 130 > r.height) y = e.clientY - r.top - 130;
     tip.style.left = x + 'px'; tip.style.top = y + 'px';
   }
   function paint(colorOf, selected, marks, tipf) {
@@ -188,28 +176,29 @@ const MapView = (function () {
     tipFn = tipf;
     for (const id in paths) {
       const c = colorOf(id);
-      paths[id].style.fill = c.fill;
-      paths[id].classList.toggle('sel', id === selected);
-      paths[id].classList.toggle('hatch', !!c.hatch);
+      const p = paths[id];
+      if (p._f !== c.fill) { p.style.fill = c.fill; p._f = c.fill; }
+      const sel = id === selected;
+      if (p._s !== sel) { p.classList.toggle('sel', sel); p._s = sel; }
+      if (p._h !== !!c.hatch) { p.classList.toggle('hatch', !!c.hatch); p._h = !!c.hatch; }
     }
-    // 표식(우리 공장 수, 본사): 멀리서는 권역별로 합친다
+    // 표식(우리 공장 수, 본사): 멀리서는 권역, 중간에서는 시군구, 가까이서는 읍면동별로 합친다
     gMarks.textContent = '';
-    let list = marks || [];
-    if (!zoomedIn) {
-      const z = {};
-      list.forEach(m => { const k = MAP.units[m.r].z; const o = z[k] || (z[k] = {r: k, n: 0, q: false, star: false}); o.n += m.lv || 0; o.q = o.q || m.q; o.star = o.star || m.star; });
-      list = Object.values(z).map(o => ({r: o.r, star: o.star, n: o.n ? o.n + (o.q ? '+' : '') : (o.q ? '공사' : '')}));
-    }
-    list.forEach(m => {
-      const R = MAP.units[m.r] || MAP.zones[m.r]; if (!R) return;
-      const g = el('g', {class: 'mk ' + (m.cls || ''), transform: `translate(${R.lx},${R.ly - 14 * unit}) scale(${unit})`}, gMarks);
-      if (m.star) { el('path', {d: 'M0,-6 L1.8,-1.8 6,-1.6 2.7,1.2 3.8,5.6 0,3.2 -3.8,5.6 -2.7,1.2 -6,-1.6 -1.8,-1.8Z', class: 'mk-star'}, g); }
-      if (m.n) {
-        const w = 8 + String(m.n).length * 5.5;
+    const keyOf = r => level === 2 ? r : level === 1 ? DG[r].u : DG[r].z;
+    const agg = {};
+    (marks || []).forEach(m => { if (!DG[m.r]) return; const k = keyOf(m.r); const o = agg[k] || (agg[k] = {r: k, n: 0, q: false, star: false}); o.n += m.lv || 0; o.q = o.q || m.q; o.star = o.star || m.star; });
+    Object.values(agg).forEach(m => {
+      let x, y;
+      if (DG[m.r]) { x = DG[m.r].lx; y = DG[m.r].ly; } else { const R = MAP.units[m.r] || MAP.zones[m.r]; if (!R) return; x = R.lx; y = R.ly; }
+      const label = m.n ? m.n + (m.q ? '+' : '') : (m.q ? '공사' : '');
+      const g = el('g', {class: 'mk', transform: `translate(${x},${y - 14 * unit}) scale(${unit})`}, gMarks);
+      if (m.star) el('path', {d: 'M0,-6 L1.8,-1.8 6,-1.6 2.7,1.2 3.8,5.6 0,3.2 -3.8,5.6 -2.7,1.2 -6,-1.6 -1.8,-1.8Z', class: 'mk-star'}, g);
+      if (label) {
+        const w = 8 + String(label).length * 5.5;
         el('rect', {x: m.star ? 7 : -w / 2, y: -6.5, width: w, height: 12, rx: 6, class: 'mk-bg'}, g);
-        const t = el('text', {x: (m.star ? 7 : -w / 2) + w / 2, y: 3.2, 'text-anchor': 'middle', class: 'mk-t'}, g); t.textContent = m.n;
+        const t = el('text', {x: (m.star ? 7 : -w / 2) + w / 2, y: 3.2, 'text-anchor': 'middle', class: 'mk-t'}, g); t.textContent = label;
       }
     });
   }
-  return {init, paint, focus, reset, zoomAt: (f) => zoomAt(f, view.x + view.w / 2, view.y + view.h / 2)};
+  return {init, paint, focus, reset, level: () => level, zoomAt: (f) => zoomAt(f, view.x + view.w / 2, view.y + view.h / 2)};
 })();

@@ -31,7 +31,7 @@ const TENDERS = [
   {y: 2018, n: '글로벌 제약사 바이오 위탁 생산', t: 'pharma', size: 3, months: 60, ov: 1},
   {y: 2019, n: '글로벌 OTT 드라마 제작', t: 'content', size: 1, months: 18, ov: 1},
   {y: 2021, n: '미국 완성차 회사 배터리 장기 공급', t: 'battery', size: 5, months: 60, ov: 1},
-  {y: 2022, n: '자주포·전차 해외 수출', t: 'machinery', size: 5, months: 48, ov: 1},
+  {y: 2022, n: '자주포·전차 해외 수출', t: 'defense', size: 5, months: 48, ov: 1},
   {y: 2022, n: '중동 신도시 터널 공사', t: 'construction', size: 4, months: 48, ov: 1},
   {y: 2023, n: 'AI 가속기용 HBM 장기 공급', t: 'fab', size: 6, months: 36, ov: 1}
 ];
