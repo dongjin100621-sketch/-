@@ -1,0 +1,537 @@
+'use strict';
+/* 한강의 기적 — 화면(탭·창·차트). 시뮬레이션 상태 S는 Game.S에 있다. */
+const UI = {tab: 'group', region: null, good: null, mode: 'mine', bt: null, logF: 'all', sortR: 'mine', dirty: true, charts: {}};
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const money = v => fmtMoney(v);
+const pct = (v, d) => (v * 100).toFixed(d == null ? 0 : d) + '%';
+const sgn = v => (v >= 0 ? '+' : '') ;
+const cls = v => v > 0 ? 'good' : v < 0 ? 'bad' : '';
+const stars = n => '★'.repeat(n) + '☆'.repeat(5 - n);
+function bar(v, max, color, label) {
+  const w = Math.max(0, Math.min(100, v / max * 100));
+  return `<div class="bar"><i style="width:${w}%;background:${color || 'var(--acc)'}"></i>${label != null ? `<span>${label}</span>` : ''}</div>`;
+}
+function chip(t, title, c) { return `<span class="chip ${c || ''}"${title ? ` title="${esc(title)}"` : ''}>${t}</span>`; }
+function affName(C, t) { return C.n + BT[t].aff; }
+function coName(C) { return C.state ? '공기업' : C.n + '그룹'; }
+function coDot(C) { return `<i class="dot" style="background:${C.color}"></i>`; }
+
+const TABS = [
+  ['group', '그룹'], ['region', '지역'], ['biz', '사업'], ['market', '시장'], ['finance', '재무'],
+  ['gov', '정부'], ['tech', '연구'], ['rank', '재계'], ['log', '기록']
+];
+const MODES = [['mine', '우리 공장'], ['owner', '그룹 판도'], ['invest', '투자 지도'], ['pop', '인구'], ['wage', '임금'], ['infra', '기반 시설'], ['cx', '산업 단지']];
+
+/* ── 상단 막대 ─────────────────────────── */
+function renderTop() {
+  const S = Game.S, P = S.cos.p;
+  const F = P.f || {};
+  const dr = debtOf(P) / Math.max(1, equityOf(S, P));
+  $('#top').innerHTML = `
+    <div class="t-date"><b>${START_YEAR + Math.floor(S.t / 12)}</b>년 <b>${S.t % 12 + 1}</b>월</div>
+    <div class="t-speed" role="group" aria-label="속도">
+      ${['⏸', '▶', '▶▶', '▶▶▶', '⏩'].map((s, i) => `<button data-a="speed" data-v="${i}" class="${Game.speed === i ? 'on' : ''}" title="${i ? '속도 ' + i : '멈춤'} (${i === 0 ? 'Space' : i})">${s}</button>`).join('')}
+    </div>
+    <div class="t-stats">
+      <span title="현금"><em>현금</em><b class="${P.cash < 0 ? 'bad' : ''}">${money(P.cash)}</b></span>
+      <span title="한 달 순이익"><em>순익/월</em><b class="${cls(F.net || 0)}">${money(F.net || 0)}</b></span>
+      <span title="부채(부채 비율)"><em>부채</em><b class="${dr > 4 ? 'bad' : dr > 2.5 ? 'warn' : ''}">${money(debtOf(P))}</b></span>
+      <span title="영향력 — 사업 인가·독점·브랜드에 쓴다"><em>영향력</em><b class="violet">${Math.floor(P.infl)}</b></span>
+      <span title="번영도(빅토리아 3의 회사 번영도)"><em>번영도</em><b class="${P.prosper >= 70 ? 'gold' : P.prosper < 20 ? 'bad' : ''}">${Math.round(P.prosper)}</b></span>
+      <span title="재계 순위(자산 총액)"><em>재계</em><b>${P.rank || '-'}위</b></span>
+    </div>
+    <button class="t-menu" data-a="menu" aria-label="메뉴">☰</button>`;
+}
+
+/* ── 지도 ───────────────────────────────── */
+function lerpColor(a, b, k) { // a,b: [r,g,b]
+  k = Math.max(0, Math.min(1, k));
+  return `rgb(${Math.round(a[0] + (b[0] - a[0]) * k)},${Math.round(a[1] + (b[1] - a[1]) * k)},${Math.round(a[2] + (b[2] - a[2]) * k)})`;
+}
+const LAND = [42, 49, 56];
+function regionLevels(S) {
+  const by = {};
+  S.bld.forEach(b => { if (isOv(b.r) || b.lv <= 0) return; const x = by[b.r] || (by[b.r] = {tot: 0, o: {}}); x.tot += b.lv; x.o[b.o] = (x.o[b.o] || 0) + b.lv; });
+  return by;
+}
+function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function paintMap() {
+  const S = Game.S, P = S.cos.p, yf = yearF(S);
+  const lv = regionLevels(S);
+  let maxMine = 1, maxTot = 1, maxDen = 1;
+  for (const r in lv) { maxMine = Math.max(maxMine, lv[r].o.p || 0); maxTot = Math.max(maxTot, lv[r].tot); }
+  const den = {}; RIDS.forEach(r => { den[r] = S.reg[r].pop / Math.max(50, MAP.regions[r].a); maxDen = Math.max(maxDen, den[r]); });
+  const inv = {};
+  if (UI.mode === 'invest' && UI.bt) {
+    RIDS.forEach(r => { if (!regionOk(S, UI.bt, r) || !typeAvail(S, P, UI.bt)) return; inv[r] = estLevel(S, P, UI.bt, r, bestPM(S, P, UI.bt, r), true).roi; });
+  }
+  const colorOf = r => {
+    const L = lv[r] || {tot: 0, o: {}};
+    switch (UI.mode) {
+      case 'mine': return {fill: (L.o.p ? lerpColor([96, 82, 40], [242, 193, 78], Math.sqrt((L.o.p) / maxMine)) : lerpColor(LAND, [62, 72, 80], Math.sqrt(L.tot / maxTot)))};
+      case 'owner': {
+        let best = null, bv = 0; for (const o in L.o) if (L.o[o] > bv) { bv = L.o[o]; best = o; }
+        if (!best) return {fill: lerpColor(LAND, LAND, 0)};
+        return {fill: lerpColor(LAND, hexRgb(S.cos[best].color), 0.35 + 0.65 * Math.sqrt(L.tot / maxTot))};
+      }
+      case 'pop': return {fill: lerpColor([38, 52, 66], [110, 190, 255], Math.sqrt(den[r] / maxDen))};
+      case 'wage': return {fill: lerpColor([40, 60, 52], [255, 120, 100], (S.reg[r].wm - 0.85) / 0.8)};
+      case 'infra': return {fill: lerpColor([50, 44, 40], [95, 212, 151], S.reg[r].inf / 100)};
+      case 'cx': {
+        const now = complexesOf(r, yf).length, later = COMPLEXES.some(c => c.r === r && c.y > yf);
+        return {fill: now ? lerpColor([60, 50, 90], [184, 146, 255], Math.min(1, now / 2)) : LAND && lerpColor(LAND, LAND, 0), hatch: !now && later};
+      }
+      case 'invest': {
+        if (!UI.bt) return {fill: lerpColor(LAND, LAND, 0)};
+        if (inv[r] == null) return {fill: 'rgb(30,34,38)', hatch: true};
+        return {fill: inv[r] >= 0.1 ? lerpColor([60, 110, 70], [95, 230, 140], (inv[r] - 0.1) / 0.3) : inv[r] >= 0 ? lerpColor([120, 100, 50], [200, 170, 60], inv[r] / 0.1) : lerpColor([110, 50, 50], [200, 70, 70], -inv[r] / 0.2)};
+      }
+    }
+    return {fill: 'rgb(42,49,56)'};
+  };
+  const marks = [];
+  RIDS.forEach(r => { const n = (lv[r] && lv[r].o.p) || 0; const q = S.bld.filter(b => b.o === 'p' && b.r === r && b.q.length).length; if (n || r === P.hq || q) marks.push({r, n: n ? n + (q ? '+' : '') : (q ? '공사' : ''), star: r === P.hq}); });
+  MapView.paint(colorOf, UI.region, marks, r => regionTip(r, lv, inv));
+  const leg = $('#mapLegend');
+  if (leg) leg.innerHTML = legendHTML();
+}
+function regionTip(r, lv, inv) {
+  const S = Game.S, R = S.reg[r], L = lv[r] || {tot: 0, o: {}};
+  let top = null, tv = 0; for (const o in L.o) if (L.o[o] > tv) { tv = L.o[o]; top = o; }
+  let s = `<b>${esc(MAP.regions[r].n)}</b><br>인구 ${Math.round(R.pop)}만 · 기반 시설 ${Math.round(R.inf)} · 임금 ×${R.wm.toFixed(2)}`;
+  s += `<br>우리 공장 ${L.o.p || 0}단계 / 전체 ${L.tot}단계`;
+  if (top) s += `<br>최대: ${esc(coName(S.cos[top]))} ${tv}단계`;
+  const cx = complexesOf(r, yearF(S)); if (cx.length) s += `<br><span class="violet">${cx.map(c => esc(c.n)).join(', ')}</span>`;
+  if (UI.mode === 'invest' && UI.bt) s += `<br>${esc(BT[UI.bt].n)} 예상 수익률: ${inv[r] == null ? '지을 수 없음' : `<b class="${cls(inv[r])}">${pct(inv[r])}</b>/년`}`;
+  return s;
+}
+function legendHTML() {
+  const L = {mine: '노란색이 짙을수록 우리 공장이 많음 · ★ 본사', owner: '가장 많은 공장을 가진 그룹의 색', invest: UI.bt ? `${BT[UI.bt].n} 1단계 예상 연 수익률(초록 ≥10%)` : '지역 탭에서 업종의 "투자 지도"를 누르세요', pop: '인구 밀도', wage: '임금 수준(일손이 모자라면 오름)', infra: '기반 시설(도로·항만·철도)', cx: '보라 = 지정된 산업 단지, 빗금 = 나중에 지정'};
+  return `<span>${L[UI.mode]}</span>`;
+}
+
+/* ── 공통 차트 ─────────────────────────── */
+function drawLine(cv, series, opt) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (!w || !h) return;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const g = cv.getContext('2d'); g.scale(dpr, dpr);
+  const css = getComputedStyle(document.body);
+  let lo = Infinity, hi = -Infinity, n = 0;
+  series.forEach(s => s.d.forEach(v => { if (v == null) return; lo = Math.min(lo, v); hi = Math.max(hi, v); }), series.forEach(s => { n = Math.max(n, s.d.length); }));
+  if (!isFinite(lo)) return;
+  if (opt && opt.zero) lo = Math.min(0, lo);
+  if (hi === lo) hi = lo + 1;
+  const pad = 4, L = 4, R = w - 4, T = 6, B = h - 14;
+  g.strokeStyle = css.getPropertyValue('--line'); g.lineWidth = 1;
+  if (lo < 0 && hi > 0) { const y0 = B - (0 - lo) / (hi - lo) * (B - T); g.beginPath(); g.moveTo(L, y0); g.lineTo(R, y0); g.stroke(); }
+  series.forEach(s => {
+    g.strokeStyle = s.c; g.lineWidth = s.w || 1.6; g.beginPath();
+    let first = true;
+    s.d.forEach((v, i) => { if (v == null) return; const x = L + i / Math.max(1, n - 1) * (R - L), y = B - (v - lo) / (hi - lo) * (B - T); if (first) { g.moveTo(x, y); first = false; } else g.lineTo(x, y); });
+    g.stroke();
+  });
+  g.fillStyle = css.getPropertyValue('--dim'); g.font = '10px "IBM Plex Sans KR", sans-serif';
+  const fmt = (opt && opt.fmt) || (v => money(v));
+  g.textAlign = 'left'; g.fillText(fmt(hi), L + 2, T + 8); g.fillText(fmt(lo), L + 2, B - 2);
+  if (opt && opt.x0) { g.fillText(opt.x0, L, h - 2); g.textAlign = 'right'; g.fillText(opt.x1, R, h - 2); }
+  void pad;
+}
+function chartAfter() {
+  document.querySelectorAll('canvas[data-ch]').forEach(cv => { const f = UI.charts[cv.dataset.ch]; if (f) f(cv); });
+}
+
+/* ── 탭: 그룹 ─────────────────────────── */
+function tabGroup() {
+  const S = Game.S, P = S.cos.p, F = P.f || {}, ct = CT[P.ct];
+  const fx = coFx(S, P);
+  const ceo = P.ceo, a = age(S, ceo);
+  const status = P.prosper >= 70 ? '<b class="gold">번영</b> — 창업 보너스 적용 중' : P.prosper < 20 ? '<b class="bad">부진</b> — 처리량 −5%' : '보통';
+  const eq = equityOf(S, P), dr = debtOf(P) / Math.max(1, eq);
+  const types = ownedTypes(S, P);
+  let h = `<div class="card co-card">
+    <div class="co-head"><div class="logo" style="background:${P.color}">${esc(P.n[0])}</div>
+      <div><h2>${esc(P.n)}그룹</h2><div class="dim">${esc(ct.n)} 창업 · 본사 ${esc(regionName(P.hq))} · ${P.gen}세 경영 · 재계 ${P.rank || '-'}위</div></div></div>
+    <div class="kpis">
+      <div><em>자산 총액</em><b>${money(P.assets || bookOf(S, P))}</b></div>
+      <div><em>매출/월</em><b>${money(F.rev || 0)}</b></div>
+      <div><em>영업이익/월</em><b class="${cls(F.op || 0)}">${money(F.op || 0)}</b></div>
+      <div><em>${P.listed ? '시가 총액' : '기업 가치'}</em><b>${money(marketCap(S, P))}</b></div>
+      <div><em>부채 비율</em><b class="${dr > 4 ? 'bad' : dr > 2.5 ? 'warn' : ''}">${eq > 0 ? pct(dr) : '자본 잠식'}</b></div>
+      <div><em>총수 일가 지분</em><b>${P.family.toFixed(1)}%</b></div>
+    </div>
+  </div>
+  <div class="card"><h3>번영도 <span class="dim small">총자산 이익률(ROA ${pct(P.roa || 0, 1)}/년)에 따라 오르내린다</span></h3>
+    <div class="pros">${bar(P.prosper, 100, P.prosper >= 70 ? 'var(--gold)' : P.prosper < 20 ? 'var(--bad)' : 'var(--info)', Math.round(P.prosper))}<i class="mk20"></i><i class="mk70"></i></div>
+    <p class="small">${status}. 창업 보너스(번영 70 이상): ${esc(ct.bonus)}. 번영도가 높을수록 모든 공장 처리량 +${pct(0.04 + P.prosper * 0.0011, 1)}, 영향력이 빨리 쌓인다.</p>
+  </div>
+  <div class="card"><h3>총수</h3>
+    <div class="ceo"><b>${esc(ceo.n)}</b> 회장 · ${a}세 · 경영 능력 <span class="gold">${stars(ceo.ab)}</span></div>
+    <div>${ceo.tr.map(k => chip(TRAITS[k].n, TRAITS[k].d)).join(' ')}</div>
+    <h4>후계 후보</h4>
+    <div class="heirs">${P.heirs.map(x => `<div>${esc(x.n)} <span class="dim">${age(S, x)}세</span> <span class="gold small">${stars(x.ab)}</span> ${x.tr.map(k => chip(TRAITS[k].n, TRAITS[k].d, 'sm')).join(' ')}</div>`).join('')}</div>
+    ${a >= 58 ? `<button data-a="retire" class="btn">경영권 넘기기</button>` : ''}
+  </div>
+  <div class="card"><h3>추이</h3><canvas class="chart" data-ch="g1"></canvas><div class="legend"><span style="color:var(--gold)">● 자산</span> <span style="color:var(--info)">● 매출/월×12</span></div></div>
+  <div class="card"><h3>계열사 <span class="dim small">업종마다 한 회사(빅토리아 3의 회사가 거느리는 건물 종류)</span></h3>
+    ${types.length ? `<table class="tbl"><tr><th>계열사</th><th class="r">단계</th><th class="r">매출/월</th><th class="r">이익률</th></tr>
+    ${types.map(t => { const bs = S.bld.filter(b => b.o === 'p' && b.t === t); const lv = bs.reduce((x, b) => x + b.lv, 0), q = bs.reduce((x, b) => x + b.q.length, 0); const rev = bs.reduce((x, b) => x + b.rev, 0), pr = bs.reduce((x, b) => x + b.pr, 0);
+      return `<tr data-a="biz" data-v="${t}" class="click"><td>${esc(affName(P, t))} <span class="dim small">${esc(BT[t].n)}</span></td><td class="r">${lv}${q ? `<span class="dim">+${q}</span>` : ''}</td><td class="r">${money(rev)}</td><td class="r ${cls(pr)}">${rev ? pct(pr / rev) : '-'}</td></tr>`; }).join('')}</table>` : '<p class="dim">아직 공장이 없습니다.</p>'}
+    <p class="small dim">사업 인가: ${P.ch.map(t => esc(BT[t].n)).join(', ')}${P.mono.length ? ` · 독점: ${P.mono.map(t => esc(BT[t].n)).join(', ')}` : ''}${Object.keys(P.brands).length ? ` · 브랜드: ${Object.values(P.brands).map(b => '“' + esc(b.n) + '”').join(', ')}` : ''}</p>
+  </div>
+  ${modsCard()}`;
+  UI.charts.g1 = cv => drawLine(cv, [{d: P.hist.map(x => x.assets), c: getVar('--gold')}, {d: P.hist.map(x => x.rev * 12), c: getVar('--info')}], {zero: true, x0: P.hist.length ? START_YEAR + Math.floor(P.hist[0].t / 12) : '', x1: START_YEAR + Math.floor(S.t / 12)});
+  return h;
+}
+function getVar(n) { return getComputedStyle(document.body).getPropertyValue(n).trim(); }
+function modsCard() {
+  const S = Game.S;
+  const ms = S.mods.filter(m => !m.co || m.co === 'p');
+  if (!ms.length) return '';
+  return `<div class="card"><h3>지금 걸린 효과</h3><ul class="mods">${ms.map(m => `<li><b>${esc(m.n || m.id)}</b> <span class="dim small">${Math.max(0, m.until - S.t)}개월 남음</span> ${modDesc(m)}</li>`).join('')}</ul></div>`;
+}
+function modDesc(m) {
+  const o = [];
+  const f = (obj, lab) => { for (const k in obj) { const name = k === '*' ? '전체' : GD[k] ? GD[k].n : BT[k] ? BT[k].n : k.startsWith('ov:') ? OV[k.slice(3)].n : k; o.push(`${name} ${lab} ${obj[k] >= 0 ? '+' : ''}${Math.round(obj[k] * 100)}%`); } };
+  if (m.dem) f(m.dem, '국내 수요'); if (m.exp) f(m.exp, '수출 수요'); if (m.tp) f(m.tp, '처리량'); if (m.price) f(m.price, '판매 가격'); if (m.ovP) f(m.ovP, '판매 가격'); if (m.capex) f(m.capex, '건설비'); if (m.wp) f(m.wp, '세계 가격');
+  if (m.rate) o.push(`금리 +${m.rate}%p`); if (m.strike) o.push(`${BT[m.strike].n} 파업`);
+  if (m.cfx) for (const k in m.cfx) o.push({exportP: '수출 가격', energyCost: '에너지 비용', overseasCost: '해외 건설비', mfgTp: '제조업 처리량'}[k] + ' ' + (m.cfx[k] >= 0 ? '+' : '') + Math.round(m.cfx[k] * 100) + '%');
+  return `<span class="small">${o.join(' · ')}</span>`;
+}
+
+/* ── 탭: 지역 ─────────────────────────── */
+function tabRegion() {
+  const S = Game.S, P = S.cos.p, yf = yearF(S);
+  const r = UI.region;
+  if (!r) return regionList();
+  const ov = isOv(r);
+  const R = ov ? null : S.reg[r];
+  let h = `<div class="card"><div class="row-between"><h2>${esc(regionName(r))}</h2><button class="btn sm ghost" data-a="region" data-v="">목록</button></div>`;
+  if (ov) {
+    const o = OV[r.slice(3)];
+    h += `<p class="dim">${esc(o.desc)}</p><div class="kpis"><div><em>진출 가능</em><b>${o.from}년</b></div><div><em>인건비(관리비 포함)</em><b>국내의 ${pct(ovWage(r, yf))}</b></div><div><em>건설비</em><b>×${o.cost}</b></div></div>
+      <p class="small dim">해외 공장은 국내 시장에 물건을 내놓지 않고 현지·제3국에 판다. 판매 가격은 세계 기준가의 90%에서 시작해 한국 기업들의 해외 생산이 늘수록 떨어진다. 원자재·부품은 국내에서 사 간다. 처리량 −20%(현지 숙련도·관리 부담).</p>`;
+  } else {
+    const cx = COMPLEXES.filter(c => c.r === r);
+    h += `<p class="dim">${esc(REGIONS[r].desc)}</p>
+      <div class="kpis">
+        <div><em>인구</em><b>${Math.round(R.pop)}만</b></div>
+        <div><em>공업 일손</em><b>${Math.round(R.emp / 1000)}/${Math.round(R.lab / 1000)}천 명</b></div>
+        <div><em>임금 수준</em><b class="${R.wm > 1.2 ? 'warn' : ''}">×${R.wm.toFixed(2)}</b></div>
+        <div><em>기반 시설</em><b>${Math.round(R.inf)}</b></div>
+        <div><em>항만</em><b>${'⚓'.repeat(R.port || 0) || '없음'}</b></div>
+        <div><em>땅값(건설비)</em><b>×${regionCostMul(r, yf).toFixed(2)}</b></div>
+      </div>
+      <div class="small">${(REGIONS[r].res || []).map(x => chip(x === 'coal' ? '탄전' : '석회석', '', 'res')).join(' ')} ${REGIONS[r].coast ? chip('해안(조선·정유 가능)') : ''} ${R.staff < 1 ? chip('일손 부족: 가동 ' + pct(R.staff), '', 'bad') : ''}</div>
+      ${cx.length ? `<h4>산업 단지</h4><ul class="small">${cx.map(c => `<li class="${yf >= c.y ? '' : 'dim'}"><b>${esc(c.n)}</b> (${c.y}년${yf >= c.y ? '' : ' 지정 예정'}) — ${c.t.map(t => esc(BT[t].n)).join('·')} 처리량 +20%, 건설비 −10%</li>`).join('')}</ul>` : ''}`;
+    if (P.hq !== r) h += `<button class="btn sm ghost" data-a="hq" data-v="${r}" title="현금 ${money(Math.max(50, bookOf(S, P) * 0.005))}, 영향력 20">본사를 이곳으로</button>`;
+    else h += chip('★ 우리 본사', '', 'gold');
+  }
+  h += `</div>`;
+  // 이 지역의 공장
+  const here = S.bld.filter(b => b.r === r && (b.lv > 0 || b.q.length)).sort((a, b) => (b.o === 'p') - (a.o === 'p') || b.lv - a.lv);
+  h += `<div class="card"><h3>이 지역의 공장</h3>${here.length ? `<table class="tbl"><tr><th>그룹</th><th>업종</th><th class="r">단계</th><th>생산 방식</th><th class="r">이익률</th></tr>
+    ${here.map(b => { const C = S.cos[b.o]; return `<tr class="${b.o === 'p' ? 'mine' : ''}"><td>${coDot(C)}${esc(C.state ? '공기업' : C.n)}</td><td>${esc(BT[b.t].n)}</td><td class="r">${b.lv}${b.q.length ? `<span class="dim">+${b.q.length}</span>` : ''}</td><td class="small">${esc(BT[b.t].pm[b.pm].n)}</td><td class="r ${cls(b.pr)}">${b.rev ? pct(b.margin) : '-'}</td></tr>`; }).join('')}</table>` : '<p class="dim">아직 공장이 없습니다.</p>'}</div>`;
+  // 짓기
+  h += `<div class="card"><h3>투자 <span class="dim small">1단계 예상(공사 중인 물량까지 반영한 가격)</span></h3>
+    <p class="small dim">동시 공사 ${queuedLevels(S, 'p')}/${buildCap(S, 'p')}단계</p><div class="build-list">`;
+  const rows = [];
+  BTYPES.forEach(B => {
+    const t = B.id;
+    if (!regionOk(S, t, r)) return;
+    const mine = P.ch.includes(t);
+    if (!mine) {
+      const blk = charterBlock(S, P, t);
+      if (blk && /년부터|기술/.test(blk) && !typeAvail(S, P, t)) return;
+      rows.push({t, html: `<div class="bl locked"><div><b>${esc(B.n)}</b> <span class="dim small">${esc(GD[B.g].n)}</span><br><span class="small dim">${blk ? esc(blk) : '사업 인가가 필요합니다'}</span></div>
+        <button class="btn sm" data-a="charter" data-v="${t}" ${blk || P.infl < charterCost(S, P, t) ? 'disabled' : ''}>인가 받기 <span class="violet">${charterCost(S, P, t)}</span></button></div>`, k: 2});
+      return;
+    }
+    if (!typeAvail(S, P, t)) { rows.push({t, k: 3, html: `<div class="bl locked"><div><b>${esc(B.n)}</b><br><span class="small dim">기술 "${esc(TK[B.pm[0].tech].n)}"이(가) 필요합니다</span></div></div>`}); return; }
+    const pmI = bestPM(S, P, t, r);
+    const e = estLevel(S, P, t, r, pmI, true);
+    const c = canBuild(S, P, t, r);
+    const pol = policyFor(S, P, t);
+    const badges = [inComplex(r, t, yf) ? chip('산업 단지', '처리량 +20%, 건설비 −10%', 'violet sm') : '', pol ? chip(pol.n, `공사비의 ${pct(pol.share)}를 연 ${pol.rate}% 정책 대출로`, 'good sm') : '', S.reg[r] && S.reg[r].staff < 1 ? chip('일손 부족', '', 'bad sm') : ''].join(' ');
+    rows.push({t, k: e.roi > 0.1 ? 0 : 1, roi: e.roi, html: `<div class="bl">
+      <div class="bl-main"><b>${esc(B.n)}</b> <span class="dim small">${esc(B.pm[pmI].n)}</span> ${badges}
+        <div class="small">건설비 <b>${money(e.capex)}</b> · ${e.months}개월 · 월 매출 ${money(e.rev)} · 월 이익 <b class="${cls(e.profit)}">${money(e.profit)}</b> · 수익률 <b class="${e.roi >= 0.1 ? 'good' : e.roi >= 0 ? 'warn' : 'bad'}">${pct(e.roi)}</b>/년 · 일손 ${Math.round(e.workers).toLocaleString('ko-KR')}명</div></div>
+      <div class="bl-btns">
+        <button class="btn sm ghost" data-a="invmap" data-v="${t}" title="이 업종을 어디에 지으면 좋은지 지도에 표시">지도</button>
+        <button class="btn sm" data-a="build" data-v="${t}" data-n="1" ${c.ok ? '' : `disabled title="${esc(c.why)}"`}>+1</button>
+        <button class="btn sm" data-a="build" data-v="${t}" data-n="3" ${c.ok ? '' : `disabled title="${esc(c.why)}"`}>+3</button>
+      </div></div>`});
+  });
+  rows.sort((a, b) => a.k - b.k || (b.roi || 0) - (a.roi || 0));
+  h += rows.map(x => x.html).join('') || '<p class="dim">이 지역에 지을 수 있는 업종이 없습니다.</p>';
+  h += `</div></div>`;
+  return h;
+}
+function regionList() {
+  const S = Game.S, P = S.cos.p, yf = yearF(S);
+  const lv = regionLevels(S);
+  const list = RIDS.map(r => ({r, mine: (lv[r] && lv[r].o.p) || 0, tot: (lv[r] && lv[r].tot) || 0, pop: S.reg[r].pop, inf: S.reg[r].inf, wm: S.reg[r].wm, cx: complexesOf(r, yf).length}));
+  const k = UI.sortR;
+  list.sort((a, b) => (b[k] - a[k]) || (b.tot - a.tot));
+  let h = `<div class="card"><h3>지역 <span class="dim small">지도에서 누르거나 목록에서 고르세요</span></h3>
+    <table class="tbl"><tr><th>지역</th>${[['mine', '우리'], ['tot', '전체'], ['pop', '인구'], ['inf', '기반'], ['wm', '임금']].map(([key, n]) => `<th class="r click ${k === key ? 'on' : ''}" data-a="sortR" data-v="${key}">${n}</th>`).join('')}</tr>
+    ${list.map(x => `<tr class="click ${x.mine ? 'mine' : ''}" data-a="region" data-v="${x.r}"><td>${r2(x.r)}${x.cx ? ' <span class="violet small">◆</span>' : ''}${x.r === P.hq ? ' <span class="gold">★</span>' : ''}</td><td class="r">${x.mine || ''}</td><td class="r">${x.tot}</td><td class="r">${Math.round(x.pop)}만</td><td class="r">${Math.round(x.inf)}</td><td class="r">×${x.wm.toFixed(2)}</td></tr>`).join('')}</table></div>`;
+  const ovs = OVERSEAS.filter(o => yf >= o.from - 5);
+  h += `<div class="card"><h3>해외 거점</h3><div class="ov-list">${ovs.map(o => { const n = S.bld.filter(b => b.o === 'p' && b.r === 'ov:' + o.id).reduce((a, b) => a + b.lv, 0); return `<button class="ov ${yf >= o.from ? '' : 'dim'}" data-a="region" data-v="ov:${o.id}" ${yf >= o.from ? '' : 'disabled'}><b>${esc(o.n)}</b><span class="small">${yf >= o.from ? `인건비 ${pct(ovWage('ov:' + o.id, yf))} · 우리 ${n}단계` : o.from + '년부터'}</span></button>`; }).join('') || '<p class="dim small">1986년(미국)부터 해외에 공장을 지을 수 있습니다.</p>'}</div></div>`;
+  return h;
+}
+function r2(r) { return esc(MAP.regions[r].n); }
+
+/* ── 탭: 사업 ─────────────────────────── */
+function tabBiz() {
+  const S = Game.S, P = S.cos.p, yf = yearF(S);
+  const types = [...new Set(S.bld.filter(b => b.o === 'p').map(b => b.t))];
+  if (!types.length) return `<div class="card"><p>아직 공장이 없습니다. 지도에서 지역을 골라 투자하세요.</p></div>`;
+  if (UI.bizT && !types.includes(UI.bizT)) UI.bizT = null;
+  let h = '';
+  types.sort((a, b) => (a === UI.bizT ? -1 : b === UI.bizT ? 1 : 0));
+  types.forEach(t => {
+    const B = BT[t]; const bs = S.bld.filter(b => b.o === 'p' && b.t === t);
+    const lv = bs.reduce((x, b) => x + b.lv, 0), rev = bs.reduce((x, b) => x + b.rev, 0), pr = bs.reduce((x, b) => x + b.pr, 0);
+    const share = shareOf(S, 'p', B.g);
+    h += `<div class="card ${t === UI.bizT ? 'hl' : ''}"><div class="row-between"><h3>${esc(affName(P, t))} <span class="dim small">${esc(B.n)} → ${esc(GD[B.g].n)}</span></h3><span class="small">국내 점유율 <b>${pct(share)}</b></span></div>
+      <div class="small">${lv}단계 · 월 매출 ${money(rev)} · 월 이익 <b class="${cls(pr)}">${money(pr)}</b>${P.brands[B.g] ? ' · ' + chip('브랜드 “' + esc(P.brands[B.g].n) + '”', '판매 가격 +15%', 'gold sm') : ''}${P.mono.includes(t) ? ' · ' + chip('독점', '', 'violet sm') : ''}</div>
+      <table class="tbl"><tr><th>지역</th><th class="r">단계</th><th>생산 방식</th><th class="r">가동</th><th class="r">이익/월</th><th></th></tr>
+      ${bs.map(b => {
+        const opts = B.pm.map((pm, i) => ({i, pm, ok: pmAvail(S, P, t, i, b.r)})).filter(o => o.ok || o.i === b.pm);
+        const next = B.pm.map((pm, i) => i).filter(i => i > b.pm && pmAvail(S, P, t, i, b.r)).pop();
+        const nextLocked = B.pm.find((pm, i) => i > b.pm && !pmAvail(S, P, t, i, b.r));
+        return `<tr><td>${esc(regionName(b.r))}</td><td class="r">${b.lv}${b.q.length ? `<span class="dim">+${b.q.length}(${b.q[0]}개월)</span>` : ''}</td>
+          <td class="small">${esc(B.pm[b.pm].n)}${b.retool ? ' <span class="warn">(설비 교체 중)</span>' : ''}
+            ${next != null ? `<br><button class="btn xs" data-a="pm" data-b="${b.id}" data-v="${next}" ${P.cash < upgradeCost(S, P, b, next) ? 'disabled' : ''}>→ ${esc(B.pm[next].n)} ${money(upgradeCost(S, P, b, next))}</button>` : nextLocked ? `<br><span class="dim">다음: ${esc(nextLocked.n)}(${nextLocked.tech && !P.techs[nextLocked.tech] ? '기술 "' + esc(TK[nextLocked.tech].n) + '"' : nextLocked.pv && yf < nextLocked.pv ? nextLocked.pv + '년' : nextLocked.y + '년'})</span>` : ''}</td>
+          <td class="r">${b.lv ? pct(b.u * (b.staff || 1)) : '-'}</td><td class="r ${cls(b.pr)}">${b.lv ? money(b.pr) : '-'}</td>
+          <td class="r nowrap">${b.q.length ? `<button class="btn xs ghost" data-a="cancel" data-b="${b.id}" title="마지막 공사 취소(들인 돈은 잃음)">취소</button>` : ''}
+            ${canBuild(S, P, t, b.r).ok ? `<button class="btn xs" data-a="build" data-v="${t}" data-r="${b.r}" data-n="1" title="1단계 증설 ${money(buildCost(S, P, t, b.r).cost)}">+1</button>` : ''}
+            ${b.lv ? `<button class="btn xs ghost" data-a="sell" data-b="${b.id}" title="1단계 매각(장부가의 35%: ${money(levelBook(S, b) * 0.35)})">−1</button>` : ''}</td></tr>`;
+      }).join('')}</table>
+      ${(() => { const bb = brandBlock(S, P, B.g); return P.brands[B.g] ? '' : `<button class="btn sm ghost" data-a="brand" data-v="${B.g}" ${bb || P.infl < brandCost(S, P) ? `disabled title="${esc(bb || '영향력이 모자랍니다')}"` : ''}>브랜드 출시 <span class="violet">${brandCost(S, P)}</span></button>`; })()}
+    </div>`;
+  });
+  return h;
+}
+
+/* ── 탭: 시장 ─────────────────────────── */
+function tabMarket() {
+  const S = Game.S, P = S.cos.p;
+  const g = UI.good;
+  let h = '';
+  if (g) h += goodDetail(g);
+  h += `<div class="card"><h3>상품 시장 <span class="dim small">가격은 기준 대비. 수요가 공급보다 많으면 최대 +75%, 적으면 최대 −75%</span></h3>
+    <table class="tbl mkt"><tr><th>상품</th><th class="r">가격</th><th class="r" title="국내 공장 생산량(단위/월)">생산</th><th class="r" title="국내 최종 수요 + 공장 투입 수요">수요</th><th class="r" title="해외가 사 갈 수 있는 양">수출</th><th class="r" title="국내 생산 중 우리 몫">우리</th><th>추이</th></tr>
+    ${GOODS.filter(G => !G.importOnly && !G.util && (S.mkt[G.id].d + (S.mkt[G.id].X || 0) > 0.01 || S.mkt[G.id].s > 0)).map(G => {
+      const M = S.mkt[G.id]; const r = M.p / M.ref;
+      return `<tr class="click ${g === G.id ? 'on' : ''}" data-a="good" data-v="${G.id}"><td>${esc(G.n)}</td>
+        <td class="r ${r > 1.15 ? 'good' : r < 0.85 ? 'bad' : ''}">${pct(r)}</td><td class="r">${fmtU(M.s)}</td><td class="r">${fmtU(M.d)}</td><td class="r">${fmtU(M.X || 0)}</td><td class="r">${M.s ? pct(shareOf(S, 'p', G.id)) : '-'}</td>
+        <td><canvas class="spark" data-ch="sp_${G.id}"></canvas></td></tr>`;
+    }).join('')}</table>
+    <p class="small dim">원자재: ${GOODS.filter(G => G.importOnly || G.util).map(G => `${esc(G.n)} ${pct(S.mkt[G.id].p / G.p0)}`).join(' · ')} (1960년 = 100%)</p></div>`;
+  GOODS.forEach(G => { UI.charts['sp_' + G.id] = cv => drawLine(cv, [{d: S.mkt[G.id].h.slice(-80), c: getVar('--info'), w: 1.2}], {fmt: () => ''}); });
+  return h;
+}
+function fmtU(v) { return v >= 100 ? Math.round(v).toLocaleString('ko-KR') : v >= 1 ? v.toFixed(1) : v > 0 ? v.toFixed(2) : '0'; }
+function goodDetail(g) {
+  const S = Game.S, G = GD[g], M = S.mkt[g];
+  const prod = {};
+  S.bld.forEach(b => { if (BT[b.t].g === g && !isOv(b.r) && b.out > 0) prod[b.o] = (prod[b.o] || 0) + b.out; });
+  const tot = M.s + M.bg + M.m;
+  const parts = Object.entries(prod).sort((a, b) => b[1] - a[1]).map(([o, v]) => ({n: coName(S.cos[o]), c: S.cos[o].color, v}));
+  parts.push({n: '중소·외국계 등', c: '#56606a', v: M.bg}); if (M.m > 0.01) parts.push({n: '수입', c: '#8b6f53', v: M.m});
+  const users = BTYPES.filter(B => B.pm.some(pm => pm.inp[g])).map(B => B.n);
+  const makers = BTYPES.filter(B => B.g === g).map(B => B.n);
+  UI.charts.gd = cv => drawLine(cv, [{d: M.h, c: getVar('--gold')}], {fmt: v => pct(v), x0: '', x1: ''});
+  return `<div class="card hl"><div class="row-between"><h3>${esc(G.n)}</h3><button class="btn sm ghost" data-a="good" data-v="">닫기</button></div>
+    <div class="kpis"><div><em>가격</em><b>${money(M.p)}/단위</b></div><div><em>기준 대비</em><b>${pct(M.p / M.ref)}</b></div><div><em>세계 가격 변동</em><b>${pct(M.ref / G.p0)}</b></div>
+      <div><em>국내 최종 수요</em><b>${fmtU(M.fin)}</b></div><div><em>공장 투입 수요</em><b>${fmtU(M.int)}</b></div><div><em>수출 여력</em><b>${fmtU(M.X || 0)}</b></div>
+      <div><em>공사 중 증설</em><b>${fmtU(M.q || 0)}</b></div><div><em>해외 공장 생산</em><b>${fmtU(M.ov || 0)}</b></div><div><em>예상 가격(증설 뒤)</em><b>${pct((M.pp || M.p) / M.ref)}</b></div></div>
+    <h4>공급 몫</h4><div class="stack">${parts.map(p => `<i style="flex:${Math.max(0.001, p.v)};background:${p.c}" title="${esc(p.n)} ${pct(p.v / Math.max(1e-9, tot))}"></i>`).join('')}</div>
+    <div class="small">${parts.slice(0, 7).map(p => `<span class="nowrap"><i class="dot" style="background:${p.c}"></i>${esc(p.n)} ${pct(p.v / Math.max(1e-9, tot))}</span>`).join(' ')}</div>
+    <h4>가격 추이(기준 대비)</h4><canvas class="chart" data-ch="gd"></canvas>
+    <p class="small dim">만드는 곳: ${makers.join(', ') || '수입·기타'} · 쓰는 곳: ${users.join(', ') || '소비자'}</p></div>`;
+}
+
+/* ── 탭: 재무 ─────────────────────────── */
+function tabFinance() {
+  const S = Game.S, P = S.cos.p, F = P.f || {}, N = S.nat;
+  const lim = creditLimit(S, P), eq = equityOf(S, P), room = Math.max(0, lim - debtOf(P));
+  const br = bankRate(S, P);
+  const row = (n, v, c) => `<tr><td>${n}</td><td class="r ${c || ''}">${money(v)}</td></tr>`;
+  const pol = POLICY.filter(p => N.yf >= p.from && N.yf < p.to);
+  let h = `<div class="card"><h3>재무 상태 <span class="dim small">금액은 2020년 가치(실질)</span></h3>
+    <div class="kpis"><div><em>현금</em><b>${money(P.cash)}</b></div><div><em>장부 자산</em><b>${money(bookOf(S, P))}</b></div><div><em>자기 자본</em><b class="${eq < 0 ? 'bad' : ''}">${money(eq)}</b></div>
+      <div><em>대출 한도</em><b>${money(lim)}</b><span class="small dim">자본×${N.lev.toFixed(1)}</span></div><div><em>더 빌릴 수 있음</em><b>${money(room)}</b></div><div><em>${P.listed ? '시가 총액' : '기업 가치'}</em><b>${money(marketCap(S, P))}</b></div></div>
+    <table class="tbl"><tr><th>빚</th><th class="r">금액</th><th class="r">명목 금리</th><th class="r">실질 금리</th></tr>
+      <tr><td>은행 대출</td><td class="r">${money(P.bank)}</td><td class="r">${br.toFixed(1)}%</td><td class="r ${cls(-(br - N.infl))}">${(br - N.infl).toFixed(1)}%</td></tr>
+      <tr><td>정책 금융</td><td class="r">${money(P.policy)}</td><td class="r">${P.policyR.toFixed(1)}%</td><td class="r ${cls(-(P.policyR - N.infl))}">${(P.policyR - N.infl).toFixed(1)}%</td></tr>
+      ${P.curb > 0 || N.yf < 1993 ? `<tr><td>사채</td><td class="r">${money(P.curb)}</td><td class="r">${P.curbR.toFixed(0)}%</td><td class="r bad">${(P.curbR - N.infl).toFixed(1)}%</td></tr>` : ''}</table>
+    <p class="small dim">기준 금리 ${N.rate.toFixed(1)}% · 물가 상승률 ${N.infl.toFixed(1)}%. 실질 금리가 마이너스면 빚의 실질 가치가 줄어든다(1970년대 정책 금융). 빚이 한도를 넘으면 은행이 상환을 요구한다.</p>
+    <div class="btns">
+      <button class="btn" data-a="borrow" data-v="0.1" ${room <= 1 ? 'disabled' : ''}>빌리기 ${money(room * 0.1)}</button>
+      <button class="btn" data-a="borrow" data-v="0.3" ${room <= 1 ? 'disabled' : ''}>빌리기 ${money(room * 0.3)}</button>
+      <button class="btn ghost" data-a="repay" data-v="0.25" ${P.cash <= 0 || debtOf(P) <= 0 ? 'disabled' : ''}>갚기 ${money(Math.min(debtOf(P), Math.max(0, P.cash) * 0.25))}</button>
+      <button class="btn ghost" data-a="repay" data-v="1" ${P.cash <= 0 || debtOf(P) <= 0 ? 'disabled' : ''}>최대한 갚기</button>
+    </div>
+    <label class="tog"><input type="checkbox" data-a="usePolicy" ${P.usePolicy ? 'checked' : ''}> 정책 금융 쓰기 <span class="small dim">${pol.length ? pol.map(p => `${p.n}(연 ${p.rate}%, 공사비의 ${pct(p.share)}): ${p.types.map(t => BT[t].n).join('·')}`).join(' / ') : '지금은 정책 금융 창구가 없습니다'}${pol.length && P.gov < 35 ? ' — 정부 관계 35 이상 필요' : ''}</span></label>
+  </div>
+  <div class="card"><h3>지난달 손익</h3><table class="tbl">
+    ${row('매출', F.rev || 0)}${row('투입재', -(F.inp || 0))}${row('수입 원료·기타', -(F.raw || 0))}${row('인건비', -(F.wage || 0))}${row('유지·보수', -(F.maint || 0))}
+    <tr class="sum"><td>영업이익</td><td class="r ${cls(F.op || 0)}">${money(F.op || 0)}</td></tr>
+    ${row('이자(실질)', -(F.interest || 0))}${row('예금 이자(실질)', F.cashInt || 0)}${row('본사 비용', -(F.overhead || 0))}${row('연구 개발', -(F.rnd || 0))}${F.donate ? row('사회 공헌', -F.donate) : ''}${F.polf ? row('정치 자금', -F.polf) : ''}${row('법인세', -(F.tax || 0))}
+    <tr class="sum"><td>순이익</td><td class="r ${cls(F.net || 0)}">${money(F.net || 0)}</td></tr>
+    ${F.capex ? row('공사비 지출(현금+정책 대출)', -F.capex) : ''}</table></div>
+  <div class="card"><h3>경영 방침</h3>
+    ${slider('rnd', '연구 개발비', P.rnd.pct, 0, 15, 0.5, '% of 매출')}
+    ${slider('donate', '사회 공헌', P.donate, 0, 3, 0.1, '% — 여론이 오른다')}
+    ${slider('polf', '정치 자금', P.polf, 0, 2, 0.1, `% — 정부 관계가 오른다${N.yf >= 1993 ? ' (금융 실명제 뒤에는 비자금 수사 위험)' : ''}`)}
+    <div class="seg"><span>임금 수준</span>${['업계 평균', '+10%', '+20%'].map((n, i) => `<button class="btn xs ${P.wagePol === i ? 'on' : 'ghost'}" data-a="wage" data-v="${i}">${n}</button>`).join('')}<span class="small dim">높을수록 노사 관계가 좋아진다(파업은 1987년부터)</span></div>
+    <div class="seg"><span>배당 성향</span>${[0, 20, 40].map(v => `<button class="btn xs ${P.payout === v ? 'on' : 'ghost'}" data-a="payout" data-v="${v}">${v}%</button>`).join('')}<span class="small dim">배당하면 번영도가 조금 오른다</span></div>
+  </div>
+  <div class="card"><h3>주식</h3>
+    <p class="small">${P.listed ? `상장 기업 · 총수 일가 지분 ${P.family.toFixed(1)}%${P.family < 20 && N.yf >= 1998 ? ' <span class="warn">— 적대적 인수 합병에 노출</span>' : ''}` : '비상장'} · 주가 수익 비율(PER) ${N.per.toFixed(0)}배</p>
+    <div class="btns"><button class="btn" data-a="ipo" ${ipoBlock(S, P) ? `disabled title="${esc(ipoBlock(S, P))}"` : ''}>기업 공개(지분 30%) ≈ ${money(marketCap(S, P) * 0.27)}</button>
+      <button class="btn ghost" data-a="rights" ${!P.listed || (P.lastRights != null && S.t - P.lastRights < 24) ? 'disabled title="상장 뒤 2년에 한 번"' : ''}>유상 증자(10%) ≈ ${money(marketCap(S, P) * 0.085)}</button></div>
+  </div>
+  <div class="card"><h3>현금·부채 추이</h3><canvas class="chart" data-ch="f1"></canvas><div class="legend"><span style="color:var(--good)">● 현금</span> <span style="color:var(--bad)">● 부채</span> <span style="color:var(--info)">● 순이익×12</span></div></div>`;
+  UI.charts.f1 = cv => drawLine(cv, [{d: P.hist.map(x => x.cash), c: getVar('--good')}, {d: P.hist.map(x => x.debt), c: getVar('--bad')}, {d: P.hist.map(x => x.net * 12), c: getVar('--info')}], {zero: true});
+  return h;
+}
+function slider(key, label, v, min, max, step, note) {
+  return `<label class="sl"><span>${label} <b>${v.toFixed(step < 1 ? 1 : 0)}</b></span><input type="range" data-a="set" data-k="${key}" min="${min}" max="${max}" step="${step}" value="${v}"><span class="small dim">${note}</span></label>`;
+}
+
+/* ── 탭: 정부 ─────────────────────────── */
+function tabGov() {
+  const S = Game.S, P = S.cos.p, yf = yearF(S);
+  let h = `<div class="card"><h3>정부와 사회</h3>
+    <div class="meters">
+      <div><span>정부 관계</span>${bar(P.gov, 100, 'var(--info)', Math.round(P.gov))}<span class="small dim">정책 금융(35+), 제한 업종 인가(45+), 독점(60+), 구제 금융</span></div>
+      <div><span>여론</span>${bar(P.opinion, 100, 'var(--good)', Math.round(P.opinion))}<span class="small dim">소비재 판매 가격 ±${pct(Math.abs(P.opinion - 50) / 600, 1)}, 낮으면 비판 기사</span></div>
+      <div><span>노사 관계</span>${bar(P.labor, 100, 'var(--warn)', Math.round(P.labor))}<span class="small dim">낮을수록 파업이 잦다(1987년부터)</span></div>
+      <div><span>영향력</span>${bar(Math.min(P.infl, 300), 300, 'var(--violet)', Math.floor(P.infl))}<span class="small dim">달마다 +${(0.35 + P.prosper / 140 + Math.log10(Math.max(10, bookOf(S, P) + Math.max(0, P.cash))) / 6 + (coFx(S, P).infl || 0)).toFixed(1)}</span></div>
+    </div></div>`;
+  h += `<div class="card"><h3>사업 인가 <span class="dim small">빅토리아 3의 "산업 특허장": 인가받은 업종만 공장을 지을 수 있다</span></h3><table class="tbl">
+    <tr><th>업종</th><th>상품</th><th>상태</th><th></th></tr>
+    ${BTYPES.map(B => { const t = B.id; const own = P.ch.includes(t); const blk = own ? null : charterBlock(S, P, t); const mb = own ? monoBlock(S, P, t) : 'x';
+      return `<tr class="${own ? 'mine' : ''}"><td>${esc(B.n)}${B.coast ? ' <span class="dim small">해안</span>' : ''}${B.res ? ` <span class="dim small">${B.res === 'coal' ? '탄전' : '석회석'}</span>` : ''}</td><td class="small">${esc(GD[B.g].n)}</td>
+        <td class="small">${own ? (P.mono.includes(t) ? '<b class="violet">독점</b>' : '<b class="good">인가</b>') : blk ? `<span class="dim">${esc(blk)}</span>` : `영향력 ${charterCost(S, P, t)}`}</td>
+        <td class="r nowrap">${!own && !blk ? `<button class="btn xs" data-a="charter" data-v="${t}" ${P.infl < charterCost(S, P, t) ? 'disabled' : ''}>인가</button>` : ''}
+          ${own && !P.mono.includes(t) && yf < 1981 ? `<button class="btn xs ghost" data-a="mono" data-v="${t}" ${mb || P.infl < monoCost(S, P, t) ? `disabled title="${esc(mb || '영향력 ' + monoCost(S, P, t) + ' 필요')}"` : `title="영향력 ${monoCost(S, P, t)}"`}>독점</button>` : ''}</td></tr>`; }).join('')}</table>
+    <p class="small dim">${yf < 1981 ? '독점 인가: 다른 그룹이 그 업종에 새로 투자하지 못한다(국내 점유율 30%·정부 관계 60 이상). 1981년 공정거래법으로 모두 취소된다.' : '1981년 공정거래법 이후 독점 인가는 없다.'} 1973~1979년에는 중화학 업종 인가가 반값이다.</p></div>`;
+  h += `<div class="card"><h3>브랜드 <span class="dim small">빅토리아 3의 "명품": 브랜드 상품은 15% 비싸게 팔린다</span></h3>
+    <p class="small">칸 ${Object.keys(P.brands).length}/${brandSlots(S, P)} · 조건: 기술 "수출 마케팅", 번영도 60, 그 상품 국내 생산 점유율 20% 이상 · 영향력 ${brandCost(S, P)}</p>
+    ${Object.entries(P.brands).map(([g, b]) => `<div>${chip('“' + esc(b.n) + '”', '', 'gold')} ${esc(GD[g].n)} · ${START_YEAR + Math.floor(b.since / 12)}년 출시</div>`).join('') || '<p class="dim small">아직 브랜드가 없습니다. 사업 탭에서 출시합니다.</p>'}</div>`;
+  const pol = POLICY.filter(p => yf >= p.from - 1 && yf < p.to + 1);
+  h += `<div class="card"><h3>정부 정책</h3><ul class="small">${POLICY.map(p => `<li class="${yf >= p.from && yf < p.to ? '' : 'dim'}"><b>${p.n}</b> ${p.from}~${p.to - 1}년 — 연 ${p.rate}%, 공사비의 ${pct(p.share)} · ${p.types.map(t => esc(BT[t].n)).join('·')}</li>`).join('')}</ul>
+    <p class="small dim">대출 한도: 자기 자본의 ${S.nat.lev.toFixed(1)}배(1998년 외환 위기 뒤 2배로 줄어든다). 법인세 ${pct(S.nat.tax)}.</p></div>`;
+  void pol;
+  return h;
+}
+
+/* ── 탭: 연구 ─────────────────────────── */
+function tabTech() {
+  const S = Game.S, P = S.cos.p, yf = yearF(S);
+  const T = P.rnd.tgt ? TK[P.rnd.tgt] : null;
+  let h = `<div class="card"><h3>연구 개발</h3>
+    ${T ? `<p>연구 중: <b>${esc(T.n)}</b> — ${esc(T.d)}</p>${bar(P.rnd.prog, techCost(S, P, T.id), 'var(--info)', `${money(P.rnd.prog)} / ${money(techCost(S, P, T.id))}`)}
+      <p class="small dim">달마다 ${money((P.f && P.f.rnd) || 0)} 투입${P.rnd.pct <= 0 ? ' — <b class="warn">재무 탭에서 연구 개발비를 정하세요</b>' : ''}</p>` : '<p class="dim">연구할 기술을 고르세요. 연구비는 재무 탭에서 매출의 %로 정합니다.</p>'}
+    ${slider('rnd', '연구 개발비', P.rnd.pct, 0, 15, 0.5, '% of 매출')}
+    <p class="small dim">남은 진척은 기술을 바꿔도 이어진다. 경쟁 그룹이 이미 가진 기술은 절반, 5년이 더 지나면 4분의 1 값이다.</p></div>
+  <div class="card"><h3>기술</h3><div class="techs">`;
+  TECHS.forEach(X => {
+    const done = P.techs[X.id] != null, blk = done ? null : techBlock(S, P, X.id);
+    const future = yf < X.y - 4;
+    if (future) return;
+    h += `<div class="tech ${done ? 'done' : blk ? 'lock' : ''} ${P.rnd.tgt === X.id ? 'on' : ''}">
+      <div><b>${esc(X.n)}</b> <span class="dim small">${X.y}년~</span>${done ? ' <span class="good">✓</span>' : ''}<br><span class="small">${esc(X.d)}</span>
+      <br><span class="small dim">${done ? `${START_YEAR + Math.floor(P.techs[X.id] / 12)}년 확보` : `비용 ${money(techCost(S, P, X.id))} · 경쟁사 확보 무렵 ${X.ai}년`}</span></div>
+      ${!done ? `<button class="btn sm ${P.rnd.tgt === X.id ? 'on' : ''}" data-a="research" data-v="${X.id}" ${blk ? `disabled title="${esc(blk)}"` : ''}>${P.rnd.tgt === X.id ? '연구 중' : '연구'}</button>` : ''}</div>`;
+  });
+  h += `</div></div>`;
+  return h;
+}
+
+/* ── 탭: 재계 ─────────────────────────── */
+function tabRank() {
+  const S = Game.S;
+  const list = Object.values(S.cos).filter(c => !c.state && (c.alive || c.dead != null) && !c.dormant).sort((a, b) => (b.alive - a.alive) || (b.assets || 0) - (a.assets || 0));
+  let h = `<div class="card"><h3>재계 순위 <span class="dim small">자산 총액 기준(그룹은 모두 가상)</span></h3><table class="tbl">
+    <tr><th>#</th><th>그룹</th><th class="r">자산</th><th class="r">매출/월</th><th class="r">부채 비율</th><th class="r">번영</th><th class="r">단계</th></tr>
+    ${list.map(c => { const lv = totalLevels(S, c.id), eq = equityOf(S, c); return `<tr class="${c.id === 'p' ? 'mine' : ''} ${c.alive ? '' : 'dead'}"><td>${c.alive ? c.rank : '✕'}</td><td>${coDot(c)}${esc(c.n)}<br><span class="small dim">${c.ceo ? esc(c.ceo.n) + ' · ' : ''}${c.gen}세${c.alive ? '' : ` · ${START_YEAR + Math.floor(c.dead / 12)}년 해체`}</span></td>
+      <td class="r">${c.alive ? money(c.assets || 0) : '-'}</td><td class="r">${c.alive ? money((c.f && c.f.rev) || 0) : '-'}</td><td class="r">${c.alive ? (eq > 0 ? pct(debtOf(c) / eq) : '잠식') : '-'}</td><td class="r">${c.alive ? Math.round(c.prosper) : '-'}</td><td class="r">${c.alive ? lv : '-'}</td></tr>`; }).join('')}</table></div>
+  <div class="card"><h3>자산 추이</h3><canvas class="chart tall" data-ch="rk"></canvas><div class="legend">${list.filter(c => c.alive).map(c => `<span style="color:${c.color}">● ${esc(c.n)}</span>`).join(' ')}</div></div>
+  <div class="card"><h3>그룹별 사업</h3>${list.filter(c => c.alive).map(c => `<p class="small">${coDot(c)}<b>${esc(c.n)}</b>: ${ownedTypes(S, c).map(t => esc(BT[t].aff)).join(', ') || '-'}${Object.keys(c.brands).length ? ' · 브랜드 ' + Object.values(c.brands).map(b => esc(b.n)).join(', ') : ''}</p>`).join('')}</div>`;
+  UI.charts.rk = cv => {
+    const P = S.cos.p; const n = P.hist.length;
+    const series = list.filter(c => c.alive).map(c => {
+      const d = c.id === 'p' ? P.hist.map(x => x.assets) : (() => { const m = {}; c.hist.forEach(x => { m[x.t] = x.assets; }); return P.hist.map(x => m[x.t] != null ? m[x.t] : null); })();
+      return {d, c: c.color, w: c.id === 'p' ? 2.4 : 1.3};
+    });
+    drawLine(cv, series, {zero: true, x0: n ? START_YEAR + Math.floor(P.hist[0].t / 12) : '', x1: START_YEAR + Math.floor(S.t / 12)});
+  };
+  return h;
+}
+
+/* ── 탭: 기록 ─────────────────────────── */
+function tabLog() {
+  const S = Game.S;
+  const F = [['all', '전체'], ['hist', '역사'], ['biz', '사업'], ['fin', '재무'], ['ai', '경쟁'], ['warn', '경고']];
+  const list = S.log.filter(l => UI.logF === 'all' || l.k === UI.logF).slice(-300).reverse();
+  return `<div class="card"><div class="seg">${F.map(([k, n]) => `<button class="btn xs ${UI.logF === k ? 'on' : 'ghost'}" data-a="logF" data-v="${k}">${n}</button>`).join('')}</div>
+    <ul class="log">${list.map(l => `<li class="lg-${l.k}"><span class="dim small">${START_YEAR + Math.floor(l.t / 12)}.${String(l.t % 12 + 1).padStart(2, '0')}</span> ${esc(l.m)}</li>`).join('')}</ul></div>`;
+}
+
+/* ── 그리기 ─────────────────────────── */
+function renderTabs() {
+  $('#tabs').innerHTML = TABS.map(([k, n]) => `<button data-a="tab" data-v="${k}" class="${UI.tab === k ? 'on' : ''}">${n}${k === 'log' && UI.newLog ? '<i class="nb"></i>' : ''}</button>`).join('');
+  $('#modes').innerHTML = MODES.map(([k, n]) => `<button data-a="mode" data-v="${k}" class="${UI.mode === k ? 'on' : ''}">${n}</button>`).join('');
+}
+function renderPanel() {
+  const fn = {group: tabGroup, region: tabRegion, biz: tabBiz, market: tabMarket, finance: tabFinance, gov: tabGov, tech: tabTech, rank: tabRank, log: tabLog}[UI.tab];
+  const view = $('#panel');
+  const st = view.scrollTop;
+  UI.charts = {};
+  view.innerHTML = fn();
+  view.scrollTop = st;
+  chartAfter();
+}
+function renderTicker() {
+  const S = Game.S;
+  const l = S.log.filter(x => !x.minor).slice(-1)[0];
+  $('#ticker').innerHTML = l ? `<span class="dim">${START_YEAR + Math.floor(l.t / 12)}.${l.t % 12 + 1}</span> ${esc(l.m)}` : '';
+}
+function renderAll() {
+  renderTop(); renderTabs(); paintMap(); renderTicker();
+  const a = document.activeElement;
+  if (!(a && a.type === 'range' && $('#panel').contains(a))) renderPanel();
+}
+
+/* ── 사건 창 ─────────────────────────── */
+function renderEvent() {
+  const S = Game.S;
+  const q = S.queue[0];
+  const box = $('#modal');
+  if (!q) { box.innerHTML = ''; box.classList.remove('open'); return false; }
+  const v = evView(S, q);
+  if (!v) { S.queue.shift(); return renderEvent(); }
+  box.classList.add('open');
+  box.innerHTML = `<div class="dlg ev ${v.hist ? 'hist' : ''}" role="dialog" aria-modal="true" aria-labelledby="evT">
+    <div class="ev-top">${v.hist ? `<span class="ev-year">${v.year}</span>` : '<span class="ev-year small">사건</span>'}<span class="dim small">${dateStr(S.t)}</span></div>
+    <h2 id="evT">${esc(v.title)}</h2><p>${esc(v.text)}</p>
+    <div class="ev-ch">${v.choices.map((c, i) => `<button class="ch" data-a="choose" data-v="${i}" ${c.dis ? 'disabled' : ''}><b>${esc(c.t)}</b>${c.d ? `<span>${esc(c.d)}</span>` : ''}${c.dis ? `<span class="bad">${esc(c.dis)}</span>` : ''}</button>`).join('')}</div></div>`;
+  return true;
+}
+function showModal(html) {
+  const box = $('#modal'); box.classList.add('open');
+  box.innerHTML = `<div class="dlg" role="dialog" aria-modal="true">${html}</div>`;
+}
+function closeModal() { const box = $('#modal'); box.classList.remove('open'); box.innerHTML = ''; }
+function toast(m) {
+  const t = $('#toast'); const d = document.createElement('div'); d.textContent = m; t.appendChild(d);
+  setTimeout(() => d.remove(), 2600);
+}

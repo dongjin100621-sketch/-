@@ -1,0 +1,17 @@
+{
+  "name": "한강의 기적 — 1960~2026 재벌 경영 시뮬레이션",
+  "short_name": "한강의 기적",
+  "description": "1960~2026년 대한민국 지도 위에서 재벌 그룹을 키우는 기업 경영 전략 게임",
+  "lang": "ko",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f1419",
+  "theme_color": "#0f1419",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
