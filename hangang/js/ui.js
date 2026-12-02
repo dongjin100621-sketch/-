@@ -249,6 +249,7 @@ function tabRegion() {
         <div><em>땅값(건설비)</em><b>×${regionCostMul(r, yf).toFixed(2)}</b><span class="small dim">${{m: '대도시', c: '도시', r: '농어촌'}[urbanOf(r, yf)]}</span></div>
       </div>
       <div class="small">${res.map(x => chip(x === 'coal' ? '탄전' : '석회석', '', 'res')).join(' ')} ${D.c ? chip('해안(조선·정유 가능)') : ''} ${R.fill ? OIDS.filter(k => R.fill[k] < 0.97).map(k => chip('권역 ' + OCC.find(o => o.id === k).n + ' 부족: 충원 ' + pct(R.fill[k]), '', 'bad')).join(' ') : ''}</div>
+      ${typeof regionTraits === 'function' && regionTraits(u, yf).length ? `<h4>지역 특성</h4><table class="tbl small">${regionTraits(u, yf).map(T => `<tr><td><b>${esc(T.n)}</b><br><span class="dim">${esc(T.d)}</span></td><td class="r">${esc(traitDesc(T))}</td></tr>`).join('')}</table>` : ''}
       ${cx.length ? `<h4>산업 단지</h4><ul class="small">${cx.map(c => `<li class="${yf >= c.y ? '' : 'dim'}"><b>${esc(c.n)}</b> (${Math.round(c.y)}년${yf >= c.y ? '' : ' 지정 예정'}) — ${c.t.map(t => esc(BT[t].n)).join('·')} 처리량 +20%, 건설비 −10%</li>`).join('')}</ul>` : ''}
       ${typeof zonePopHTML === 'function' ? zonePopHTML(S, z) : ''}`;
     if (P.hq !== r) h += `<button class="btn sm ghost" data-a="hq" data-v="${r}" title="현금 ${money(Math.max(50, bookOf(S, P) * 0.005))}, 영향력 20">본사를 이곳으로</button>`;
@@ -619,6 +620,7 @@ function govCard(S) {
 function tabGov() {
   const S = Game.S, P = S.cos.p, yf = yearF(S);
   let h = typeof govCard === 'function' ? govCard(S) : '';
+  if (typeof npCard === 'function') h += npCard(S);
   h += `<div class="card"><h3>정부와 사회</h3>
     <div class="meters">
       <div><span>정부 관계</span>${bar(P.gov, 100, 'var(--info)', Math.round(P.gov))}<span class="small dim">정책 금융(35+), 제한 업종 인가(45+), 독점(60+), 구제 금융</span></div>

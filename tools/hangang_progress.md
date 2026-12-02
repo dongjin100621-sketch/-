@@ -12,7 +12,7 @@
 - [x] 3. 자원 상품(원면·원목·LNG·비철 금속), 보조 생산 방식(동력·물류·자동화), 기술 트리 확장
 - [x] 4. 무역: 수출 시장 권역, FTA·관세·쿼터, 해외 영업망, 무역 탭
 - [x] 5. 세계 지도 탭, 투자 협정 게이트, 해외 자원 개발
-- [ ] 6. 국가 사업 기여·보상, 지역 특성
+- [x] 6. 국가 사업 기여·보상, 지역 특성
 - [ ] 7. 시험·README·빌드·PR 갱신
 
 ### 2단계 메모
@@ -31,3 +31,7 @@
 ### 5단계 메모
 - tools/hangang_world.py → js/worlddata.js(Natural Earth 110m, 태평양 중심 밀러). js/worldmap.js(WorldView), 세계 탭(tabWorld, wsel).
 - data2.js: OVERSEAS 44개국(from = max(1968, 투자 협정 서명일)), 해외 자원 개발 업종 7종(ovOnly·resdev), resPrice 포화.
+
+### 6단계 메모
+- regions.js: REGION_TRAITS 26종(규제·클러스터·연구·균형 발전·위기·인구 감소·곡창) → traitTp/traitCapex/traitWage/traitRnd.
+- national.js: NATPROJ 20개(levels·fund·export·spm), npMonth, 정부 탭 npCard, np_start/np_end 사건.

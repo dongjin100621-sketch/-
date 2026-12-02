@@ -309,6 +309,7 @@ function buildCost(S, C, t, r, pmI) {
   k *= 1 + (fx.buildCost || 0);
   S.mods.forEach(m => { if (m.capex && m.capex[t]) k *= 1 + m.capex[t]; if (m.capex && m.capex['*']) k *= 1 + m.capex['*']; });
   if (!isOv(r) && typeof govCapexMul === 'function') k *= govCapexMul(S, r);
+  if (!isOv(r) && typeof traitCapex === 'function') k *= Math.max(0.5, 1 + traitCapex(r, t, yf));
   S.mods.forEach(m => { if (m.capexR && m.capexR[r] && (!m.co || (C && m.co === C.id))) k *= 1 + m.capexR[r]; });
   let months = Math.round(BT[t].m * (1 + (fx.buildTime || 0)));
   return {cost: pm.capex * k, months: Math.max(2, months), pm: pm.i};
@@ -492,6 +493,7 @@ function throughput(S, b, C, fx) {
   if (!isOv(b.r)) {
     if (inComplex(b.r, b.t, yf)) tp += 0.2;
     if (b.t === 'hotel' && TOUR_SPOTS.includes(DG[b.r].u)) tp += 0.15;
+    if (typeof traitTp === 'function') tp += traitTp(b.r, b.t, yf); // 지역 특성(regions.js)
     if (cat !== 'srv') tp += (infraOf(b.r, yf) - 50) / 250;
     if (B.port) tp += 0.05 * portOf(b.r, yf);
     if (b.r === C.hq) tp += 0.03; else if (DG[C.hq] && DG[b.r].u === DG[C.hq].u) tp += 0.02; else if (DG[C.hq] && DG[b.r].z === DG[C.hq].z) tp += 0.01;
@@ -667,6 +669,7 @@ function settle(S) {
       let au = MG && C.pol ? mgWork(C, b.t) : 1;
       if (!C.state) spmOpts(S, C, b.t).forEach(o => { if (o.wk) au *= o.wk; }); // 자동화
       if (MG && C.pol) wm *= mgWage(C, b.t);
+      if (!isOv(b.r) && typeof traitWage === 'function') wm *= 1 + traitWage(b.r, yf);
       const workers = b.lv * workersPer(pm, yf) * b.staff * (0.4 + 0.6 * b.u) * au;
       const wage = workers * W * wm;
       const maint = b.lv * pm.maint * (isOv(b.r) ? 1.2 : 1) * (MG && C.pol ? mgMaint(C, b.t) : 1);
@@ -772,6 +775,7 @@ function companyMonth(S, C) {
   if (!C.ai && C.rnd.tgt) {
     let eff = 1 + (fx.rnd || 0);
     if (COMPLEXES.some(c => c.rnd && c.r === C.hq && N.yf >= c.y)) eff += 0.15;
+    if (typeof traitRnd === 'function') eff += traitRnd(C.hq, N.yf);
     C.rnd.prog += F.rnd * eff;
     const T = TK[C.rnd.tgt];
     if (techBlock(S, C, T.id)) { C.rnd.tgt = null; }
@@ -897,7 +901,7 @@ function estLevel(S, C, t, r, pmI, proj) { // 1단계 월 예상 손익(proj: �
   const rev = pm.out * k * price;
   let cost = pm.rawV * k + pm.pwU * k * S.mkt.power.p;
   for (const i in pm.inpU) cost += pm.inpU[i] * k * S.mkt[i].p;
-  const wm = isOv(r) ? ovWage(r, yf) : zWmOf(S, r, t) * (urbanOf(r, yf) === 'm' ? 1.04 : urbanOf(r, yf) === 'r' ? 0.97 : 1);
+  const wm = isOv(r) ? ovWage(r, yf) : zWmOf(S, r, t) * (urbanOf(r, yf) === 'm' ? 1.04 : urbanOf(r, yf) === 'r' ? 0.97 : 1) * (typeof traitWage === 'function' ? 1 + traitWage(r, yf) : 1);
   cost += workersPer(pm, yf) * staff * S.nat.wage * wm;
   cost += pm.maint;
   const bc = buildCost(S, C, t, r, pmI);
@@ -1260,6 +1264,7 @@ function monthStep(S) {
     GOODS.forEach(g => { const M = S.mkt[g.id]; M.h.push(+(M.p / g.p0).toFixed(3)); if (M.h.length > 300) M.h.shift(); });
   }
   if (typeof histMonth === 'function') histMonth(S); // 재계 역사 대본(history.js)
+  if (typeof npMonth === 'function') npMonth(S); // 국가 사업(national.js)
   if (typeof runEvents === 'function') runEvents(S);
   if (typeof bizMonth === 'function') bizMonth(S);
   PROJECTS.forEach(p => { if (Math.abs(yf - p.y) < 1e-6) logMsg(S, 'hist', `${p.y}년: ${p.n} — ${p.r.map(regionName).join(', ')} 기반 시설이 좋아졌습니다.`); });

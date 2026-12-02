@@ -400,3 +400,7 @@ h4 { font-size: 12px; font-weight: 600; letter-spacing: .03em; color: var(--dim)
 .w-l { font-size: calc(10px * var(--u)); fill: #dce6f2; paint-order: stroke; stroke: rgba(6, 14, 26, .9); stroke-width: calc(2.6px * var(--u)); pointer-events: none; font-weight: 600; }
 .w-l.kr { fill: #fff; font-size: calc(11px * var(--u)); }
 .w-zoom { z-index: 5; }
+
+/* 국가 사업 */
+.np { background: var(--panel2); border: 1px solid var(--line2); border-radius: 4px; padding: 8px 10px; margin: 6px 0; display: flex; flex-direction: column; gap: 4px; }
+.np .btns { margin-top: 2px; }
