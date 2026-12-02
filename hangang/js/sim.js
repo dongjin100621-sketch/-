@@ -499,6 +499,8 @@ function throughput(S, b, C, fx) {
   if (cat === 'light') tp += (fx.lightTp || 0);
   if (cat === 'heavy' || b.t === 'machinery' || b.t === 'shipyard') tp += (fx.heavyTp || 0);
   if (cat !== 'srv') tp += (fx.mfgTp || 0);
+  tp += fx['tp_' + b.t] || 0; // 업종별 기술
+  if (!C.state) spmOpts(S, C, b.t).forEach(o => { tp += o.tp || 0; }); // 동력·물류
   if (C.ceo) tp += (C.ceo.ab - 3) * 0.02;
   if (C.prosper < 20) tp -= 0.05;
   if ((CT[C.ct] || {}).fx && C.prosper >= 70 && CT[C.ct].fx.consTp && GD[B.g].cons) tp += CT[C.ct].fx.consTp;
@@ -507,6 +509,22 @@ function throughput(S, b, C, fx) {
   if (b.retool) tp *= 0.5;
   return Math.max(0.1, tp);
 }
+/* 보조 생산 방식(data2.js의 SPM): 계열사(업종)마다 동력·물류·자동화 */
+function spmAvail(S, C, key, i, t) {
+  const G = SPM[key], o = G.opts[i]; if (!o) return false;
+  if (!G.cats.includes(GD[BT[t].g].c)) return i === 0;
+  if (o.y > yearF(S)) return false;
+  if (o.tech && !(C && (C.techs[o.tech] || C.state))) return false;
+  return true;
+}
+function spmBest(S, C, key, t) { let k = 0; SPM[key].opts.forEach((o, i) => { if (spmAvail(S, C, key, i, t)) k = i; }); return k; }
+function spmSel(S, C, t) { // {en, lg, au} 번호
+  C.spm = C.spm || {};
+  if (!C.spm[t]) { C.spm[t] = {}; SPM_KEYS.forEach(k => { C.spm[t][k] = spmBest(S, C, k, t); }); }
+  return C.spm[t];
+}
+function spmOpts(S, C, t) { const sel = spmSel(S, C, t); return SPM_KEYS.map(k => SPM[k].cats.includes(GD[BT[t].g].c) ? SPM[k].opts[sel[k]] || SPM[k].opts[0] : null).filter(Boolean); }
+function spmCost(S, C, t) { let c = 0; S.bld.forEach(b => { if (b.o === C.id && b.t === t) c += b.lv * BT[t].pm[b.pm].capex * 0.04; }); return c; }
 function produce(S) {
   const yf = yearF(S);
   const sup = {}, int = {}, ovOut = {};
@@ -537,6 +555,9 @@ function produce(S) {
     b.out = pm.out * k;
     b.k = k;
     const g = BT[b.t].g;
+    // 보조 생산 방식이 쓰는 상품(매출 대비 비율 → 그 해 기준 가격으로 물량)
+    b.spq = null;
+    if (!C.state) spmOpts(S, C, b.t).forEach(o => { for (const i in o.inp) { const q = o.inp[i] * b.out * baseRef(g, yf) / baseRef(i, yf); (b.spq = b.spq || {})[i] = (b.spq[i] || 0) + q; int[i] += q; } });
     if (isOv(b.r)) ovOut[g] += b.out; else sup[g] += b.out;
     for (const i in pm.inpU) int[i] += pm.inpU[i] * k;
     int.power += pm.pwU * k;
@@ -616,10 +637,12 @@ function settle(S) {
         const ovk = Math.max(1, (M.X || 0) * 0.6 + (M.fin || 0) * 0.2);
         price = ovPrice(S, M, b.r, b.t);
       } else {
-        price *= 1 + exportShare(S, g) * (fx.exportP || 0);
+        let xp = 0; if (!C.state) spmOpts(S, C, b.t).forEach(o => { xp += o.xp || 0; });
+        price *= 1 + exportShare(S, g) * ((fx.exportP || 0) + xp);
         if (GD[g].cons) price *= 1 + (C.opinion - 50) / 600;
       }
       if (C.brands[g]) price *= 1.15 + (fx.brandP || 0);
+      if (fx['px_' + g]) price *= 1 + fx['px_' + g]; // 기술 가격 보너스
       S.mods.forEach(m => { if (m.co === C.id && m.price && m.price[g]) price *= 1 + m.price[g]; });
       if (MG && C.pol) price *= mgPrice(C, b.t); // 마케팅(mgmt.js)
       const rev = b.out * price;
@@ -630,11 +653,13 @@ function settle(S) {
         inp += c;
       }
       inp += pm.pwU * b.k * S.mkt.power.p * (1 + (fx.energyCost || 0) * 0.5);
+      if (b.spq) for (const i in b.spq) inp += b.spq[i] * S.mkt[i].p * ((i === 'coal' || i === 'fuel' || i === 'lng' || i === 'power') ? 1 + (fx.energyCost || 0) : 1);
       const raw = pm.rawV * b.k * Math.pow(S.nat.rx || 1, 0.4); // 수입 원료는 환율을 탄다
       let wm = isOv(b.r) ? ovWage(b.r, yf) : zWmOf(S, b.r, b.t) * (urbanOf(b.r, yf) === 'm' ? 1.04 : urbanOf(b.r, yf) === 'r' ? 0.97 : 1);
       if (GD[g].c === 'light' && fx.lightWage) wm *= 1 + fx.lightWage;
       wm *= 1 + 0.1 * (C.wagePol || 0);
-      const au = MG && C.pol ? mgWork(C, b.t) : 1;
+      let au = MG && C.pol ? mgWork(C, b.t) : 1;
+      if (!C.state) spmOpts(S, C, b.t).forEach(o => { if (o.wk) au *= o.wk; }); // 자동화
       if (MG && C.pol) wm *= mgWage(C, b.t);
       const workers = b.lv * workersPer(pm, yf) * b.staff * (0.4 + 0.6 * b.u) * au;
       const wage = workers * W * wm;
@@ -933,6 +958,8 @@ function bestSite(S, C, t) { // 인공지능 투자처: 국내 후보 몇 곳과
 }
 function aiMonth(S, C) {
   const yf = yearF(S);
+  // 보조 생산 방식: 해마다 쓸 수 있는 가장 좋은 방식으로
+  if (S.t % 12 === 3) C.ch.forEach(t => { const sel = spmSel(S, C, t); SPM_KEYS.forEach(k => { sel[k] = spmBest(S, C, k, t); }); });
   // 기술: 정해진 해에 얻는다
   TECHS.forEach(T => { if (!C.techs[T.id] && yf >= T.ai) C.techs[T.id] = S.t; });
   // 계획한 사업 인가
@@ -1260,7 +1287,8 @@ function migrateV3(S) { // 시군구 251곳 시절 저장 → 구역(읍면동) 
   (S.tenders || []).forEach(() => {});
   S.v = 3;
 }
-function saveStr(S) { const c = Object.assign({}, S); ['_sup', '_int', '_ov', '_q', '_own', '_sites'].forEach(k => delete c[k]); return JSON.stringify(c); }
+const SAVE_SKIP = new Set(['spq', 'pool', 'dem', 'fill', 'tight', 'staffC', 'wmC']); // 불러올 때 다시 계산하는 값
+function saveStr(S) { const c = Object.assign({}, S); ['_sup', '_int', '_ov', '_q', '_own', '_sites'].forEach(k => delete c[k]); return JSON.stringify(c, (k, v) => SAVE_SKIP.has(k) ? undefined : v); }
 function loadStr(str) {
   const S = JSON.parse(str);
   if (!S || !S.cos || !S.cos.p) throw new Error('저장 형식이 아닙니다');

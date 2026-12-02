@@ -123,6 +123,8 @@ function act(a, d, el) {
     case 'usd': { const got = borrowUSD(S, P, Math.max(0, Math.min(creditLimit(S, P) - debtOf(P), Math.max(0, equityOf(S, P)) * 0.8 + 20 - usdW(P))) * +d.v); if (got) toast(`외화 ${money(got)}을(를) 빌렸습니다`); break; }
     case 'usdRepay': { const got = repayUSD(S, P, Math.max(0, P.cash)); toast(`외화 빚 ${money(got)}을(를) 갚았습니다`); break; }
     case 'pol': setPol(P, d.t, d.k, +d.v); break;
+    case 'spm': { const c = spmCost(S, P, d.t); if (P.cash < c) { toast('현금이 모자랍니다'); break; } P.cash -= c; spmSel(S, P, d.t)[d.k] = +d.v; toast(`${affName(P, d.t)}: ${SPM[d.k].n} → ${SPM[d.k].opts[+d.v].n}`); break; }
+    case 'techF': UI.techF = d.v; break;
     case 'mgOpen': UI.mgOpen = UI.mgOpen || {}; UI.mgOpen[d.v] = !UI.mgOpen[d.v]; break;
     case 'subipo': { const got = subIpo(S, P, d.v); if (got) toast(`계열사 상장: ${money(got)}`); break; }
     case 'holding': if (toHolding(S, P)) toast('지주회사 체제로 전환했습니다'); break;

@@ -379,3 +379,11 @@ h4 { font-size: 12px; font-weight: 600; letter-spacing: .03em; color: var(--dim)
 .gtl.on { border-color: var(--acc); color: var(--text); background: var(--acc-d); }
 .gtl.fut { opacity: .45; }
 @media (max-width: 520px) { .gstance { grid-template-columns: 1fr; } }
+
+/* 보조 생산 방식 */
+.spm { margin: 8px 0 4px; border-top: 1px solid var(--line2); padding-top: 6px; }
+.spm-g { display: grid; grid-template-columns: 64px 1fr auto; gap: 6px; align-items: center; margin: 4px 0; }
+.spm-n { font-size: 11.5px; color: var(--dim); }
+.spm-o { display: flex; flex-wrap: wrap; gap: 3px; }
+.spm-o .btn:disabled { opacity: .35; }
+.spm-o .btn.on:disabled { opacity: 1; }

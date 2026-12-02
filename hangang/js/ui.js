@@ -196,6 +196,9 @@ function alertsCard() { // 놓치기 쉬운 문제를 모아 보여 준다
     if (next != null && (b.margin || 0) < 0.08) out.push(`<li class="click" data-a="biz" data-v="${b.t}"><b class="warn">생산 방식 낡음</b> ${esc(regionName(b.r))} ${esc(BT[b.t].n)}(이익률 ${pct(b.margin || 0)}) → "${esc(BT[b.t].pm[next].n)}"로 바꿀 수 있습니다</li>`);
     else if ((b.margin || 0) < -0.05 && b.loss > 6) out.push(`<li class="click" data-a="biz" data-v="${b.t}"><b class="bad">계속 적자</b> ${esc(regionName(b.r))} ${esc(BT[b.t].n)} — 매각이나 새 기술을 검토하세요</li>`);
   });
+  const ts = [...new Set(S.bld.filter(b => b.o === 'p' && b.lv > 0).map(b => b.t))];
+  const up = ts.filter(t => SPM_KEYS.some(k => SPM[k].cats.includes(GD[BT[t].g].c) && spmBest(S, P, k, t) > spmSel(S, P, t)[k]));
+  if (up.length) out.push(`<li class="click" data-a="biz" data-v="${up[0]}"><b class="info">보조 생산 방식</b> ${up.slice(0, 3).map(t => esc(affName(P, t))).join(', ')}에 더 나은 동력·물류·자동화 방식이 있습니다</li>`);
   if (P.cash < 0) out.push('<li><b class="bad">현금 부족</b> 넉 달 넘게 이어지면 부도 위기입니다</li>');
   if (debtOf(P) > creditLimit(S, P)) out.push('<li><b class="bad">대출 한도 초과</b> 은행이 상환을 요구합니다</li>');
   if (!P.rnd.tgt && P.rnd.pct > 0) out.push('<li class="click" data-a="tab" data-v="tech"><b class="info">연구 대상 없음</b> 기술을 고르면 연구비가 쓰입니다</li>');
@@ -384,6 +387,7 @@ function tabBiz() {
             ${canBuild(S, P, t, b.r).ok ? `<button class="btn xs" data-a="build" data-v="${t}" data-r="${b.r}" data-n="1" title="1단계 증설 ${money(buildCost(S, P, t, b.r).cost)}">+1</button>` : ''}
             ${b.lv ? `<button class="btn xs ghost" data-a="sell" data-b="${b.id}" title="1단계 매각(장부가의 35%: ${money(levelBook(S, b) * 0.35)})">−1</button>` : ''}</td></tr>`;
       }).join('')}</table>
+      ${spmRow(S, P, t)}
       ${mgRow(S, P, t)}
       ${(() => { const bb = brandBlock(S, P, B.g); return P.brands[B.g] ? '' : `<button class="btn sm ghost" data-a="brand" data-v="${B.g}" ${bb || P.infl < brandCost(S, P) ? `disabled title="${esc(bb || '영향력이 모자랍니다')}"` : ''}>브랜드 출시 <span class="violet">${brandCost(S, P)}</span></button>`; })()}
     </div>`;
@@ -391,25 +395,48 @@ function tabBiz() {
   return h;
 }
 
+function spmRow(S, P, t) { // 보조 생산 방식(동력·물류·자동화)
+  const sel = spmSel(S, P, t), cat = GD[BT[t].g].c, cost = spmCost(S, P, t);
+  return `<div class="spm">${SPM_KEYS.filter(k => SPM[k].cats.includes(cat)).map(k => {
+    const G = SPM[k], cur = G.opts[sel[k]], best = spmBest(S, P, k, t);
+    return `<div class="spm-g"><span class="spm-n">${G.n}</span><div class="spm-o">${G.opts.map((o, i) => {
+      const ok = spmAvail(S, P, k, i, t), on = sel[k] === i;
+      if (!ok && o.y > yearF(S) + 6) return '';
+      const inp = Object.keys(o.inp).map(g => GD[g].n + ' ' + pct(o.inp[g], 1)).join(', ');
+      const why = !ok ? (o.y > yearF(S) ? o.y + '년부터' : '기술 "' + TK[o.tech].n + '" 필요') : '';
+      return `<button class="btn xs ${on ? 'on' : 'ghost'}" data-a="spm" data-t="${t}" data-k="${k}" data-v="${i}" ${!ok || on ? 'disabled' : ''} title="${esc(o.d + (inp ? ' · 소비: ' + inp + '(매출 대비)' : '') + (why ? ' · ' + why : on ? '' : ' · 바꾸는 비용 ' + money(cost)))}">${esc(o.n)}</button>`;
+    }).join('')}</div>${best > sel[k] ? '<span class="tag info">더 나은 방식 있음</span>' : ''}</div>`;
+  }).join('')}<p class="small dim">보조 생산 방식은 이 계열사 모든 공장에 적용됩니다. 소비하는 상품은 시장에서 사며(값이 오르면 비용 증가), 바꿀 때 공장 장부가의 4%를 씁니다.</p></div>`;
+}
 function mgRow(S, P, t) { // 계열사 경영 방침(mgmt.js)
   const yf = yearF(S), p = mgPol(P, t) || {mk: 0, auto: 0, irr: 0}, am = autoLvMax(yf), sub = P.sub && P.sub[t], ib = subIpoBlock(S, P, t);
   const seg = (k, label, opts, note) => `<div class="seg"><span>${label}</span>${opts.map(([v, n, dis]) => `<button class="btn xs ${p[k] === v ? 'on' : 'ghost'}" data-a="pol" data-t="${t}" data-k="${k}" data-v="${v}" ${dis ? `disabled title="${esc(dis)}"` : ''}>${n}</button>`).join('')}<span class="small dim">${note}</span></div>`;
   const open = UI.mgOpen && UI.mgOpen[t];
-  const sum = `<button class="btn xs ghost mg-t" data-a="mgOpen" data-v="${t}"><span class="chev ${open ? 'open' : ''}"></span>경영 방침 · 마케팅 ${p.mk}% · 자동화 ${['없음', '1단계', '2단계'][p.auto]}${p.irr ? ' · 비정규직' : ''}${sub ? ' · 상장(소수 주주 30%)' : ''}</button>`;
+  const sum = `<button class="btn xs ghost mg-t" data-a="mgOpen" data-v="${t}"><span class="chev ${open ? 'open' : ''}"></span>경영 방침 · 마케팅 ${p.mk}%${p.irr ? ' · 비정규직' : ''}${sub ? ' · 상장(소수 주주 30%)' : ''}</button>`;
   if (!open) return `<div class="mg">${sum}</div>`;
   return `<div class="mg">${sum}
     ${seg('mk', '마케팅', MKT_STEPS.map(v => [v, v + '%']), `매출의 %를 광고에 — ${GD[BT[t].g].cons ? '소비재라 가격 효과가 큼' : '소비재가 아니라 효과가 작음'}(지금 가격 ×${mgPrice(P, t).toFixed(3)})`)}
-    ${seg('auto', '자동화', [[0, '없음'], [1, '1단계', am < 1 ? '1975년부터' : null], [2, '2단계', am < 2 ? '1995년부터' : null]], '인원 −15/−30%, 유지비 +35/+80% — 임금이 높을수록 이득')}
     ${yf >= 1998 ? seg('irr', '고용 형태', [[0, '정규직'], [1, '비정규직 확대']], '인건비 −12%, 노사 관계·여론이 달마다 떨어짐') : ''}
     <div class="btns">${sub ? `<span class="small dim">${dateStr(sub.t0)} 상장 · 이익의 ${pct(sub.f)}는 소수 주주 몫</span>` : `<button class="btn xs ghost" data-a="subipo" data-v="${t}" ${ib ? `disabled title="${esc(ib)}"` : ''}>계열사 상장(지분 30%) ≈ ${money(subValue(S, P, t) * 0.3 * 0.92)}</button>`}</div></div>`;
 }
 
 /* ── 탭: 시장 ─────────────────────────── */
+function rawCard(S) { // 자원·원자재: 국내 소비량, 세계 가격, 수입액
+  const yf = yearF(S), P = S.cos.p;
+  const raws = GOODS.filter(G => G.importOnly || G.util || G.id === 'grain' || G.id === 'coal');
+  let tot = 0;
+  const rows = raws.map(G => { const M = S.mkt[G.id], imp = G.importOnly ? (M.int || 0) * M.p : (M.m || 0) * M.p; tot += imp;
+    let mine = 0; S.bld.forEach(b => { if (b.o === 'p' && b.lv > 0) { const pm = BT[b.t].pm[b.pm]; mine += (pm.inpU[G.id] || 0) * (b.k || 0) + ((b.spq || {})[G.id] || 0) + (G.id === 'power' ? pm.pwU * (b.k || 0) : 0); } });
+    return `<tr><td>${esc(G.n)}</td><td class="r ${M.p / G.p0 > 2 ? 'bad' : ''}">${(M.p / G.p0).toFixed(2)}</td><td class="r">${fmtU(M.int || M.d || 0)}</td><td class="r">${mine ? fmtU(mine) : '-'}</td><td class="r">${imp > 0 ? money(imp) : '-'}</td></tr>`; }).join('');
+  return `<div class="card"><h3>자원·원자재 <span class="dim small">수입 의존 · 세계 가격(1960년 = 1, 실질)</span></h3><table class="tbl"><tr><th>자원</th><th class="r">가격</th><th class="r">국내 소비</th><th class="r">우리 소비</th><th class="r">수입액/월</th></tr>${rows}</table>
+    <p class="small dim">원유·철광석·원면·원목·LNG·비철 금속은 모두 수입합니다(원화 약세면 비쌈). 공장의 주 생산 방식과 보조 생산 방식(동력·물류·자동화)이 이 자원을 소비합니다. 자원 수입액 합계 ${money(tot)}/월.</p></div>`;
+}
 function tabMarket() {
   const S = Game.S, P = S.cos.p;
   const g = UI.good;
   let h = '';
   if (g) h += goodDetail(g);
+  h += rawCard(S);
   h += `<div class="card"><h3>상품 시장 <span class="dim small">가격은 기준 대비. 수요가 공급보다 많으면 최대 +75%, 적으면 최대 −75%</span></h3>
     <table class="tbl mkt"><tr><th>상품</th><th class="r">가격</th><th class="r" title="국내 공장 생산량(단위/월)">생산</th><th class="r" title="국내 최종 수요 + 공장 투입 수요">수요</th><th class="r" title="해외가 사 갈 수 있는 양">수출</th><th class="r" title="국내 생산 중 우리 몫">우리</th><th>추이</th></tr>
     ${GOODS.filter(G => !G.importOnly && !G.util && (S.mkt[G.id].d + (S.mkt[G.id].X || 0) > 0.01 || S.mkt[G.id].s > 0)).map(G => {
@@ -582,13 +609,14 @@ function tabTech() {
       <p class="small dim">달마다 ${money((P.f && P.f.rnd) || 0)} 투입${P.rnd.pct <= 0 ? ' — <b class="warn">재무 탭에서 연구 개발비를 정하세요</b>' : ''}</p>` : '<p class="dim">연구할 기술을 고르세요. 연구비는 재무 탭에서 매출의 %로 정합니다.</p>'}
     ${slider('rnd', '연구 개발비', P.rnd.pct, 0, 15, 0.5, '% of 매출')}
     <p class="small dim">남은 진척은 기술을 바꿔도 이어진다. 경쟁 그룹이 이미 가진 기술은 절반, 5년이 더 지나면 4분의 1 값이다.</p></div>
-  <div class="card"><h3>기술</h3><div class="techs">`;
-  TECHS.forEach(X => {
+  <div class="card"><h3>기술 <span class="dim small">${TECHS.filter(X => P.techs[X.id] != null).length}/${TECHS.length} 확보 · 분야별</span></h3>
+    <div class="seg">${['all'].concat(Object.keys(TECH_FIELDS)).map(f => `<button class="btn xs ${(UI.techF || 'all') === f ? 'on' : 'ghost'}" data-a="techF" data-v="${f}">${f === 'all' ? '전체' : TECH_FIELDS[f]}</button>`).join('')}</div><div class="techs">`;
+  TECHS.filter(X => (UI.techF || 'all') === 'all' || X.f === UI.techF).forEach(X => {
     const done = P.techs[X.id] != null, blk = done ? null : techBlock(S, P, X.id);
     const future = yf < X.y - 4;
     if (future) return;
     h += `<div class="tech ${done ? 'done' : blk ? 'lock' : ''} ${P.rnd.tgt === X.id ? 'on' : ''}">
-      <div><b>${esc(X.n)}</b> <span class="dim small">${X.y}년~</span>${done ? ' <span class="tag good">완료</span>' : ''}<br><span class="small">${esc(X.d)}</span>
+      <div><b>${esc(X.n)}</b> <span class="tag">${TECH_FIELDS[X.f] || ''}</span> <span class="dim small">${X.y}년~${X.req ? ' · 선행: ' + esc(TK[X.req].n) : ''}</span>${done ? ' <span class="tag good">완료</span>' : ''}<br><span class="small">${esc(X.d)}</span>
       <br><span class="small dim">${done ? `${START_YEAR + Math.floor(P.techs[X.id] / 12)}년 확보` : `비용 ${money(techCost(S, P, X.id))} · 경쟁사 확보 무렵 ${X.ai}년`}</span></div>
       ${!done ? `<button class="btn sm ${P.rnd.tgt === X.id ? 'on' : ''}" data-a="research" data-v="${X.id}" ${blk ? `disabled title="${esc(blk)}"` : ''}>${P.rnd.tgt === X.id ? '연구 중' : '연구'}</button>` : ''}</div>`;
   });
