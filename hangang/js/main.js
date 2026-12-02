@@ -13,7 +13,7 @@ function titleScreen() {
     <div class="title-art" aria-hidden="true"></div>
     <h1>한강의 기적</h1><p class="sub">1960 – 2026 · 대한민국 재벌 경영 시뮬레이션</p>
     <p class="lead">1960년, 전쟁의 상처가 남은 나라에서 작은 회사를 세웁니다. 사업 인가를 받아 업종을 늘리고, 정책 금융을 끌어다 공장을 짓고,
-    석유 파동과 외환 위기를 넘어 2026년 재계 1위를 노리세요. <span class="dim">(빅토리아 3의 회사 체계 — 업종별 회사·번영도·특허장·명품 — 에서 착안한 창작물이며, 등장 그룹·인물은 모두 가상입니다.)</span></p>
+    석유 파동과 외환 위기를 넘어 2026년 재계 1위를 노리세요. <span class="dim">(빅토리아 3의 회사 체계에서 착안한 창작물입니다. 삼성·현대·LG·SK 등 실존 재벌과 총수, 역대 정부와 정책, 세계 사건을 실제 연도대로 다루지만, 그룹의 성장과 순위는 게임 속 결과이며 실제와 다를 수 있습니다.)</span></p>
     ${has ? `<button class="btn big" data-t="continue">이어 하기</button>` : ''}
     <div class="setup">
       <label>그룹 이름<input id="tName" maxlength="6" value="한강" autocomplete="off"></label>

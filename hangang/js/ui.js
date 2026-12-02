@@ -172,7 +172,7 @@ function tabGroup() {
     <p class="small">${status}. 창업 보너스(번영 70 이상): ${esc(ct.bonus)}. 번영도가 높을수록 모든 공장 처리량 +${pct(0.04 + P.prosper * 0.0011, 1)}, 영향력이 빨리 쌓인다.</p>
   </div>
   <div class="card"><h3>총수</h3>
-    <div class="ceo"><b>${esc(ceo.n)}</b> 회장 · ${a}세 · 경영 능력 <span class="gold">${stars(ceo.ab)}</span></div>
+    <div class="ceo"><b>${esc(ceo.n)}</b> 회장 · ${a == null ? '나이 미상' : a + '세'} · 경영 능력 <span class="gold">${stars(ceo.ab)}</span></div>
     <div>${ceo.tr.map(k => chip(TRAITS[k].n, TRAITS[k].d)).join(' ')}</div>
     <h4>후계 후보</h4>
     <div class="heirs">${P.heirs.map(x => `<div>${esc(x.n)} <span class="dim">${age(S, x)}세</span> <span class="gold small">${stars(x.ab)}</span> ${x.tr.map(k => chip(TRAITS[k].n, TRAITS[k].d, 'sm')).join(' ')}</div>`).join('')}</div>
@@ -526,10 +526,29 @@ function slider(key, label, v, min, max, step, note) {
   return `<label class="sl"><span>${label} <b>${v.toFixed(step < 1 ? 1 : 0)}</b></span><input type="range" data-a="set" data-k="${key}" min="${min}" max="${max}" step="${step}" value="${v}"><span class="small dim">${note}</span></label>`;
 }
 
+/* ── 정권 카드(history.js) ─────────────── */
+function govCard(S) {
+  const yf = yearF(S), i = govIdx(yf), G = GOVS[i], end = govEnd(i);
+  const meter = (v, lo, hi) => `<span class="gbar"><i style="left:${((v - lo) / (hi - lo) * 100).toFixed(0)}%"></i></span>`;
+  const fmtY = y => `${Math.floor(y)}.${String(Math.floor((y % 1) * 12 + 1e-6) + 1).padStart(2, '0')}`;
+  const pol = G.policies.map(p => `<tr class="${policyActive(p, yf) ? '' : 'dead'}"><td>${esc(p.n)}${p.y0 && yf < p.y0 ? ` <span class="tag">${Math.floor(p.y0)}년부터</span>` : ''}${p.y1 && yf >= p.y1 ? ' <span class="tag">종료</span>' : ''}</td><td class="small">${esc(p.d)}</td></tr>`).join('');
+  const tl = GOVS.filter(g => g.from >= 1960 || g === GOVS[0]).map((g, k) => { const gi = GOVS.indexOf(g); return `<span class="gtl ${gi === i ? 'on' : gi > i ? 'fut' : ''}" title="${esc(g.n)} · ${esc(g.party)}">${gi > i ? '' : esc(g.pres.split('(')[0].split('·')[0])}<em>${Math.floor(Math.max(1960, g.from))}</em></span>`; }).join('');
+  return `<div class="card"><h3>정권 <span class="dim small">${fmtY(Math.max(1960, G.from))} ~ ${end > END_YEAR ? '' : fmtY(end)}</span></h3>
+    <div class="gov-head"><b>${esc(G.n)}</b><span class="dim">${esc(G.pres)} · ${esc(G.party)}</span></div>
+    <p class="small">${esc(G.desc)}</p>
+    <div class="gstance"><div><em>재계 기조</em>${meter(G.stance.biz, -1, 1)}<span class="small dim">${G.stance.biz >= 0.5 ? '친기업' : G.stance.biz <= -0.2 ? '통제' : '중립'}</span></div>
+      <div><em>재벌 개혁</em>${meter(G.stance.reform, 0, 1)}<span class="small dim">${G.stance.reform >= 0.6 ? '강함(상위 5대 그룹 견제)' : G.stance.reform >= 0.3 ? '보통' : '약함'}</span></div>
+      <div><em>노동 정책</em>${meter(G.stance.labor, -1, 1)}<span class="small dim">${G.stance.labor >= 0.5 ? '노동 친화' : G.stance.labor <= -0.5 ? '노동 통제' : '중립'}</span></div></div>
+    ${pol ? `<h4>주요 정책과 효과</h4><table class="tbl">${pol}</table>` : '<p class="small dim">뚜렷한 경제 정책이 없는 과도기입니다.</p>'}
+    <h4>역대 정부</h4><div class="gtimeline">${tl}</div>
+    <p class="small dim">정권이 바뀌면 모든 그룹의 정부 관계가 50 쪽으로 30% 되돌아갑니다. 정책 효과는 실제 정책을 바탕으로 한 게임용 근사입니다.</p></div>`;
+}
+
 /* ── 탭: 정부 ─────────────────────────── */
 function tabGov() {
   const S = Game.S, P = S.cos.p, yf = yearF(S);
-  let h = `<div class="card"><h3>정부와 사회</h3>
+  let h = typeof govCard === 'function' ? govCard(S) : '';
+  h += `<div class="card"><h3>정부와 사회</h3>
     <div class="meters">
       <div><span>정부 관계</span>${bar(P.gov, 100, 'var(--info)', Math.round(P.gov))}<span class="small dim">정책 금융(35+), 제한 업종 인가(45+), 독점(60+), 구제 금융</span></div>
       <div><span>여론</span>${bar(P.opinion, 100, 'var(--good)', Math.round(P.opinion))}<span class="small dim">소비재 판매 가격 ±${pct(Math.abs(P.opinion - 50) / 600, 1)}, 낮으면 비판 기사</span></div>
@@ -581,9 +600,9 @@ function tabTech() {
 function tabRank() {
   const S = Game.S;
   const list = Object.values(S.cos).filter(c => !c.state && (c.alive || c.dead != null) && !c.dormant).sort((a, b) => (b.alive - a.alive) || (b.assets || 0) - (a.assets || 0));
-  let h = `<div class="card"><h3>재계 순위 <span class="dim small">자산 총액 기준(그룹은 모두 가상)</span></h3><table class="tbl">
+  let h = `<div class="card"><h3>재계 순위 <span class="dim small">자산 총액 기준 · 실존 그룹은 역사대로 승계·분리·해체되며 규모는 게임 결과</span></h3><table class="tbl">
     <tr><th>#</th><th>그룹</th><th class="r">자산</th><th class="r">매출/월</th><th class="r">부채 비율</th><th class="r">번영</th><th class="r">단계</th></tr>
-    ${list.map(c => { const lv = totalLevels(S, c.id), eq = equityOf(S, c); return `<tr class="${c.id === 'p' ? 'mine' : ''} ${c.alive ? '' : 'dead'}"><td>${c.alive ? c.rank : '<span class="tag">해체</span>'}</td><td>${coDot(c)}${esc(c.n)}<br><span class="small dim">${c.ceo ? esc(c.ceo.n) + ' · ' : ''}${c.gen}세${c.alive ? '' : ` · ${START_YEAR + Math.floor(c.dead / 12)}년 해체`}</span></td>
+    ${list.map(c => { const lv = totalLevels(S, c.id), eq = equityOf(S, c); return `<tr class="${c.id === 'p' ? 'mine' : ''} ${c.alive ? '' : 'dead'}"><td>${c.alive ? c.rank : '<span class="tag">해체</span>'}</td><td>${coDot(c)}${esc(c.n)}<br><span class="small dim">${c.ceo ? esc(c.ceo.n) + ' · ' : ''}${c.gen}대${c.alive ? '' : ` · ${START_YEAR + Math.floor(c.dead / 12)}년 해체`}</span></td>
       <td class="r">${c.alive ? money(c.assets || 0) : '-'}</td><td class="r">${c.alive ? money((c.f && c.f.rev) || 0) : '-'}</td><td class="r">${c.alive ? (eq > 0 ? pct(debtOf(c) / eq) : '잠식') : '-'}</td><td class="r">${c.alive ? Math.round(c.prosper) : '-'}</td><td class="r">${c.alive ? lv : '-'}</td></tr>`; }).join('')}</table></div>
   <div class="card"><h3>자산 추이</h3><canvas class="chart tall" data-ch="rk"></canvas><div class="legend">${list.filter(c => c.alive).map(c => `<span><i class="sw" style="background:${c.color}"></i>${esc(c.n)}</span>`).join(' ')}</div></div>
   <div class="card"><h3>그룹별 사업</h3>${list.filter(c => c.alive).map(c => `<p class="small">${coDot(c)}<b>${esc(c.n)}</b>: ${ownedTypes(S, c).map(t => esc(BT[t].aff)).join(', ') || '-'}${Object.keys(c.brands).length ? ' · 브랜드 ' + Object.values(c.brands).map(b => esc(b.n)).join(', ') : ''}</p>`).join('')}</div>`;

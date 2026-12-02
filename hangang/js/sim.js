@@ -224,13 +224,16 @@ function newGame(opt) {
   P.heirs = makeHeirs(S, P.ceo);
   S.cos.p = P;
   ct.start.forEach(([t, n]) => { const r = regionOk(S, t, hq) ? hq : (bestRegion(S, P, t, true) || hq); addBuilding(S, 'p', t, r, n, true); });
-  AI_GROUPS.forEach(a => {
-    const C = newCompany(S, {id: a.id, n: a.n, color: a.color, ai: true, ct: a.ct, hq: a.hq, agg: a.agg, plan: a.plan, from: a.from, cash: a.cash || 600});
-    C.ceo = {n: a.founder, born: 1908 + Math.floor(rng(S) * 14), f: false, tr: randTraits(S, 2), ab: 2 + Math.floor(rng(S) * 3)};
-    C.heirs = makeHeirs(S, C.ceo);
+  AI_GROUPS.forEach(a => { // 실제 재벌 그룹(data.js) — 총수·이름은 history.js가 연도에 맞춰 바꾼다
+    const n0 = a.names ? a.names[0][1] : a.n;
+    const C = newCompany(S, {id: a.id, n: n0, color: a.color, ai: true, ct: a.ct || null, hq: a.hq, agg: a.agg, plan: a.plan, from: a.from, cash: a.cash || 600});
+    const c0 = a.ceos ? a.ceos[0] : [0, a.founder || '창업주', 1915];
+    C.ceo = typeof realPerson === 'function' ? realPerson(c0[1], c0[2]) : {n: c0[1], born: c0[2], f: false, tr: randTraits(S, 2), ab: 3};
+    C.heirs = []; C.real = true; C.script = !!a.ceos;
     if (a.ct) { C.ch = CT[a.ct].types.slice(); }
+    (a.start || []).forEach(([t]) => { if (!C.ch.includes(t)) C.ch.push(t); });
     if (a.from && a.from > START_YEAR) { C.alive = false; C.dormant = true; }
-    else if (a.ct) CT[a.ct].start.forEach(([t, n]) => { addBuilding(S, a.id, t, bestRegion(S, C, t, true) || a.hq, n, true); });
+    else (a.start || (a.ct ? CT[a.ct].start : [])).forEach(([t, n]) => { const hq = mainSite(a.hq, t); addBuilding(S, a.id, t, regionOk(S, t, hq) ? hq : (bestRegion(S, C, t, true) || hq), n, true); });
     S.cos[a.id] = C;
   });
   S.cos.gov = newCompany(S, {id: 'gov', n: '공기업', color: '#9aa4a8', ai: true, cash: 1e9});
@@ -304,7 +307,8 @@ function buildCost(S, C, t, r, pmI) {
   let k = isOv(r) ? OV[r.slice(3)].cost * (1 + (fx.overseasCost || 0)) : regionCostMul(r, yf);
   if (!isOv(r) && inComplex(r, t, yf)) k *= 0.9;
   k *= 1 + (fx.buildCost || 0);
-  S.mods.forEach(m => { if (m.capex && m.capex[t]) k *= 1 + m.capex[t]; });
+  S.mods.forEach(m => { if (m.capex && m.capex[t]) k *= 1 + m.capex[t]; if (m.capex && m.capex['*']) k *= 1 + m.capex['*']; });
+  if (!isOv(r) && typeof govCapexMul === 'function') k *= govCapexMul(S, r);
   S.mods.forEach(m => { if (m.capexR && m.capexR[r] && (!m.co || (C && m.co === C.id))) k *= 1 + m.capexR[r]; });
   let months = Math.round(BT[t].m * (1 + (fx.buildTime || 0)));
   return {cost: pm.capex * k, months: Math.max(2, months), pm: pm.i};
@@ -382,6 +386,7 @@ function charterCost(S, C, t) {
   if (yf >= 1973 && yf < 1980 && HEAVY.includes(t)) c *= 0.5;
   const fx = coFx(S, C);
   c *= 1 + (fx.charterCost || 0);
+  if (typeof govCharterMul === 'function') c *= govCharterMul(S);
   if (C.gov < 30) c *= 1.5;
   return Math.round(c);
 }
@@ -938,7 +943,7 @@ function aiMonth(S, C) {
     }
   });
   // 기회 사업: 아주 남는 업종이면 계획에 없어도 들어간다
-  if (S.t % 12 === 6 && C.infl > 60 && rng(S) < 0.3) {
+  if (S.t % 12 === 6 && C.infl > 60 && rng(S) < 0.3 * Math.min(1, (C.hm || 1)) && !(C.real && (C.hm || 1) < 1.2)) {
     let bt = null, br = 0.3;
     BTYPES.forEach(B => {
       if (C.ch.includes(B.id) || charterBlock(S, C, B.id)) return;
@@ -974,6 +979,7 @@ function aiMonth(S, C) {
   // 빚 관리: 목표보다 많으면 갚고, 이자 감당이 어려우면 공장을 판다
   const eq = equityOf(S, C);
   const opYr = Math.max(0, (C.f.op || 0) * 12);
+  const aggE = C.agg * Math.pow(C.hm || 1, 1.5); // 실제 규모 보정(history.js)
   const targetDebt = Math.min(Math.max(0, eq) * (0.6 + 1.2 * C.agg) * (S.nat.lev / 4), opYr * (1.5 + 2 * C.agg));
   C.tDebt = targetDebt;
   const reserve = Math.max(10, (C.f.rev || 0) * 0.4);
@@ -992,9 +998,10 @@ function aiMonth(S, C) {
   if (S.t % 2 !== (C.id.length % 2)) return;
   if (cover < 2.5 && (C.f.interest || 0) > 0) return;
   const debtRoom = Math.max(0, Math.min(creditLimit(S, C), targetDebt) - debtOf(C));
-  let budget = Math.max(0, C.cash - Math.max(10, C.f.rev * 0.5)) + debtRoom * 0.35;
+  if ((C.hm || 1) < 0.5) return; // 실제보다 훨씬 크면 쉰다
+  let budget = (Math.max(0, C.cash - Math.max(10, C.f.rev * 0.5)) + debtRoom * 0.35) * Math.min(1.6, C.hm || 1);
   if (budget <= 0) { if (C.cash > 0 && debtOf(C) > 0 && C.distress === 0 && rng(S) < 0.3) repay(S, C, C.cash * 0.3); return; }
-  const hurdle = (Math.max(0.1, (S.nat.rate - S.nat.infl) / 100 + 0.08) + (C.ohRate || 0.03) * 1.5) / Math.sqrt(C.agg);
+  const hurdle = (Math.max(0.1, (S.nat.rate - S.nat.infl) / 100 + 0.08) + (C.ohRate || 0.03) * 1.5) / Math.sqrt(aggE);
   let tries = 0;
   while (budget > 0 && tries < 6 && queuedLevels(S, C.id) < buildCap(S, C.id)) {
     tries++;
@@ -1038,9 +1045,9 @@ function statePlan(S, full) {
 }
 
 /* ── 승계 ───────────────────────────────── */
-function age(S, p) { return Math.floor(yearF(S)) - p.born; }
+function age(S, p) { return p.born == null ? null : Math.floor(yearF(S)) - p.born; }
 function ceoCheck(S, C) {
-  if (!C.ceo || S.t % 12 !== 0) return;
+  if (!C.ceo || S.t % 12 !== 0 || C.script || C.ceo.born == null) return; // 실제 그룹 총수는 history.js 대본대로
   const a = age(S, C.ceo);
   const p = a < 62 ? 0.004 : 0.012 + (a - 62) * 0.009;
   if (rng(S) < p) {
@@ -1121,7 +1128,8 @@ function checkBankrupt(S, C) {
   const eq = equityOf(S, C);
   if (!C.ai && C.cash < 0 && totalLevels(S, C.id) === 0 && !S.bld.some(b => b.o === C.id && b.q.length)) { if (!S.over) { S.over = {why: 'bankrupt'}; C.alive = false; } return; }
   if (C.distress >= 4 || (C.distress >= 2 && eq < 0)) {
-    if (C.ai) collapse(S, C);
+    if (C.ai && C.real && typeof hRestructure === 'function') { if (!C.restr || S.t - C.restr >= 18) { hRestructure(S, C); C.restr = S.t; } else C.distress = 1; } // 실제 그룹은 대본에 없는 해체 대신 워크아웃
+    else if (C.ai) collapse(S, C);
     else if (!S.over && !S.queue.some(q => q.id === 'bankrupt')) S.queue.push({id: 'bankrupt'});
   }
 }
@@ -1172,6 +1180,7 @@ function monthStep(S) {
   S.t++;
   const yf = yearF(S);
   tickMods(S);
+  if (typeof govMonth === 'function') govMonth(S); // 역대 정부 정책(history.js)
   updateMacro(S);
   if (S.t % 12 === 0) statePlan(S);
   // 휴면 AI 깨우기
@@ -1203,7 +1212,8 @@ function monthStep(S) {
     if (!C.ai || C.state || !C.alive || C.dormant) return;
     if (totalLevels(S, C.id) === 0 && !S.bld.some(b => b.o === C.id && b.q.length)) {
       C.idle = (C.idle || 0) + 1;
-      if (C.idle >= 2 && C.cash < 2000) { C.alive = false; C.dead = S.t; logMsg(S, 'ai', `${C.n}그룹이 사업을 모두 정리하고 해산했습니다.`); }
+      if (C.real && typeof hSeed === 'function') { if (C.idle >= 1) { hSeed(S, C); C.idle = 0; } }
+      else if (C.idle >= 2 && C.cash < 2000) { C.alive = false; C.dead = S.t; logMsg(S, 'ai', `${C.n}그룹이 사업을 모두 정리하고 해산했습니다.`); }
     } else C.idle = 0;
   });
   if (S.t % 3 === 0) {
@@ -1214,6 +1224,7 @@ function monthStep(S) {
     ranks.forEach(c => { if (c.ai) { c.hist.push({t: S.t, assets: c.assets}); if (c.hist.length > 300) c.hist.shift(); } });
     GOODS.forEach(g => { const M = S.mkt[g.id]; M.h.push(+(M.p / g.p0).toFixed(3)); if (M.h.length > 300) M.h.shift(); });
   }
+  if (typeof histMonth === 'function') histMonth(S); // 재계 역사 대본(history.js)
   if (typeof runEvents === 'function') runEvents(S);
   if (typeof bizMonth === 'function') bizMonth(S);
   PROJECTS.forEach(p => { if (Math.abs(yf - p.y) < 1e-6) logMsg(S, 'hist', `${p.y}년: ${p.n} — ${p.r.map(regionName).join(', ')} 기반 시설이 좋아졌습니다.`); });
@@ -1259,6 +1270,7 @@ function loadStr(str) {
   GOODS.forEach(g => { if (!S.mkt[g.id]) S.mkt[g.id] = {p: g.p0 * kf(g.wp || [[0, 1]], yearF(S)), s: 0, d: 0, x: 0, m: 0, bg: 0, fin: 0, int: 0, h: []}; });
   if (!S.d) S.d = 1;
   setDynCx(S);
+  if (typeof histMigrate === 'function' && Object.values(S.cos).some(C => C.ai && !C.state && !C.real)) histMigrate(S);
   if (typeof ZPM !== 'undefined') ZPM = S.pmul || null;
   updateMacro(S); produce(S); market(S, true);
   if (typeof popMonth === 'function' && !S.nat.st) popMonth(S);
