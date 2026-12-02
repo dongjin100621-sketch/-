@@ -19,7 +19,7 @@ function coDot(C) { return `<i class="dot" style="background:${C.color}"></i>`; 
 
 const TABS = [
   ['group', '그룹'], ['region', '지역'], ['biz', '사업'], ['market', '시장'], ['finance', '재무'],
-  ['gov', '정부'], ['trade', '무역'], ['pop', '인구'], ['deal', '수주'], ['tech', '연구'], ['rank', '재계'], ['log', '기록']
+  ['gov', '정부'], ['trade', '무역'], ['world', '세계'], ['pop', '인구'], ['deal', '수주'], ['tech', '연구'], ['rank', '재계'], ['log', '기록']
 ];
 const MODES = [['mine', '우리 공장'], ['owner', '그룹 판도'], ['invest', '투자 지도'], ['pop', '밀도'], ['unemp', '실업'], ['wage', '임금'], ['infra', '기반 시설'], ['cx', '산업 단지']];
 
@@ -231,7 +231,7 @@ function tabRegion() {
   if (!r) return regionList();
   const ov = isOv(r);
   const R = ov ? null : S.reg[DG[r].z];
-  let h = `<div class="card"><div class="row-between"><h2>${esc(ov ? regionName(r) : DG[r].dn)}</h2><button class="btn sm ghost" data-a="${ov ? 'region' : 'unit'}" data-v="${ov ? '' : DG[r].u}">${ov ? '목록' : '시군구로'}</button></div>`;
+  let h = `<div class="card"><div class="row-between"><h2>${esc(ov ? regionName(r) : DG[r].dn)}</h2><button class="btn sm ghost" data-a="${ov ? 'wsel' : 'unit'}" data-v="${ov ? '' : DG[r].u}">${ov ? '나라 목록' : '시군구로'}</button></div>`;
   if (ov) {
     const o = OV[r.slice(3)];
     h += ovDetail(S, o, r);
@@ -347,7 +347,7 @@ function ovDetail(S, o, r) {
   const yf = yearF(S);
   const mods = S.mods.filter(m => m.ovP && m.ovP[r] != null);
   const mine = S.bld.filter(b => b.o === 'p' && b.r === r && b.lv > 0), pr = mine.reduce((a, b) => a + b.pr, 0);
-  return `<p class="dim">${esc(o.desc)}</p><div class="kpis"><div><em>진출 가능</em><b>${o.from}년</b></div><div><em>인건비(관리비 포함)</em><b>국내의 ${pct(ovWage(r, yf))}</b></div><div><em>건설비</em><b>×${o.cost}</b></div>
+  return `<p class="dim">${esc(o.desc)}</p><div class="kpis"><div><em>투자 협정</em><b>${Math.floor(o.from)}년 ${Math.round((o.from % 1) * 12) + 1}월</b><span class="small dim">${esc(o.treaty || '')}</span></div><div><em>인건비(관리비 포함)</em><b>국내의 ${pct(ovWage(r, yf))}</b></div><div><em>건설비</em><b>×${o.cost}</b></div>
     <div><em>현지 법인세</em><b>${pct(ovTax(r, yf))}</b><span class="small dim">국내 ${pct(S.nat.tax)}</span></div><div><em>위험</em><b class="${o.risk > 1.1 ? 'warn' : ''}">${o.risk < 0.7 ? '낮음' : o.risk <= 1 ? '보통' : '높음'}</b><span class="small dim">노사·통화·규제·정정</span></div><div><em>시장 크기</em><b>×${o.mkt}</b></div></div>
     ${mods.length ? `<p class="small">${mods.map(m => chip(esc(m.n) + ' ' + (m.ovP[r] > 0 ? '+' : '') + pct(m.ovP[r]), '', m.ovP[r] > 0 ? 'good' : 'bad')).join(' ')}</p>` : ''}
     ${mine.length ? `<p class="small">우리 공장 ${mine.reduce((a, b) => a + b.lv, 0)}단계 · 월 이익 <b class="${cls(pr)}">${money(pr)}</b></p>` : ''}
@@ -356,7 +356,7 @@ function ovDetail(S, o, r) {
 function ovListHTML(S) {
   const yf = yearF(S);
   const ovs = OVERSEAS.filter(o => yf >= o.from - 5);
-  return `<div class="card"><h3>해외 거점</h3><div class="ov-list">${ovs.map(o => { const n = S.bld.filter(b => b.o === 'p' && b.r === 'ov:' + o.id).reduce((a, b) => a + b.lv, 0); return `<button class="ov ${yf >= o.from ? '' : 'dim'}" data-a="region" data-v="ov:${o.id}" ${yf >= o.from ? '' : 'disabled'}><b>${esc(o.n)}</b><span class="small">${yf >= o.from ? `인건비 ${pct(ovWage('ov:' + o.id, yf))} · 세율 ${pct(ovTax('ov:' + o.id, yf))} · 우리 ${n}단계` : o.from + '년부터'}</span></button>`; }).join('') || '<p class="dim small">1975년(인도네시아)부터 해외에 공장을 지을 수 있습니다.</p>'}</div></div>`;
+  return `<div class="card"><div class="row-between"><h3>해외 거점</h3><button class="btn sm" data-a="tab" data-v="world">세계 지도</button></div><div class="ov-list">${ovs.map(o => { const n = S.bld.filter(b => b.o === 'p' && b.r === 'ov:' + o.id).reduce((a, b) => a + b.lv, 0); return `<button class="ov ${yf >= o.from ? '' : 'dim'}" data-a="wsel" data-v="${o.id}" ${yf >= o.from ? '' : 'disabled'}><b>${esc(o.n)}</b><span class="small">${yf >= o.from ? `인건비 ${pct(ovWage('ov:' + o.id, yf))} · 세율 ${pct(ovTax('ov:' + o.id, yf))} · 우리 ${n}단계` : o.from + '년부터'}</span></button>`; }).join('') || '<p class="dim small">1975년(인도네시아)부터 해외에 공장을 지을 수 있습니다.</p>'}</div></div>`;
 }
 function fmtPop(v) { return v >= 10 ? Math.round(v) + '만' : v >= 1 ? v.toFixed(1) + '만' : Math.round(v * 1e4).toLocaleString('ko-KR') + '명'; }
 
@@ -418,6 +418,50 @@ function mgRow(S, P, t) { // 계열사 경영 방침(mgmt.js)
     ${seg('mk', '마케팅', MKT_STEPS.map(v => [v, v + '%']), `매출의 %를 광고에 — ${GD[BT[t].g].cons ? '소비재라 가격 효과가 큼' : '소비재가 아니라 효과가 작음'}(지금 가격 ×${mgPrice(P, t).toFixed(3)})`)}
     ${yf >= 1998 ? seg('irr', '고용 형태', [[0, '정규직'], [1, '비정규직 확대']], '인건비 −12%, 노사 관계·여론이 달마다 떨어짐') : ''}
     <div class="btns">${sub ? `<span class="small dim">${dateStr(sub.t0)} 상장 · 이익의 ${pct(sub.f)}는 소수 주주 몫</span>` : `<button class="btn xs ghost" data-a="subipo" data-v="${t}" ${ib ? `disabled title="${esc(ib)}"` : ''}>계열사 상장(지분 30%) ≈ ${money(subValue(S, P, t) * 0.3 * 0.92)}</button>`}</div></div>`;
+}
+
+/* ── 세계 지도·세계 탭 ─────────────────── */
+function worldToggle() {
+  const on = UI.tab === 'world', w = $('#world');
+  if (!w) return;
+  if (w.hidden === on) {
+    w.hidden = !on; $('#map').style.visibility = on ? 'hidden' : ''; $('#modes').hidden = on; $('#mapLegend').hidden = on;
+    document.querySelector('.map-zoom').hidden = on;
+    if (on && !WorldView.ready) { WorldView.init($('#worldMap'), id => act('wsel', {v: id || ''})); }
+  }
+}
+function ovLevels(S, o) { const by = {}; S.bld.forEach(b => { if (isOv(b.r) && b.lv > 0) { const k = b.r.slice(3); (by[k] = by[k] || {tot: 0, p: 0}); by[k].tot += b.lv; if (b.o === o) by[k].p += b.lv; } }); return by; }
+function paintWorld() {
+  const S = Game.S, yf = yearF(S), by = ovLevels(S, 'p');
+  let maxP = 1; for (const k in by) maxP = Math.max(maxP, by[k].p);
+  WorldView.paint((id, iso) => {
+    if (iso === '410') return '#4a8ae0';
+    if (iso === '408') return '#3a3036';
+    if (!id) return '#2b3e55';
+    const o = OV[id], L = by[id];
+    if (L && L.p) return lerpColor([150, 120, 52], [246, 200, 90], Math.sqrt(L.p / maxP));
+    if (yf >= o.from) return L && L.tot ? '#3f8f86' : '#2c6f6a';
+    return yf >= o.from - 8 ? '#3b5273' : '#33475f';
+  }, UI.wsel, (id, iso) => {
+    if (iso === '410') return '<b>대한민국</b>';
+    if (!id) return '';
+    const o = OV[id], L = by[id] || {tot: 0, p: 0};
+    return `<b>${esc(o.n)}</b> <span class="dim">${o.tier === 'H' ? '선진국' : o.tier === 'L' ? '저소득국' : '중진국'}</span><br>${esc(o.treaty)}<br>${yf >= o.from ? '<span class="good">진출 가능</span>' : `<span class="warn">${Math.floor(o.from)}년 협정 뒤 진출</span>`} · 인건비 국내의 ${pct(ovWage('ov:' + id, yf))} · 세율 ${pct(ovTax('ov:' + id, yf))}<br>우리 ${L.p}단계 / 한국 기업 전체 ${L.tot}단계${(o.res || []).length ? '<br>자원: ' + o.res.map(t => BT[t].n).join(', ') : ''}`;
+  });
+}
+function tabWorld() {
+  const S = Game.S, P = S.cos.p, yf = yearF(S);
+  if (UI.wsel && OV[UI.wsel]) { const keep = UI.region; UI.region = 'ov:' + UI.wsel; const h = tabRegion(); UI.region = keep; return h; }
+  const by = ovLevels(S, 'p'), open = OVERSEAS.filter(o => yf >= o.from), mine = Object.keys(by).filter(k => by[k].p);
+  const rows = OVERSEAS.slice().sort((a, b) => (yf >= b.from) - (yf >= a.from) || a.from - b.from).map(o => { const L = by[o.id] || {tot: 0, p: 0}, ok = yf >= o.from;
+    return `<tr class="click ${L.p ? 'mine' : ''} ${ok ? '' : 'dead'}" data-a="wsel" data-v="${o.id}"><td>${esc(o.n)}${(o.res || []).length ? ' <span class="tag violet">자원</span>' : ''}</td><td class="r">${ok ? '' : '<span class="warn">'}${Math.floor(o.from)}${ok ? '' : '</span>'}</td><td class="r">${pct(ovWage('ov:' + o.id, yf))}</td><td class="r">${pct(ovTax('ov:' + o.id, yf))}</td><td class="r ${o.risk > 1.2 ? 'bad' : ''}">${o.risk < 0.7 ? '낮음' : o.risk <= 1.1 ? '보통' : '높음'}</td><td class="r">${L.p || ''}</td><td class="r dim">${L.tot || ''}</td></tr>`; }).join('');
+  return `<div class="card"><h3>해외 투자 <span class="dim small">${dateStr(S.t)}</span></h3>
+    <div class="kpis"><div><em>진출 가능 국가</em><b>${open.length}/${OVERSEAS.length}</b><span class="small dim">투자 협정 체결국</span></div>
+      <div><em>우리 해외 거점</em><b>${mine.length}개국</b><span class="small dim">${Object.values(by).reduce((a, x) => a + x.p, 0)}단계</span></div>
+      <div><em>해외 투자 허가</em><b>${yf >= 1968 ? '가능' : '1968년부터'}</b><span class="small dim">해외 투자 허가제(1968)</span></div></div>
+    <div class="legend"><span><i class="sw" style="background:#2c6f6a"></i>협정 체결(진출 가능)</span><span><i class="sw" style="background:#3b5273"></i>8년 안에 체결</span><span><i class="sw" style="background:#f6c85a"></i>우리 공장</span><span><i class="sw" style="background:#4a8ae0"></i>대한민국</span></div>
+    <p class="small dim">해외 공장·자원 개발은 그 나라와 투자 보장 협정(또는 투자 조항이 있는 FTA)을 실제로 맺은 뒤에만 지을 수 있습니다(서명일 기준, UNCTAD 자료). 미국은 투자 협정이 없어 한미 FTA 서명(2007)부터입니다. 지도에서 나라를 누르세요.</p></div>
+  <div class="card"><h3>나라별 투자 환경</h3><table class="tbl"><tr><th>나라</th><th class="r">협정</th><th class="r">인건비</th><th class="r">세율</th><th class="r">위험</th><th class="r">우리</th><th class="r">전체</th></tr>${rows}</table></div>`;
 }
 
 /* ── 탭: 시장 ─────────────────────────── */
@@ -685,7 +729,7 @@ function renderTabs() {
   $('#modes').innerHTML = MODES.map(([k, n]) => `<button data-a="mode" data-v="${k}" class="${UI.mode === k ? 'on' : ''}">${n}</button>`).join('');
 }
 function renderPanel() {
-  const fn = {group: tabGroup, region: tabRegion, biz: tabBiz, market: tabMarket, finance: tabFinance, gov: tabGov, trade: tabTrade, pop: tabPop, deal: tabDeal, tech: tabTech, rank: tabRank, log: tabLog}[UI.tab];
+  const fn = {group: tabGroup, region: tabRegion, biz: tabBiz, market: tabMarket, finance: tabFinance, gov: tabGov, trade: tabTrade, world: tabWorld, pop: tabPop, deal: tabDeal, tech: tabTech, rank: tabRank, log: tabLog}[UI.tab];
   const view = $('#panel');
   const st = view.scrollTop;
   UI.charts = {};
@@ -699,7 +743,7 @@ function renderTicker() {
   $('#ticker').innerHTML = l ? `<span class="dim">${START_YEAR + Math.floor(l.t / 12)}.${l.t % 12 + 1}</span> ${esc(l.m)}` : '';
 }
 function renderAll() {
-  renderTop(); renderTabs(); paintMap(); renderTicker();
+  renderTop(); renderTabs(); worldToggle(); if (UI.tab === 'world') paintWorld(); else paintMap(); renderTicker();
   const a = document.activeElement;
   if (!(a && a.type === 'range' && $('#panel').contains(a))) renderPanel();
 }

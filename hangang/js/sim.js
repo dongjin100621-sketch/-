@@ -178,7 +178,7 @@ const POLICY = [
 ];
 const HEAVY = ['steel', 'shipyard', 'machinery', 'petrochem', 'refinery', 'auto', 'electronics', 'fertilizer', 'fab', 'defense'];
 const CHARTER_OPEN = {airline: 1969, defense: 1973, telecom: 1994, refinery: 1966, petrochem: 1970, finance: 1962, fab: 1965, display: 1993, battery: 1998, internet: 1990, phone: 1989};
-const RESTRICTED = {finance: 2, telecom: 2.5, refinery: 1.6, steel: 1.8, airline: 2, defense: 2.2};
+const RESTRICTED = {oilgas: 1.5, gasfield: 1.5, iron: 1.3, metalmine: 1.3, finance: 2, telecom: 2.5, refinery: 1.6, steel: 1.8, airline: 2, defense: 2.2};
 
 /* ── 새 게임 ─────────────────────────────── */
 function personName(S, female) {
@@ -276,8 +276,8 @@ function bestPM(S, C, t, r) {
 function typeAvail(S, C, t) { return BT[t].pm.some((pm, i) => pmAvail(S, C, t, i, null)); }
 function regionOk(S, t, r) {
   const B = BT[t];
-  if (isOv(r)) { const ov = OV[r.slice(3)]; return yearF(S) >= ov.from && ov.types.includes(t); }
-  if (!DG[r]) return false;
+  if (isOv(r)) { const ov = OV[r.slice(3)]; if (!ov) return false; return (!S || yearF(S) >= ov.from) && (ov.types.includes(t) || (ov.res || []).includes(t)); } // 투자 협정 서명 뒤에만
+  if (!DG[r] || B.ovOnly) return false;
   if (B.coast && !DG[r].c) return false;
   if (B.res && !(UNIT_RES[DG[r].u] || []).includes(B.res)) return false;
   if (B.air && !(AIRPORTS[DG[r].u] && (!S || yearF(S) >= AIRPORTS[DG[r].u]))) return false;
@@ -525,6 +525,12 @@ function spmSel(S, C, t) { // {en, lg, au} 번호
 }
 function spmOpts(S, C, t) { const sel = spmSel(S, C, t); return SPM_KEYS.map(k => SPM[k].cats.includes(GD[BT[t].g].c) ? SPM[k].opts[sel[k]] || SPM[k].opts[0] : null).filter(Boolean); }
 function spmCost(S, C, t) { let c = 0; S.bld.forEach(b => { if (b.o === C.id && b.t === t) c += b.lv * BT[t].pm[b.pm].capex * 0.04; }); return c; }
+// 해외 자원 개발 판매 가격: 세계 가격 × 포화(우리나라 소비량의 30%를 넘게 들여오면 값이 깎인다)
+function resPrice(S, g, r) {
+  const M = S.mkt[g], use = Math.max(1, (M.int || 0) + (M.fin || 0));
+  const k = ((S._ov || {})[g] || 0) / use;
+  return M.p * clamp(1.05 - 0.8 * Math.max(0, k - 0.3), 0.35, 1.05) * (1 + modSum(S, 'ovP', r));
+}
 function produce(S) {
   const yf = yearF(S);
   const sup = {}, int = {}, ovOut = {};
@@ -633,8 +639,8 @@ function settle(S) {
     if (b.retool) b.retool--;
     if (b.lv > 0) {
       let price = M.p;
-      if (isOv(b.r)) {
-        const ovk = Math.max(1, (M.X || 0) * 0.6 + (M.fin || 0) * 0.2);
+      if (isOv(b.r) && BT[b.t].resdev) price = resPrice(S, g, b.r) * (1 + (fx.resTp || 0)); // 자원 개발: 세계 가격(포화)
+      else if (isOv(b.r)) {
         price = ovPrice(S, M, b.r, b.t);
       } else {
         let xp = 0; if (!C.state) spmOpts(S, C, b.t).forEach(o => { xp += o.xp || 0; });
@@ -811,7 +817,7 @@ function companyMonth(S, C) {
   // 연말: 배당(인공지능은 남는 현금을 주주에게 돌려준다)
   if (S.t % 12 === 11 && C.ai) {
     const yr = C.ttm.reduce((a, b) => a + b, 0);
-    let out = Math.max(0, yr) * 0.3 + Math.max(0, C.cash - Math.max(C.f.rev, 1) * 10) * 0.35;
+    let out = Math.max(0, yr) * 0.3 + Math.max(0, C.cash - Math.max(C.f.rev, 1) * (C.real ? 4 : 10)) * 0.5;
     if (out > 0) C.cash -= out;
   }
   if (S.t % 12 === 11 && C.payout > 0) {
@@ -886,7 +892,7 @@ function estLevel(S, C, t, r, pmI, proj) { // 1단계 월 예상 손익(proj: �
   const staff = isOv(r) ? 1 : zStaffOf(S, r, t);
   const k = tp * staff;
   let price = proj && M.pp != null ? M.pp : M.p;
-  if (isOv(r)) price = ovPrice(S, M, r, t);
+  if (isOv(r)) price = BT[t].resdev ? resPrice(S, BT[t].g, r) : ovPrice(S, M, r, t);
   if (C.brands[B.g]) price *= 1.15;
   const rev = pm.out * k * price;
   let cost = pm.rawV * k + pm.pwU * k * S.mkt.power.p;
@@ -933,6 +939,7 @@ function regionScore(S, C, t, r) {
   return s;
 }
 function siteCands(S, C, t) { // 좋은 자리 14곳 + 이미 공장이 있는 곳
+  if (BT[t].ovOnly) return ovRegions(S).filter(r => regionOk(S, t, r)); // 해외 자원 개발
   siteBase(S, t);
   const set = new Set(SITE.top[t]);
   ((S._sites || {})[C.id + '|' + t] || []).forEach(r => set.add(r));
@@ -947,7 +954,7 @@ function bestRegion(S, C, t, noRandom) {
 function ovRegions(S) { const yf = yearF(S); return OVERSEAS.filter(o => yf >= o.from).map(o => 'ov:' + o.id); }
 function bestSite(S, C, t) { // 인공지능 투자처: 국내 후보 몇 곳과 해외 거점 중 예상 수익률이 가장 높은 곳
   const cand = siteCands(S, C, t).map(r => [r, regionScore(S, C, t, r) + rng(S) * 6]).filter(x => x[1] > -1e8).sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]);
-  if (S.t % 6 === 0 || C.ov) ovRegions(S).forEach(r => { if (regionOk(S, t, r)) cand.push(r); });
+  if (!BT[t].ovOnly && (S.t % 6 === 0 || C.ov)) ovRegions(S).forEach(r => { if (regionOk(S, t, r)) cand.push(r); });
   let best = null;
   cand.forEach(r => {
     const e = estLevel(S, C, t, r, bestPM(S, C, t, r), true);
