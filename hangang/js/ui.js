@@ -19,7 +19,7 @@ function coDot(C) { return `<i class="dot" style="background:${C.color}"></i>`; 
 
 const TABS = [
   ['group', '그룹'], ['region', '지역'], ['biz', '사업'], ['market', '시장'], ['finance', '재무'],
-  ['gov', '정부'], ['pop', '인구'], ['deal', '수주'], ['tech', '연구'], ['rank', '재계'], ['log', '기록']
+  ['gov', '정부'], ['trade', '무역'], ['pop', '인구'], ['deal', '수주'], ['tech', '연구'], ['rank', '재계'], ['log', '기록']
 ];
 const MODES = [['mine', '우리 공장'], ['owner', '그룹 판도'], ['invest', '투자 지도'], ['pop', '밀도'], ['unemp', '실업'], ['wage', '임금'], ['infra', '기반 시설'], ['cx', '산업 단지']];
 
@@ -685,7 +685,7 @@ function renderTabs() {
   $('#modes').innerHTML = MODES.map(([k, n]) => `<button data-a="mode" data-v="${k}" class="${UI.mode === k ? 'on' : ''}">${n}</button>`).join('');
 }
 function renderPanel() {
-  const fn = {group: tabGroup, region: tabRegion, biz: tabBiz, market: tabMarket, finance: tabFinance, gov: tabGov, pop: tabPop, deal: tabDeal, tech: tabTech, rank: tabRank, log: tabLog}[UI.tab];
+  const fn = {group: tabGroup, region: tabRegion, biz: tabBiz, market: tabMarket, finance: tabFinance, gov: tabGov, trade: tabTrade, pop: tabPop, deal: tabDeal, tech: tabTech, rank: tabRank, log: tabLog}[UI.tab];
   const view = $('#panel');
   const st = view.scrollTop;
   UI.charts = {};

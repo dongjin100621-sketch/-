@@ -599,13 +599,13 @@ function market(S, quiet) {
     if (G.cons) fin *= clamp(1 - 0.3 * (pr - 1), 0.6, 1.25) * (S.nat.dMul || 1);
     const intD = S._int[g];
     const bgShare = kf(G.bg || [[0, 0]], yf);
-    const X = kf0(G.exp, yf) * B2U / qref * Math.max(0, 1 + modSum(S, 'exp', g)) * Math.pow(S.nat.rx || 1, 0.5); // 원화 약세면 수출 수요가 는다
+    const X = kf0(G.exp, yf) * B2U / qref * Math.max(0, 1 + modSum(S, 'exp', g)) * Math.pow(S.nat.rx || 1, 0.5) * (typeof tradeMul === 'function' ? tradeMul(S, g) : 1); // 원화 약세면 수출 수요가 는다 · 시장별 FTA·통상 장벽(trade.js)
     // 기타 생산자(중소기업·외국계·이 게임에 나오지 않는 그룹)가 최종 수요의 bg 비율(+나머지의 40%)과 중간재 수요의 45%를 채운다
     const bgS = G.bgAll ? bgShare : bgShare + (1 - bgShare) * 0.4;
     const bg = (G.bgAll ? (fin + intD) * bgS : (fin + X) * bgS + intD * 0.45) * clamp(0.6 + 0.4 * pr, 0.7, 1.25);
     const sd = S._sup[g];
     const short = Math.max(0, fin + intD - sd - bg);
-    const imp = clamp(kf(G.imp || [[0, 0]], yf) + modSum(S, 'imp', g), 0, 1);
+    const imp = clamp(kf(G.imp || [[0, 0]], yf) + modSum(S, 'imp', g) + (typeof importOpen === 'function' ? importOpen(S) : 0), 0, 1);
     const m = imp * short;
     const B = fin + intD + X, Sp = sd + bg + m;
     const bal = (B - Sp) / Math.max(B, Sp, 1e-6);
@@ -638,7 +638,7 @@ function settle(S) {
         price = ovPrice(S, M, b.r, b.t);
       } else {
         let xp = 0; if (!C.state) spmOpts(S, C, b.t).forEach(o => { xp += o.xp || 0; });
-        price *= 1 + exportShare(S, g) * ((fx.exportP || 0) + xp);
+        price *= 1 + exportShare(S, g) * ((fx.exportP || 0) + xp + (C.net && typeof netPriceBonus === 'function' ? netPriceBonus(S, C) : 0));
         if (GD[g].cons) price *= 1 + (C.opinion - 50) / 600;
       }
       if (C.brands[g]) price *= 1.15 + (fx.brandP || 0);
@@ -750,7 +750,7 @@ function companyMonth(S, C) {
   // 본사 비용: 그룹이 커질수록 관리 비용 비율이 오른다(대기업병)
   const lvAll = totalLevels(S, C.id);
   C.ohRate = 0.025 + 0.012 * Math.max(0, Math.log2(Math.max(1, lvAll) / 40));
-  F.overhead = F.rev * C.ohRate * (1 + (fx.overhead || 0)) * (C.holding ? 0.85 : 1);
+  F.overhead = F.rev * C.ohRate * (1 + (fx.overhead || 0)) * (C.holding ? 0.85 : 1) + (C.net && typeof netUpkeep === 'function' ? F.rev * netUpkeep(C) : 0);
   F.rnd = C.ai || !C.rnd.tgt ? 0 : F.rev * C.rnd.pct / 100;
   F.donate = F.rev * C.donate / 100;
   F.polf = F.rev * C.polf / 100;
@@ -1231,6 +1231,7 @@ function monthStep(S) {
     if (!C.ai) ceoCheck(S, C);
     checkBankrupt(S, C);
   });
+  if (typeof tradeMonth === 'function') tradeMonth(S);
   if (typeof finMonth === 'function') finMonth(S);
   if (typeof popMonth === 'function') popMonth(S);
   if (typeof mgMonth === 'function') mgMonth(S);
@@ -1288,7 +1289,7 @@ function migrateV3(S) { // 시군구 251곳 시절 저장 → 구역(읍면동) 
   S.v = 3;
 }
 const SAVE_SKIP = new Set(['spq', 'pool', 'dem', 'fill', 'tight', 'staffC', 'wmC']); // 불러올 때 다시 계산하는 값
-function saveStr(S) { const c = Object.assign({}, S); ['_sup', '_int', '_ov', '_q', '_own', '_sites'].forEach(k => delete c[k]); return JSON.stringify(c, (k, v) => SAVE_SKIP.has(k) ? undefined : v); }
+function saveStr(S) { const c = Object.assign({}, S); ['_sup', '_int', '_ov', '_q', '_own', '_sites', '_msh'].forEach(k => delete c[k]); return JSON.stringify(c, (k, v) => SAVE_SKIP.has(k) ? undefined : v); }
 function loadStr(str) {
   const S = JSON.parse(str);
   if (!S || !S.cos || !S.cos.p) throw new Error('저장 형식이 아닙니다');
