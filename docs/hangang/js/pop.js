@@ -79,7 +79,8 @@ function popLabor(S, yf) {
   S.bld.forEach(b => {
     if (b.lv <= 0 || isOv(b.r)) return;
     const pm = BT[b.t].pm[b.pm];
-    const C = S.cos[b.o], w = b.lv * workersPer(pm, yf) * (0.4 + 0.6 * b.u) * (C && C.pol && typeof mgWork === 'function' ? mgWork(C, b.t) : 1), mx = MIX[GD[BT[b.t].g].c] || MIX.light;
+    const C = S.cos[b.o]; let wk = 1; if (C && !C.state) spmOpts(S, C, b.t).forEach(o => { if (o.wk) wk *= o.wk; });
+    const w = b.lv * workersPer(pm, yf) * (0.4 + 0.6 * b.u) * wk, mx = MIX[GD[BT[b.t].g].c] || MIX.light;
     const d = dem[DG[b.r].z];
     for (const k in mx) d[k] += w * mx[k];
   });

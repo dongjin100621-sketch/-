@@ -11,8 +11,9 @@ const MKT_STEPS = [0, 1, 2, 4];
 function mgPol(C, t) { return (C.pol && C.pol[t]) || null; }
 function autoLvMax(yf) { return yf >= 1995 ? 2 : yf >= 1975 ? 1 : 0; }
 function mgPrice(C, t) { const p = mgPol(C, t); if (!p || !p.mk) return 1; return 1 + (GD[BT[t].g].cons ? 0.04 : 0.015) * Math.sqrt(p.mk); }
-function mgWork(C, t) { const p = mgPol(C, t); return p && p.auto ? (p.auto === 2 ? 0.7 : 0.85) : 1; }
-function mgMaint(C, t) { const p = mgPol(C, t); return p && p.auto ? (p.auto === 2 ? 1.8 : 1.35) : 1; }
+// 자동화는 보조 생산 방식(data2.js SPM.au)으로 옮겼다
+function mgWork(C, t) { return 1; }
+function mgMaint(C, t) { return 1; }
 function mgWage(C, t) { const p = mgPol(C, t); return p && p.irr ? 0.88 : 1; }
 function mgMkt(C, t) { const p = mgPol(C, t); return p && p.mk ? p.mk / 100 : 0; }
 function setPol(C, t, k, v) { C.pol = C.pol || {}; const p = C.pol[t] || (C.pol[t] = {mk: 0, auto: 0, irr: 0}); p[k] = v; }

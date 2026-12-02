@@ -13,7 +13,7 @@
 - [x] 4. 무역: 수출 시장 권역, FTA·관세·쿼터, 해외 영업망, 무역 탭
 - [x] 5. 세계 지도 탭, 투자 협정 게이트, 해외 자원 개발
 - [x] 6. 국가 사업 기여·보상, 지역 특성
-- [ ] 7. 시험·README·빌드·PR 갱신
+- [x] 7. 시험·README·빌드·PR 갱신
 
 ### 2단계 메모
 - data.js AI_GROUPS = 실제 재벌 16곳(옛 id 유지: baekdu=삼성, cheonghae=현대, nuri=LG, hwarang=SK, taebaek=한진, ieum=네이버, hangyeol=셀트리온).

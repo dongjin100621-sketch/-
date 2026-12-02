@@ -13,7 +13,7 @@ function titleScreen() {
     <div class="title-art" aria-hidden="true"></div>
     <h1>한강의 기적</h1><p class="sub">1960 – 2026 · 대한민국 재벌 경영 시뮬레이션</p>
     <p class="lead">1960년, 전쟁의 상처가 남은 나라에서 작은 회사를 세웁니다. 사업 인가를 받아 업종을 늘리고, 정책 금융을 끌어다 공장을 짓고,
-    석유 파동과 외환 위기를 넘어 2026년 재계 1위를 노리세요. <span class="dim">(빅토리아 3의 회사 체계 — 업종별 회사·번영도·특허장·명품 — 에서 착안한 창작물이며, 등장 그룹·인물은 모두 가상입니다.)</span></p>
+    석유 파동과 외환 위기를 넘어 2026년 재계 1위를 노리세요. <span class="dim">(빅토리아 3의 회사 체계에서 착안한 창작물입니다. 삼성·현대·LG·SK 등 실존 재벌과 총수, 역대 정부와 정책, 세계 사건을 실제 연도대로 다루지만, 그룹의 성장과 순위는 게임 속 결과이며 실제와 다를 수 있습니다.)</span></p>
     ${has ? `<button class="btn big" data-t="continue">이어 하기</button>` : ''}
     <div class="setup">
       <label>그룹 이름<input id="tName" maxlength="6" value="한강" autocomplete="off"></label>
@@ -123,6 +123,11 @@ function act(a, d, el) {
     case 'usd': { const got = borrowUSD(S, P, Math.max(0, Math.min(creditLimit(S, P) - debtOf(P), Math.max(0, equityOf(S, P)) * 0.8 + 20 - usdW(P))) * +d.v); if (got) toast(`외화 ${money(got)}을(를) 빌렸습니다`); break; }
     case 'usdRepay': { const got = repayUSD(S, P, Math.max(0, P.cash)); toast(`외화 빚 ${money(got)}을(를) 갚았습니다`); break; }
     case 'pol': setPol(P, d.t, d.k, +d.v); break;
+    case 'spm': { const c = spmCost(S, P, d.t); if (P.cash < c) { toast('현금이 모자랍니다'); break; } P.cash -= c; spmSel(S, P, d.t)[d.k] = +d.v; toast(`${affName(P, d.t)}: ${SPM[d.k].n} → ${SPM[d.k].opts[+d.v].n}`); break; }
+    case 'techF': UI.techF = d.v; break;
+    case 'npFund': { const got = npFund(S, P, d.v, +d.k); if (got) toast(`${NPK[d.v].n}에 ${money(got)}을(를) 출연했습니다`); break; }
+    case 'wsel': UI.wsel = d.v || null; UI.tab = 'world'; $('#panel').scrollTop = 0; break;
+    case 'net': if (openNet(S, P, d.v)) toast(`${MKTS[d.v].n} 영업망을 열었습니다`); break;
     case 'mgOpen': UI.mgOpen = UI.mgOpen || {}; UI.mgOpen[d.v] = !UI.mgOpen[d.v]; break;
     case 'subipo': { const got = subIpo(S, P, d.v); if (got) toast(`계열사 상장: ${money(got)}`); break; }
     case 'holding': if (toHolding(S, P)) toast('지주회사 체제로 전환했습니다'); break;
@@ -209,6 +214,7 @@ function helpDialog(first) {
     <p><b>번영도</b> — 총자산 이익률이 높으면 오릅니다. 70 이상이면 창업 업종 보너스, 높을수록 모든 공장 처리량이 오릅니다.</p>
     <p><b>돈</b> — 금액은 2020년 가치입니다. 실질 금리(명목 금리 − 물가)만큼 이자를 냅니다. 1970년대 정책 금융은 실질 금리가 마이너스라 빚이 저절로 줄어듭니다. 1998년부터 대출 한도가 자기 자본의 2배로 줄어드니 외환 위기에 대비하세요.</p>
     <p><b>승계</b> — 총수는 늙고 죽습니다. 후계자를 고르고 상속세를 내야 하며, 밀려난 야심가 형제는 계열사를 들고 나갈 수 있습니다.</p>
+    <p><b>무역·세계·국가 사업</b> — 무역 탭에서 시장별 영업망을 열고 FTA·통상 장벽을 확인합니다. 세계 탭의 지도에서 투자 협정을 맺은 나라를 골라 해외 공장·자원 개발에 투자합니다. 정부 탭에서 지금 정권의 정책과 국가 사업 진행을 보고, 출연하거나 공장을 지어 기여하면 보상을 받습니다. 사업 탭에서 계열사마다 동력·물류·자동화 방식을 고릅니다.</p>
     <p class="dim small">시간은 하루 단위로 흐릅니다(기본 속도 0.2초 = 1일). 공사는 날마다 나아가고, 생산·시장·결산·인구는 매달 1일에 정산됩니다. 조작: Space 멈춤/재개, 1~4 속도(하루 0.2·0.1·0.04·0.008초), 휠·두 손가락으로 지도 확대, Esc 지역 선택 해제. 진행은 15초마다 이 브라우저에 저장됩니다.</p></div>
     <div class="btns"><button class="btn" data-a="close">${first ? '시작하기' : '닫기'}</button></div>`);
 }
