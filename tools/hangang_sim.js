@@ -2,8 +2,8 @@
    node tools/hangang_sim.js [씨앗] [창업 업종 trade|food|textile|build|mining] [연도 간격] */
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const dir = path.join(__dirname, '..', 'hangang', 'js');
-const files = ['mapdata.js', 'data.js', 'sim.js', 'events.js', 'biz.js'].filter(f => fs.existsSync(path.join(dir, f)));
-const src = files.map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n;\n') + '\n;this.__api = {newGame, step, rankAll, aiMonth, fmtMoney, debtOf, equityOf, yearF, GD, BT, CT, AI_GROUPS, GOODS, regionName, estLevel, bestPM, bestRegion, resolveEvent: typeof resolveEvent === "function" ? resolveEvent : null, evView: typeof evView === "function" ? evView : null};';
+const files = ['mapdata.js', 'data.js', 'data2.js', 'sim.js', 'fin.js', 'trade.js', 'pop.js', 'events.js', 'biz.js', 'mgmt.js', 'content.js', 'history.js', 'regions.js', 'national.js'].filter(f => fs.existsSync(path.join(dir, f)));
+const src = files.map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n;\n') + '\n;this.__save = saveStr; this.__api = {newGame, step, rankAll, aiMonth, fmtMoney, debtOf, equityOf, yearF, GD, BT, CT, AI_GROUPS, GOODS, regionName, estLevel, bestPM, bestRegion, resolveEvent: typeof resolveEvent === "function" ? resolveEvent : null, evView: typeof evView === "function" ? evView : null};';
 const ctx = {console, Math, JSON, Date};
 vm.createContext(ctx);
 vm.runInContext(src, ctx, {filename: 'hangang'});
@@ -44,7 +44,7 @@ while (!S.over) {
     console.log(gs.join(' | '));
   }
 }
-console.log('\n끝', S.over, (Date.now() - t0) + 'ms', '저장 크기', JSON.stringify(S).length);
+console.log('\n끝', S.over, (Date.now() - t0) + 'ms', '저장 크기', ctx.__save(S).length);
 if (process.env.DIAG) {
   const rows = A.GOODS.map(g => { const M = S.mkt[g.id]; return [g.n, M.s * M.p, M.s, M.p / M.ref, M.fin, M.int, M.X || 0, M.bg, M.m]; }).sort((a, b) => b[1] - a[1]);
   let tot = 0; rows.forEach(r => { tot += r[1]; });

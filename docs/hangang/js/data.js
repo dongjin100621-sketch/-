@@ -168,7 +168,20 @@ const GOODS = [
   {id: 'content', n: '게임·콘텐츠', c: 'srv', p0: 70, cons: 1,
     dom: [[1970, 0.2], [1990, 1], [2000, 3], [2010, 8], [2020, 15], [2026, 18]],
     exp: [[1995, 0.05], [2000, 0.3], [2005, 1], [2010, 3], [2015, 6], [2020, 12], [2024, 14], [2026, 16]],
-    bg: [[1960, 0.7], [2026, 0.5]], imp: [[1960, 0.3]]}
+    bg: [[1960, 0.7], [2026, 0.5]], imp: [[1960, 0.3]]},
+  // 추가 산업(근사): 항공 운송 · 방위 산업 · 관광·호텔
+  {id: 'air', n: '항공', c: 'srv', p0: 120, cons: 1,
+    dom: [[1962, 0.01], [1970, 0.1], [1980, 0.6], [1990, 2], [2000, 4], [2010, 6], [2019, 9], [2020, 3], [2022, 6], [2026, 9]],
+    exp: [[1970, 0.05], [1980, 0.8], [1990, 2.5], [2000, 5], [2010, 9], [2019, 12], [2020, 6], [2021, 9], [2022, 12], [2026, 13]],
+    bg: [[1960, 0.3], [2026, 0.25]], imp: [[1960, 0.4]]},
+  {id: 'arms', n: '방산', c: 'heavy', p0: 150,
+    dom: [[1970, 0.05], [1973, 0.1], [1980, 1], [1990, 2.5], [2000, 4], [2010, 7], [2020, 10], [2026, 13]],
+    exp: [[1980, 0.1], [1990, 0.1], [2000, 0.2], [2010, 1.2], [2015, 3], [2020, 3], [2022, 17], [2023, 13], [2024, 9.5], [2026, 12]],
+    bg: [[1960, 0.3]], imp: [[1960, 0.9], [1990, 0.5], [2026, 0.3]]},
+  {id: 'tourism', n: '관광·호텔', c: 'srv', p0: 60, cons: 1,
+    dom: [[1960, 0.05], [1970, 0.3], [1980, 1.5], [1990, 5], [2000, 9], [2010, 14], [2019, 20], [2020, 10], [2022, 16], [2026, 22]],
+    exp: [[1965, 0.02], [1970, 0.1], [1978, 0.4], [1988, 3.3], [1990, 3.4], [1995, 5.6], [2000, 6.8], [2010, 10], [2014, 18], [2016, 17], [2017, 13], [2019, 21], [2020, 10], [2021, 10], [2023, 16], [2026, 20]],
+    bg: [[1960, 0.9], [2026, 0.75]], imp: [[1960, 0]]}
 ];
 
 const CAT_NAME = {raw: '원자재', light: '경공업', heavy: '중화학', high: '첨단', srv: '서비스'};
@@ -304,8 +317,27 @@ const BTYPES = [
   {id: 'content', n: '콘텐츠 스튜디오', g: 'content', m: 4, aff: '엔터테인먼트', pm: [
     {n: '영화·음반', y: 1960, out: 1, inp: {electronics: 0.04}, raw: 0.24, ls: 0.4, pw: 0.01, cap: 5},
     {n: '방송·온라인 게임', y: 1998, out: 3, inp: {internet: 0.08, electronics: 0.04}, raw: 0.16, ls: 0.38, pw: 0.02, cap: 5},
-    {n: '글로벌 K-콘텐츠', y: 2012, tech: 'kcontent', out: 8, inp: {internet: 0.1, electronics: 0.03}, raw: 0.16, ls: 0.32, pw: 0.02, cap: 5}]}
+    {n: '글로벌 K-콘텐츠', y: 2012, tech: 'kcontent', out: 8, inp: {internet: 0.1, electronics: 0.03}, raw: 0.16, ls: 0.32, pw: 0.02, cap: 5}]},
+  {id: 'airline', n: '항공사', g: 'air', m: 12, aff: '항공', air: 1, pm: [
+    {n: '프로펠러 여객기', y: 1962, out: 1, inp: {fuel: 0.18, machinery: 0.06}, raw: 0.12, ls: 0.22, pw: 0.01, cap: 14},
+    {n: '제트 여객기', y: 1972, out: 3, inp: {fuel: 0.2, machinery: 0.08}, raw: 0.12, ls: 0.18, pw: 0.01, cap: 15},
+    {n: '대형 기단·항공 화물', y: 1990, out: 7, inp: {fuel: 0.2, machinery: 0.08, shipping: 0.02}, raw: 0.12, ls: 0.14, pw: 0.01, cap: 15},
+    {n: '글로벌 동맹·저비용 항공', y: 2008, out: 12, inp: {fuel: 0.18, machinery: 0.06, internet: 0.02}, raw: 0.12, ls: 0.12, pw: 0.01, cap: 14}]},
+  {id: 'defense', n: '방산 공장', g: 'arms', m: 18, aff: '방산', pm: [
+    {n: '소총·탄약', y: 1973, out: 1, inp: {steel: 0.14, machinery: 0.08, petrochem: 0.04}, raw: 0.1, ls: 0.24, pw: 0.03, cap: 14},
+    {n: '자주포·전차', y: 1985, out: 3, inp: {steel: 0.14, machinery: 0.12, electronics: 0.04}, raw: 0.1, ls: 0.2, pw: 0.03, cap: 15},
+    {n: '전투기·유도 무기', y: 2000, tech: 'aero', out: 6, inp: {steel: 0.08, machinery: 0.12, chips: 0.06, electronics: 0.06}, raw: 0.12, ls: 0.18, pw: 0.03, cap: 16},
+    {n: 'K-방산 수출 체계', y: 2015, out: 12, inp: {steel: 0.1, machinery: 0.12, chips: 0.06, electronics: 0.04}, raw: 0.1, ls: 0.16, pw: 0.03, cap: 16}]},
+  {id: 'hotel', n: '호텔·리조트', g: 'tourism', m: 12, aff: '호텔', pm: [
+    {n: '관광 호텔', y: 1962, out: 1, inp: {food: 0.08, construction: 0.04}, raw: 0.14, ls: 0.36, pw: 0.03, cap: 16},
+    {n: '특급 호텔', y: 1978, out: 2.5, inp: {food: 0.08, construction: 0.04}, raw: 0.14, ls: 0.32, pw: 0.03, cap: 16},
+    {n: '복합 리조트·면세점', y: 1988, out: 6, inp: {food: 0.06, retail: 0.04, construction: 0.04}, raw: 0.14, ls: 0.26, pw: 0.03, cap: 15},
+    {n: 'K-관광 복합 리조트', y: 2010, out: 12, inp: {food: 0.06, retail: 0.04, content: 0.03}, raw: 0.14, ls: 0.22, pw: 0.03, cap: 15}]}
 ];
+// 공항이 있는 시군구(항공사는 여기에만): 김포·김해·제주·대구·광주·청주·양양·무안·인천(2001년 인천국제공항)
+const AIRPORTS = {k11160: 1958, k21120: 1976, k39010: 1968, k22020: 1961, k24050: 1964, k33310: 1997, k32410: 2002, k36420: 2007, k23010: 2001};
+// 관광지(호텔 처리량 +15%)
+const TOUR_SPOTS = ['k39010', 'k39020', 'k21090', 'k11020', 'k11010', 'k11230', 'k37020', 'k32030', 'k32060', 'k32340', 'k36020'];
 
 /* ── 창업 업종(회사 종류) ──────────────────────
    빅토리아 3의 회사 종류처럼 처음 거느리는 업종과 번영 보너스가 정해진다. */
@@ -448,19 +480,29 @@ const PROJECTS = [
 
 // 해외 거점(지도 밖): from 진출 가능 연도, wage 국내 대비 인건비 배율, cost 건설비 배율, types 지을 수 있는 업종
 const OVERSEAS = [
-  {id: 'usa', n: '미국', from: 1986, wage: [[1986, 1.9], [2026, 1.4]], cost: 1.4, types: ['electronics', 'auto', 'fab', 'battery', 'phone', 'pharma', 'internet', 'content'],
+  // tax: 현지 법인세(%) · risk: 정정·노사·환율 위험(월 사건 확률 배율) · mkt: 현지 시장 크기(같은 상품을 많이 지어도 값이 덜 떨어짐)
+  {id: 'indonesia', n: '인도네시아', from: 1975, wage: [[1975, 0.1], [2000, 0.12], [2026, 0.22]], cost: 0.85, tax: [[1975, 35], [1995, 30], [2010, 25], [2022, 22]], risk: 1.3, mkt: 0.8,
+    types: ['plywood', 'garment', 'sundries', 'coalmine', 'steel', 'battery', 'retail'], desc: '1968년 산림 개발 진출. 원목·석탄·니켈과 2억 인구 시장. 1998년 폭동, 2020년대 니켈·배터리.'},
+  {id: 'usa', n: '미국', from: 1986, wage: [[1986, 1.9], [2026, 1.4]], cost: 1.4, tax: [[1986, 40], [1993, 35], [2018, 21]], risk: 0.4, mkt: 1.6, types: ['electronics', 'auto', 'fab', 'battery', 'phone', 'pharma', 'internet', 'content'],
     desc: '시장은 크지만 비싸다. 2022년 이후 보조금(IRA·반도체법).'},
-  {id: 'china', n: '중국', from: 1992, wage: [[1992, 0.12], [2005, 0.2], [2015, 0.45], [2026, 0.6]], cost: 0.8,
+  {id: 'china', n: '중국', from: 1992, wage: [[1992, 0.12], [2005, 0.2], [2015, 0.45], [2026, 0.6]], cost: 0.8, tax: [[1992, 15], [2008, 25]], risk: 1.0, mkt: 1.5,
     types: ['garment', 'sundries', 'electronics', 'auto', 'fab', 'display', 'phone', 'battery', 'petrochem', 'steel', 'retail'],
     desc: '1992년 수교. 값싼 노동력과 거대한 시장. 2017년 사드 갈등.'},
-  {id: 'vietnam', n: '베트남', from: 1995, wage: [[1995, 0.08], [2026, 0.2]], cost: 0.85, types: ['garment', 'sundries', 'electronics', 'phone', 'display'],
-    desc: '1992년 수교. 2008년 이후 휴대폰·전자 생산 기지로.'},
-  {id: 'europe', n: '동유럽', from: 2004, wage: [[2004, 0.45], [2026, 0.6]], cost: 1.1, types: ['electronics', 'auto', 'battery', 'display'],
-    desc: '유럽 시장의 생산 기지(헝가리·폴란드·체코).'}
+  {id: 'mexico', n: '멕시코', from: 1994, wage: [[1994, 0.18], [2026, 0.3]], cost: 0.9, tax: [[1994, 34], [2005, 30]], risk: 1.0, mkt: 0.9, types: ['electronics', 'auto', 'steel', 'battery'],
+    desc: '1994년 북미 자유 무역 협정. 미국 시장으로 가는 길목(가전·자동차).'},
+  {id: 'vietnam', n: '베트남', from: 1995, wage: [[1995, 0.08], [2026, 0.2]], cost: 0.85, tax: [[1995, 25], [2009, 10]], risk: 0.9, mkt: 0.8, types: ['garment', 'sundries', 'electronics', 'phone', 'display'],
+    desc: '1992년 수교. 2008년 이후 휴대폰·전자 생산 기지로(첨단 투자 법인세 감면).'},
+  {id: 'india', n: '인도', from: 1996, wage: [[1996, 0.08], [2026, 0.18]], cost: 0.9, tax: [[1996, 40], [2005, 33], [2019, 25]], risk: 1.1, mkt: 1.3, types: ['auto', 'electronics', 'phone', 'steel', 'retail', 'internet'],
+    desc: '1998년 첸나이 자동차 공장. 14억 인구 시장, 까다로운 규제.'},
+  {id: 'europe', n: '동유럽', from: 2004, wage: [[2004, 0.45], [2026, 0.6]], cost: 1.1, tax: [[2004, 19], [2017, 12]], risk: 0.5, mkt: 1.1, types: ['electronics', 'auto', 'battery', 'display'],
+    desc: '유럽 시장의 생산 기지(헝가리·폴란드·체코).'},
+  {id: 'brazil', n: '브라질', from: 2010, wage: [[2010, 0.35], [2026, 0.35]], cost: 1.15, tax: [[2010, 34]], risk: 1.3, mkt: 1.0, types: ['auto', 'electronics', 'steel'],
+    desc: '남미 최대 시장. 높은 관세를 피해 현지 생산(2012년 자동차 공장).'}
 ];
 
 /* ── 자체 기술(연구 개발) ──────────────────── */
 const TECHS = [
+  {id: 'aero', n: '항공 우주 체계 통합', y: 1997, cost: 2500, ai: 2002, d: '방산 공장 "전투기·유도 무기" 생산 방식(고등 훈련기·유도 무기 개발)', pm: 1},
   {id: 'qc', n: '품질 관리(QC)', y: 1962, cost: 15, ai: 1966, d: '경공업 처리량 +6%', fx: {lightTp: 0.06}},
   {id: 'expmkt', n: '수출 마케팅', y: 1964, cost: 25, ai: 1968, d: '수출 가격 +3%, 브랜드 출시 가능', fx: {exportP: 0.03, brand: 1}},
   {id: 'tv', n: '흑백 TV 조립', y: 1965, cost: 60, ai: 1969, d: '전자 공장 "흑백 TV" 생산 방식', pm: 1},
@@ -510,21 +552,90 @@ const TRAITS = {
 
 /* ── 인공지능 재벌(가상) ──────────────────────
    plan: [연도, 업종] — 그해 무렵 사업 인가를 받아 진출하려 한다. agg: 부채를 지는 성향 */
+// 실제 재벌 그룹(내부 id는 옛 저장과 맞추려 일부 예전 값을 쓴다). 창업·진출 연도와 총수 승계는 실제 역사를 따르되,
+// 게임 속 성장·경쟁 결과는 실제와 다를 수 있다. ceos: [연도(소수=월), 이름, 출생 연도(모르면 null)]
+// start: 1960년(또는 from 연도)에 가진 사업, plan: [연도, 업종] 실제 진출 시기(근사)
 const AI_GROUPS = [
-  {id: 'baekdu', n: '백두', color: '#4f8cff', hq: 'k11020', ct: 'trade', agg: 0.9, founder: '백인수',
-    plan: [[1960, 'sundries'], [1960, 'garment'], [1967, 'electronics'], [1975, 'retail'], [1980, 'finance'], [1983, 'fab'], [1991, 'phone'], [1995, 'display'], [2000, 'battery'], [2010, 'pharma']]},
-  {id: 'cheonghae', n: '청해', color: '#2fb8a6', hq: 'k11010', ct: 'build', agg: 1.1, founder: '정태산',
-    plan: [[1960, 'construction'], [1964, 'cement'], [1967, 'auto'], [1972, 'shipyard'], [1974, 'machinery'], [1980, 'steel'], [1983, 'fab'], [1986, 'retail'], [1995, 'finance']]},
-  {id: 'taebaek', n: '태백', color: '#d9893b', hq: 'k21010', ct: 'mining', agg: 0.8, founder: '최광석',
-    plan: [[1960, 'coalmine'], [1960, 'shipping'], [1966, 'cement'], [1970, 'refinery'], [1974, 'petrochem'], [1980, 'fertilizer'], [1994, 'telecom'], [2001, 'battery'], [2008, 'pharma']]},
-  {id: 'nuri', n: '누리', color: '#c66bd9', hq: 'k21050', ct: 'food', agg: 0.6, founder: '구명진',
-    plan: [[1960, 'food'], [1960, 'retail'], [1968, 'plywood'], [1972, 'content'], [1978, 'finance'], [1984, 'pharma'], [1995, 'internet'], [2005, 'shipping']]},
-  {id: 'hwarang', n: '화랑', color: '#e0565b', hq: 'k22010', ct: 'textile', agg: 1.2, founder: '김덕만',
-    plan: [[1960, 'spinning'], [1960, 'garment'], [1970, 'petrochem'], [1975, 'construction'], [1977, 'machinery'], [1986, 'auto'], [1990, 'electronics'], [1994, 'finance']]},
-  {id: 'ieum', n: '이음', color: '#57c46a', hq: 'k31023', ct: null, agg: 0.5, founder: '윤하람', from: 1999, cash: 8000,
-    start: [['internet', 2]], plan: [[1999, 'internet'], [2003, 'content'], [2015, 'finance'], [2018, 'retail']]},
-  {id: 'hangyeol', n: '한결', color: '#e3c440', hq: 'k23040', ct: null, agg: 0.7, founder: '서지운', from: 2002, cash: 10000,
-    start: [['pharma', 2]], plan: [[2002, 'pharma']]}
+  {id: 'baekdu', n: '삼성', color: '#4a7bdc', hq: 'k11020', agg: 1.0, cash: 900,
+    desc: '1938년 대구 삼성상회. 제일제당(1953)·제일모직(1954)으로 1960년 재계 1위.',
+    ceos: [[1960, '이병철', 1910], [1987.92, '이건희', 1942], [2022.82, '이재용', 1968]],
+    start: [['food', 3], ['spinning', 2], ['finance', 1]],
+    plan: [[1963, 'retail'], [1965, 'content'], [1969, 'electronics'], [1974, 'fab'], [1974, 'petrochem'], [1977, 'shipyard'], [1977, 'construction'], [1977, 'defense'], [1979, 'hotel'], [1988, 'phone'], [1991, 'display'], [1994, 'auto'], [2000, 'battery'], [2011, 'pharma']]},
+  {id: 'cheonghae', n: '현대', color: '#2fa88f', hq: 'k11010', agg: 1.15, cash: 500,
+    desc: '1947년 현대토건사. 전후 복구·미군 공사로 큰 건설 회사.',
+    ceos: [[1960, '정주영', 1915], [1987.1, '정세영', 1928], [1996.05, '정몽구', 1938], [2020.8, '정의선', 1970]],
+    start: [['construction', 3]],
+    plan: [[1964, 'cement'], [1967, 'auto'], [1973, 'shipyard'], [1975, 'machinery'], [1976, 'shipping'], [1977, 'defense'], [1978, 'steel'], [1983, 'fab'], [1985, 'retail'], [1990, 'finance']]},
+  {id: 'nuri', n: 'LG', color: '#c74b7a', hq: 'k21010', agg: 0.95, cash: 600,
+    desc: '1947년 부산 락희화학(크림·플라스틱), 1958년 금성사(라디오). 1983 럭키금성, 1995 LG.',
+    names: [[1960, '락희'], [1974, '럭키'], [1983, '럭키금성'], [1995.05, 'LG']],
+    ceos: [[1960, '구인회', 1907], [1970, '구자경', 1925], [1995.1, '구본무', 1945], [2018.5, '구광모', 1978]],
+    start: [['sundries', 2], ['electronics', 1]],
+    plan: [[1967, 'refinery'], [1969, 'construction'], [1970, 'finance'], [1974, 'retail'], [1976, 'petrochem'], [1979, 'fab'], [1995, 'display'], [1996, 'telecom'], [1996, 'phone'], [1999, 'battery'], [2002, 'pharma']]},
+  {id: 'hwarang', n: 'SK', color: '#e5793d', hq: 'k11010', agg: 1.0, cash: 400,
+    desc: '1953년 수원 선경직물(인견). 1980 유공, 1994 한국이동통신 인수. 1998년 SK.',
+    names: [[1960, '선경'], [1998.2, 'SK']],
+    ceos: [[1960, '최종건', 1926], [1973.88, '최종현', 1929], [1998.7, '최태원', 1960]],
+    start: [['spinning', 2]],
+    plan: [[1969, 'garment'], [1977, 'construction'], [1981, 'petrochem'], [1982, 'shipping'], [1991, 'finance'], [2011, 'battery'], [2011, 'pharma']]},
+  {id: 'taebaek', n: '한진', color: '#5d8fc2', hq: 'k11020', agg: 0.85, cash: 400,
+    desc: '1945년 인천 한진상사(화물 운송). 1969년 국영 항공사 인수.',
+    ceos: [[1960, '조중훈', 1920], [2003.1, '조양호', 1949], [2019.3, '조원태', 1976]],
+    start: [['shipping', 3]],
+    plan: [[1967, 'construction'], [1969, 'airline'], [1974, 'hotel'], [1975, 'finance'], [1989, 'shipyard']]},
+  {id: 'lotte', n: '롯데', color: '#d6534e', hq: 'k11020', agg: 0.85, cash: 2500, from: 1967.3,
+    desc: '일본 롯데의 신격호가 1967년 롯데제과로 한국에 진출. 호텔·백화점·석유화학.',
+    ceos: [[1967, '신격호', 1921], [2011.1, '신동빈', 1955]],
+    start: [['food', 2]],
+    plan: [[1973, 'hotel'], [1978, 'construction'], [1979, 'retail'], [1979, 'petrochem'], [1999, 'content'], [2002, 'finance']]},
+  {id: 'daewoo', n: '대우', color: '#7d66c9', hq: 'k11020', agg: 1.35, cash: 300, from: 1967.2,
+    desc: '1967년 김우중의 대우실업(섬유 수출). "세계 경영"으로 빚을 내 급팽창, 1999년 해체.',
+    ceos: [[1967, '김우중', 1936]],
+    start: [['garment', 2]],
+    plan: [[1973, 'construction'], [1973, 'finance'], [1976, 'machinery'], [1978, 'shipyard'], [1978, 'auto'], [1981, 'defense'], [1983, 'electronics'], [1983, 'hotel']]},
+  {id: 'hanwha', n: '한화', color: '#f0a43a', hq: 'k11020', agg: 0.9, cash: 400,
+    desc: '1952년 한국화약. 화약에서 기계·석유화학·방산·금융으로. 1993년 한화.',
+    names: [[1960, '한국화약'], [1993, '한화']],
+    ceos: [[1960, '김종희', 1922], [1981.6, '김승연', 1952]],
+    start: [['sundries', 1]],
+    plan: [[1964, 'machinery'], [1970, 'petrochem'], [1974, 'defense'], [1976, 'hotel'], [1976, 'finance'], [1985, 'retail'], [2010, 'battery']]},
+  {id: 'kia', n: '기아', color: '#9aa6b5', hq: 'k11190', agg: 0.9, cash: 300,
+    desc: '1944년 경성정공, 1952년 기아산업(자전거). 1962년 삼륜차, 1974년 브리사. 1997년 부도.',
+    ceos: [[1960, '김철호', 1905], [1973.88, '김상문', null], [1981.9, '김선홍', 1932]],
+    start: [['machinery', 1]],
+    plan: [[1962, 'auto']]},
+  {id: 'kukje', n: '국제', color: '#b57d4a', hq: 'k21050', agg: 1.0, cash: 300,
+    desc: '1949년 부산 국제고무(신발). 신발 수출로 재계 7위까지 올랐다가 1985년 해체.',
+    ceos: [[1960, '양정모', 1921]],
+    start: [['sundries', 2]],
+    plan: [[1970, 'garment'], [1975, 'construction'], [1977, 'steel']]},
+  {id: 'doosan', n: '두산', color: '#3d64a8', hq: 'k11020', agg: 0.7, cash: 500,
+    desc: '1896년 박승직상점, 1952년 동양맥주(OB). 1998년 맥주를 팔고 중공업 그룹으로.',
+    ceos: [[1960, '박두병', 1910], [1973.6, '정수창', 1919], [1981, '박용곤', 1932], [1996, '박용오', 1937], [2005.6, '박용성', 1940], [2009, '박용현', 1943], [2012, '박용만', 1955], [2016.2, '박정원', 1962]],
+    start: [['food', 2], ['construction', 1]],
+    plan: [[1980, 'retail']]},
+  {id: 'kumho', n: '금호', color: '#8fbf4a', hq: 'k24010', agg: 1.05, cash: 300,
+    desc: '1946년 광주택시, 광주여객(금호고속). 1960년 삼양타이어, 1988년 아시아나항공.',
+    ceos: [[1960, '박인천', 1901], [1984.45, '박성용', 1932], [1996, '박정구', 1937], [2002.7, '박삼구', 1945]],
+    start: [['shipping', 1]],
+    plan: [[1970, 'petrochem'], [1978, 'construction'], [1988, 'airline']]},
+  {id: 'hanbo', n: '한보', color: '#a0807a', hq: 'k11230', agg: 1.4, cash: 400, from: 1974,
+    desc: '1974년 한보상사. 은마아파트로 돈을 벌어 당진 제철소에 5조 원을 쏟아붓다가 1997년 1월 부도.',
+    ceos: [[1974, '정태수', 1923]],
+    start: [['construction', 1]],
+    plan: [[1984, 'steel']]},
+  {id: 'ieum', n: '네이버', color: '#36b36a', hq: 'k31023', agg: 0.6, cash: 8000, from: 1999.5,
+    desc: '1999년 삼성SDS 사내 벤처에서 독립한 검색 포털. 2000년 한게임과 합병.',
+    ceos: [[1999, '이해진', 1967]],
+    start: [['internet', 2]], plan: [[2000, 'content'], [2018, 'retail'], [2019, 'finance']]},
+  {id: 'kakao', n: '카카오', color: '#e8c93a', hq: 'k39010', agg: 0.7, cash: 6000, from: 2010.2,
+    desc: '2010년 3월 카카오톡 출시. 메신저에서 콘텐츠·은행·모빌리티로.',
+    ceos: [[2010, '김범수', 1966]],
+    start: [['internet', 2]], plan: [[2016, 'content'], [2017, 'finance']]},
+  {id: 'hangyeol', n: '셀트리온', color: '#5ab5c9', hq: 'k23040', agg: 0.7, cash: 10000, from: 2002.1,
+    desc: '2002년 인천 송도에서 출발한 바이오 의약품 위탁 생산·바이오시밀러 회사.',
+    ceos: [[2002, '서정진', 1957]],
+    start: [['pharma', 2]], plan: []}
 ];
 
 // 국영 기업 생산(공기업): [연도, 지역, 업종, 단계] — 해마다 그 단계까지 늘린다

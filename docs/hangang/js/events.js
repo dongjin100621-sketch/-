@@ -2,7 +2,7 @@
 /* 한강의 기적 — 사건
    역사 사건(EVENTS)은 정해진 연·월에 한 번 일어난다. on()은 선택과 상관없이 모두에게 적용되고, choices는 우리 그룹의 선택이다.
    무작위 사건(RANDOM)은 매달 확률로 일어난다. 대기열(S.queue)의 사건은 화면이 하나씩 보여 주고 resolveEvent로 고른다.
-   역사 서술은 게임용 요약이다. 등장하는 그룹·인물은 모두 가상이다. */
+   역사 서술은 게임용 요약이다. 재벌 그룹·인물은 실존(history.js)이며, 게임 속 결과는 실제와 다를 수 있다. */
 
 const P_ = S => S.cos.p;
 const has = (C, t) => C.ch.includes(t);
@@ -96,13 +96,8 @@ const EVENTS = [
   {id: 'e1983_semi', y: 1983, m: 2, title: '반도체를 전략 산업으로', text: '정부가 반도체를 전략 산업으로 정하고 지원을 약속했습니다. 메모리 반도체에 도전할 때입니다.',
     choices: [{t: '반도체에 승부를 건다', d: '반도체 사업 인가, 기술 "메모리 반도체" 진척 +40%(연구 대상으로 지정)', fx: (S, P) => { freeCharter(S, P, 'fab'); if (!P.techs.mem && !techBlock(S, P, 'mem')) { P.rnd.tgt = 'mem'; P.rnd.prog += techCost(S, P, 'mem') * 0.4; if (P.rnd.pct < 3) P.rnd.pct = 3; } }},
       {t: '위험이 너무 크다', d: ''}]},
-  {id: 'e1985_dismantle', y: 1985, m: 2, title: '재계 상위 그룹 해체', text: '정부가 정치 자금 요구에 소극적이던 대형 그룹을 해체시켰다는 말이 돕니다.',
-    on: S => {
-      const P = P_(S);
-      const target = aliveAI(S).filter(c => c.rank && c.rank <= 8).sort((a, b) => a.gov - b.gov)[0];
-      if (P.gov < 25 && P.rank <= 7) S.queue.push({id: 'dismantle_p'});
-      else if (target) collapse(S, target, '정부가 주거래 은행을 통해 그룹을 해체했습니다');
-    }},
+  {id: 'e1985_dismantle', y: 1985, m: 2, title: '국제그룹 해체', text: '정부가 주거래 은행을 통해 재계 7위 국제그룹의 해체를 발표했습니다. 정치 자금 요구에 소극적이었기 때문이라는 말이 돕니다. 재계가 얼어붙습니다.',
+    choices: [{t: '정치 자금을 늘린다', d: '정치 자금 1%로, 정부 관계 +10', fx: (S, P) => { P.polf = Math.max(P.polf, 1); P.gov += 10; }}, {t: '원칙대로 간다', d: '정부 관계 −5, 여론 +3', fx: (S, P) => { P.gov -= 5; P.opinion += 3; }}]},
   {id: 'e1986_3low', y: 1986, m: 1, title: '3저 호황', text: '저유가·저금리·저달러(엔고)가 겹쳐 수출이 날개를 답니다(1986~1988).',
     on: S => addMod(S, {id: '3low', n: '3저 호황', months: 36, exp: {'*': 0.12}}), choices: [{t: '확인', d: '수출 수요 +12%'}]},
   {id: 'e1987_labor', y: 1987, m: 7, title: '노동자 대투쟁', text: '6월 민주 항쟁 뒤 전국에서 노동조합이 생기고 파업이 이어집니다. 임금이 빠르게 오릅니다.',
@@ -121,9 +116,9 @@ const EVENTS = [
   {id: 'e1995_slush', y: 1995, m: 10, title: '전직 대통령 비자금 사건', text: '전직 대통령들의 거액 비자금이 드러났습니다. 돈을 건넨 기업인들도 줄줄이 소환됩니다.',
     on: S => { const P = P_(S); S.queue.push({id: P.slush > 3 || P.polf > 0 ? 'slush_hit' : 'slush_clean'}); }},
   {id: 'e1996_oecd', y: 1996, m: 12, title: 'OECD 가입', text: '선진국 클럽에 들어갔습니다. 해외 단기 자금을 싸게 빌릴 수 있게 되었습니다.',
-    choices: [{t: '해외 단기 차입을 늘린다', d: '현금 +(자산의 8%) 대출(낮은 금리)', fx: (S, P) => { const v = bookOf(S, P) * 0.08; P.bank += v; P.cash += v; P.shortDebt = v; }}, {t: '보수적으로 간다', d: '변화 없음'}]},
-  {id: 'e1997_hanbo', y: 1997, m: 1, title: '대기업 연쇄 부도', text: '빚더미 위에 사업을 늘리던 대기업들이 하나둘 쓰러집니다.',
-    on: S => { const v = aliveAI(S).filter(c => debtOf(c) / Math.max(1, equityOf(S, c)) > 4).sort((a, b) => debtOf(b) / Math.max(1, equityOf(S, b)) - debtOf(a) / Math.max(1, equityOf(S, a)))[0]; if (v) collapse(S, v, '부채 비율이 너무 높아 은행이 돈줄을 끊었습니다'); },
+    choices: [{t: '해외 단기 차입을 늘린다', d: '현금 +(자산의 8%) 대출(낮은 금리)', fx: (S, P) => { const v = bookOf(S, P) * 0.08; P.usd = (P.usd || 0) + v / (S.nat.rx || 1); P.usdR = P.usdR || 7; P.cash += v; P.shortDebt = v; }}, {t: '보수적으로 간다', d: '변화 없음'}]},
+  {id: 'e1997_hanbo', y: 1997, m: 2, title: '대기업 연쇄 부도', text: '한보에 이어 삼미·진로·대농·기아·해태가 줄줄이 쓰러집니다. 은행들이 대출을 거둬들이기 시작합니다.',
+    
     choices: [{t: '확인', d: ''}]},
   {id: 'e1997_imf', y: 1997, m: 11, title: '외환 위기', text: '외환 보유고가 바닥나 국제 통화 기금(IMF)에 구제 금융을 신청했습니다. 금리가 치솟고 은행은 대출을 회수하며, 부채 비율 200%를 맞추라고 요구합니다.',
     on: S => { addMod(S, {id: 'imf1', n: '외환 위기 고금리', months: 9, rate: 12}); addMod(S, {id: 'imf2', n: '외환 위기 불황', months: 18, dem: {'*': -0.15, construction: -0.25}, exp: {'*': 0.1}}); },
@@ -140,8 +135,8 @@ const EVENTS = [
         S.bld.filter(b => b.o === 'p' && b.t === t).forEach(b => { got += b.lv * levelBook(S, b) * 0.8; giveToAI(S, b, 'p'); });
         P.cash += got; P.ch = P.ch.filter(x => x !== t); P.gov += 20; logMsg(S, 'fin', `빅딜: ${BT[t].n} 사업을 ${fmtMoney(got)}에 넘겼습니다.`); }},
       {t: '거부한다', d: '정부 관계 −25, 은행 금리 상승', fx: (S, P) => { P.gov -= 25; }}]},
-  {id: 'e1999_collapse', y: 1999, m: 7, title: '거대 그룹의 해체', text: '"세계 경영"을 외치며 빚으로 몸집을 불리던 거대 그룹이 무너집니다.',
-    on: S => { const v = aliveAI(S).filter(c => c.rank <= 6).sort((a, b) => debtOf(b) / Math.max(1, equityOf(S, b)) - debtOf(a) / Math.max(1, equityOf(S, a)))[0]; if (v && debtOf(v) / Math.max(1, equityOf(S, v)) > 2) collapse(S, v, '외환 위기 뒤 빚을 감당하지 못했습니다'); },
+  {id: 'e1999_collapse', y: 1999, m: 7, title: '대우 위기', text: '"세계 경영"을 외치며 빚으로 몸집을 불리던 대우그룹이 회사채를 막지 못하고 있습니다. 채권단이 워크아웃을 준비합니다.',
+    
     choices: [{t: '확인', d: ''}]},
   {id: 'e1999_venture', y: 1999, m: 3, title: '벤처·IT 붐', text: '인터넷 기업 주가가 하늘을 찌릅니다. 코스닥 열풍이 붑니다.',
     on: S => addMod(S, {id: 'itboom', n: 'IT 붐', months: 24, dem: {internet: 0.5, content: 0.2, telecom: 0.1}}),
@@ -231,7 +226,7 @@ const SPECIAL = {
       const P = P_(S);
       let hs = P.heirs.filter(h => age(S, h) >= 22);
       if (!hs.length) hs = [makePerson(S, P.ceo.n[0], Math.floor(yearF(S)) - 40, false)];
-      return hs.map(h => ({t: `${h.n} (${age(S, h)}세, 능력 ${'★'.repeat(h.ab)}${'☆'.repeat(5 - h.ab)})`, d: h.tr.map(k => TRAITS[k].n + ': ' + TRAITS[k].d).join(' / '),
+      return hs.map(h => ({t: `${h.n} (${age(S, h)}세, 능력 ${h.ab}/5)`, d: h.tr.map(k => TRAITS[k].n + ': ' + TRAITS[k].d).join(' / '),
         fx: (S, P) => {
           const old = P.ceo; P.ceo = h; P.gen++;
           const others = P.heirs.filter(x => x !== h);
@@ -304,6 +299,8 @@ function privatizeResolve(S, q, k) {
   if (!bids.length) { logMsg(S, 'hist', `${q.label} 민영화가 유찰되었습니다.`); return; }
   bids.sort((a, b) => b.v - a.v);
   const W = bids[0].c, price = bids[0].v / (1 + W.gov / 500);
+  if (W.id !== 'p') { logMsg(S, 'hist', `${q.label} 민영화: 우리 그룹은 낙찰받지 못했습니다.`); return; } // 역사대로의 인수자는 history.js 대본이 정한다
+  S.flags['privWon_' + q.t] = 1;
   if (W.cash < price) borrow(S, W, price - W.cash + 1);
   W.cash -= price;
   if (!W.ch.includes(q.t)) W.ch.push(q.t);
@@ -337,7 +334,7 @@ function runEvents(S) {
   if (yf >= 1987 && totalLevels(S, 'p') >= 4) {
     const base = yf < 1991 ? 0.06 : yf < 1998 ? 0.025 : 0.015;
     const fx = coFx(S, P);
-    if (rng(S) < base * (100 - P.labor) / 60 * (1 + (fx.strike || 0))) {
+    if (rng(S) < base * (100 - P.labor) / 60 * (1 + (fx.strike || 0)) * (typeof strikeMul === 'function' ? strikeMul(S) : 1)) {
       const ts = ownedTypes(S, P).filter(t => GD[BT[t].g].c !== 'srv' || t === 'construction');
       if (ts.length) S.queue.push({id: 'strike', t: pick(S, ts)});
     }
@@ -353,6 +350,7 @@ function evView(S, q) { // 화면에 보여 줄 제목·글·선택지
   const P = P_(S);
   choices = choices.map(c => {
     const o = Object.assign({}, c);
+    if (typeof o.dis === 'function') o.dis = o.dis(S, P, q);
     if (o.need && !o.dis) { const v = o.need(S, P, q); o.cost = v; if (v > 0 && P.cash < v) o.dis = `현금이 모자랍니다(${fmtMoney(v)} 필요)`; }
     return o;
   });
