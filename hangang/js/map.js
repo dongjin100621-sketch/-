@@ -38,8 +38,10 @@ const MapView = (function () {
       DB[id] = [x0, y0, x1, y1];
       paths[id] = el('path', {d: dd, class: 'map-r', 'data-r': id}, gRegions);
     });
-    el('path', {d: lines(MAP.ub), class: 'map-unit'}, svg);
-    el('path', {d: lines(MAP.zb), class: 'map-zone'}, svg);
+    // 경계 명암: 그림자(오른쪽 아래)·빛(왼쪽 위) 두 겹 선 뒤에 본 선을 그린다
+    const ub = lines(MAP.ub), zb = lines(MAP.zb);
+    el('path', {d: ub, class: 'map-unit-sh'}, svg); el('path', {d: ub, class: 'map-unit-hl'}, svg); el('path', {d: ub, class: 'map-unit'}, svg);
+    el('path', {d: zb, class: 'map-zone-sh'}, svg); el('path', {d: zb, class: 'map-zone-hl'}, svg); el('path', {d: zb, class: 'map-zone'}, svg);
     // 독도(울릉군 동쪽)
     el('circle', {cx: MAP.dokdo[0], cy: MAP.dokdo[1], r: 2.2, class: 'map-dokdo'}, svg);
     el('text', {x: MAP.dokdo[0], y: MAP.dokdo[1] + 11, class: 'map-small', 'text-anchor': 'middle'}, svg).textContent = '독도';
@@ -192,11 +194,12 @@ const MapView = (function () {
       if (DG[m.r]) { x = DG[m.r].lx; y = DG[m.r].ly; } else { const R = MAP.units[m.r] || MAP.zones[m.r]; if (!R) return; x = R.lx; y = R.ly; }
       const label = m.n ? m.n + (m.q ? '+' : '') : (m.q ? '공사' : '');
       const g = el('g', {class: 'mk', transform: `translate(${x},${y - 14 * unit}) scale(${unit})`}, gMarks);
-      if (m.star) el('path', {d: 'M0,-6 L1.8,-1.8 6,-1.6 2.7,1.2 3.8,5.6 0,3.2 -3.8,5.6 -2.7,1.2 -6,-1.6 -1.8,-1.8Z', class: 'mk-star'}, g);
+      let x0 = 0;
+      if (m.star) { el('rect', {x: -24, y: -6.5, width: 22, height: 12, rx: 2, class: 'mk-hq'}, g); const h = el('text', {x: -13, y: 2.8, 'text-anchor': 'middle', class: 'mk-hqt'}, g); h.textContent = '본사'; x0 = 1; }
       if (label) {
         const w = 8 + String(label).length * 5.5;
-        el('rect', {x: m.star ? 7 : -w / 2, y: -6.5, width: w, height: 12, rx: 6, class: 'mk-bg'}, g);
-        const t = el('text', {x: (m.star ? 7 : -w / 2) + w / 2, y: 3.2, 'text-anchor': 'middle', class: 'mk-t'}, g); t.textContent = label;
+        el('rect', {x: m.star ? x0 : -w / 2, y: -6.5, width: w, height: 12, rx: 2, class: 'mk-bg'}, g);
+        const t = el('text', {x: (m.star ? x0 : -w / 2) + w / 2, y: 3.2, 'text-anchor': 'middle', class: 'mk-t'}, g); t.textContent = label;
       }
     });
   }

@@ -231,7 +231,7 @@ const SPECIAL = {
       const P = P_(S);
       let hs = P.heirs.filter(h => age(S, h) >= 22);
       if (!hs.length) hs = [makePerson(S, P.ceo.n[0], Math.floor(yearF(S)) - 40, false)];
-      return hs.map(h => ({t: `${h.n} (${age(S, h)}세, 능력 ${'★'.repeat(h.ab)}${'☆'.repeat(5 - h.ab)})`, d: h.tr.map(k => TRAITS[k].n + ': ' + TRAITS[k].d).join(' / '),
+      return hs.map(h => ({t: `${h.n} (${age(S, h)}세, 능력 ${h.ab}/5)`, d: h.tr.map(k => TRAITS[k].n + ': ' + TRAITS[k].d).join(' / '),
         fx: (S, P) => {
           const old = P.ceo; P.ceo = h; P.gen++;
           const others = P.heirs.filter(x => x !== h);
