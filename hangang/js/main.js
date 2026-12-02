@@ -3,11 +3,12 @@
 const SAVE_KEY = 'hangang-save-v1';
 const Game = {S: null, speed: 0, prevSpeed: 1, timer: 0, last: 0, acc: 0, lastSave: 0, lastRender: 0};
 const SPEED_MS = [0, 1400, 700, 320, 110];
+const HQ_CHOICES = ['k11020', 'k11190', 'k21010', 'k22010', 'k23010', 'k24010', 'k25030', 'k26020', 'k31011'];
 
 /* ── 시작 화면 ─────────────────────────── */
 function titleScreen() {
   const has = (() => { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } })();
-  const st = {ct: 'trade', hq: 'seoul', diff: 'normal'};
+  const st = {ct: 'trade', hq: 'k11020', diff: 'normal'};
   const html = () => `<div class="title">
     <div class="title-art" aria-hidden="true"></div>
     <h1>한강의 기적</h1><p class="sub">1960 – 2026 · 대한민국 재벌 경영 시뮬레이션</p>
@@ -20,7 +21,7 @@ function titleScreen() {
       <h3>창업 업종</h3>
       <div class="cts">${CTYPES.map(c => `<button class="ct ${st.ct === c.id ? 'on' : ''}" data-t="ct" data-v="${c.id}"><b>${c.n}</b><span>${c.desc}</span><span class="small gold">${c.bonus}</span><span class="small dim">처음 업종: ${c.types.map(t => BT[t].n).join('·')}</span></button>`).join('')}</div>
       <h3>본사</h3>
-      <div class="seg">${['seoul', 'busan', 'daegu', 'incheon', 'gwangju', 'daejeon'].map(r => `<button class="btn sm ${st.hq === r ? 'on' : 'ghost'}" data-t="hq" data-v="${r}">${MAP.regions[r].n}</button>`).join('')}</div>
+      <div class="seg">${HQ_CHOICES.map(r => `<button class="btn sm ${st.hq === r ? 'on' : 'ghost'}" data-t="hq" data-v="${r}">${MAP.units[r].n}</button>`).join('')}</div>
       <h3>난이도</h3>
       <div class="seg">${[['easy', '쉬움(자본 1,500억)'], ['normal', '보통(700억)'], ['hard', '어려움(300억)']].map(([k, n]) => `<button class="btn sm ${st.diff === k ? 'on' : 'ghost'}" data-t="diff" data-v="${k}">${n}</button>`).join('')}</div>
       <button class="btn big" data-t="start">창업하기</button>
@@ -36,7 +37,7 @@ function titleScreen() {
     if (t === 'ct' || t === 'hq' || t === 'diff') {
       const keep = [$('#tName').value, $('#tFounder').value];
       st[t] = b.dataset.v; box.innerHTML = html(); $('#tName').value = keep[0]; $('#tFounder').value = keep[1];
-      if (t === 'ct') { const c = CT[st.ct]; if (['seoul', 'busan', 'daegu'].includes(c.hq) && st.hq === 'seoul' && c.hq !== 'seoul') {} }
+      if (t === 'ct') st.hq = CT[st.ct].hq;
     } else if (t === 'start') {
       const name = ($('#tName').value || '한강').trim().replace(/그룹$/, '') || '한강';
       const founder = ($('#tFounder').value || '').trim();
@@ -49,7 +50,7 @@ function titleScreen() {
 }
 function startGame(fresh) {
   $('#titleBox').hidden = true; $('#game').hidden = false;
-  if (!Game.mapReady) { MapView.init($('#map'), r => { UI.region = r; UI.tab = 'region'; UI.dirty = true; renderAll(); }); Game.mapReady = true; }
+  if (!Game.mapReady) { MapView.init($('#map'), r => { UI.region = r; UI.zone = U[r] ? U[r].z : null; UI.tab = 'region'; UI.dirty = true; renderAll(); }); Game.mapReady = true; }
   UI.region = null; UI.tab = 'group'; UI.mode = 'mine';
   Game.speed = 0;
   renderAll();
@@ -86,7 +87,8 @@ function act(a, d, el) {
     case 'speed': setSpeed(+d.v); break;
     case 'tab': UI.tab = d.v; if (d.v === 'log') UI.newLog = false; $('#panel').scrollTop = 0; break;
     case 'mode': UI.mode = d.v; break;
-    case 'region': UI.region = d.v || null; UI.tab = 'region'; $('#panel').scrollTop = 0; if (d.v && !isOv(d.v)) MapView.focus(d.v); break;
+    case 'region': UI.region = d.v || null; if (d.v && U[d.v]) UI.zone = U[d.v].z; UI.tab = 'region'; $('#panel').scrollTop = 0; if (d.v && !isOv(d.v)) MapView.focus(d.v, 110); break;
+    case 'zone': UI.zone = d.v || null; UI.region = null; UI.tab = 'region'; $('#panel').scrollTop = 0; if (d.v) MapView.focus(d.v); else MapView.reset(); break;
     case 'sortR': UI.sortR = d.v; break;
     case 'good': UI.good = d.v || null; if (d.v) $('#panel').scrollTop = 0; break;
     case 'biz': UI.tab = 'biz'; UI.bizT = d.v; $('#panel').scrollTop = 0; break;
@@ -103,6 +105,9 @@ function act(a, d, el) {
     case 'pm': { const b = S.bld.find(x => x.id === +d.b); if (b && upgradePM(S, b, +d.v)) toast(`생산 방식 변경: ${BT[b.t].pm[b.pm].n} (석 달 동안 설비 교체)`); else toast('현금이 모자랍니다'); break; }
     case 'cancel': { const b = S.bld.find(x => x.id === +d.b); if (b) cancelBuild(S, b); break; }
     case 'sell': { const b = S.bld.find(x => x.id === +d.b); if (b && b.lv > 0) { const got = sellLevels(S, b, 1); toast(`1단계 매각: ${money(got)}`); } break; }
+    case 'bid': { const T = (S.tenders || []).find(x => x.id === d.v); if (T) { T.bid = d.m === '' ? null : +d.m; toast(T.bid == null ? '입찰 취소' : `${T.n}: 이익률 ${Math.round(T.bid * 100)}%로 입찰`); } break; }
+    case 'buyf': { const b = S.bld.find(x => x.id === +d.b); if (b && buyFactory(S, P, b)) toast('공장을 인수했습니다'); else if (b) toast(buyBlock(S, P, b) || '인수하지 못했습니다'); break; }
+    case 'cx': { if (foundComplex(S, P, UI.region, d.v)) toast('산업 단지를 조성했습니다'); else toast(cxBlock(S, P, UI.region, d.v) || '현금이나 영향력이 모자랍니다'); break; }
     case 'hq': if (relocateHQ(S, P, d.v)) toast('본사를 옮겼습니다'); else toast('현금이나 영향력(20)이 모자랍니다'); break;
     case 'borrow': { const got = borrow(S, P, (creditLimit(S, P) - debtOf(P)) * +d.v); toast(`은행에서 ${money(got)}을(를) 빌렸습니다`); break; }
     case 'repay': { const amt = +d.v >= 1 ? Math.max(0, P.cash) : Math.max(0, P.cash) * +d.v; const got = repay(S, P, amt); toast(`${money(got)}을(를) 갚았습니다`); break; }
@@ -182,6 +187,8 @@ function helpDialog(first) {
     <p><b>목표</b> — 2026년 12월에 재계 순위(자산 총액) 1위. 부도가 나면 끝입니다.</p>
     <p><b>사업 인가</b> — 공장은 인가받은 업종만 지을 수 있습니다(빅토리아 3의 회사가 거느리는 건물 종류·산업 특허장). 영향력으로 인가를 받으세요. 1973~1979년 중화학 업종은 반값입니다.</p>
     <p><b>공장 짓기</b> — 지도에서 지역을 누르고 "투자"에서 +1. 예상 수익률은 공사 중인 다른 그룹 물량까지 반영한 가격으로 계산합니다. "지도" 버튼은 그 업종의 지역별 수익률을 색으로 보여 줍니다. 산업 단지(◆)는 처리량 +20%.</p>
+    <p><b>지도</b> — 공장은 시군구 251곳에 짓습니다. 땅값·기반 시설·항만·자원·산업 단지는 시군구마다 다르고, 일손과 임금은 권역 40곳(굵은 경계) 단위로 정해집니다. 멀리서는 권역, 가까이 확대하면 시군구 이름이 보입니다.</p>
+    <p><b>수주·인수·단지</b> — 수주 탭에서 고속도로·중동 플랜트·선박·HBM 공급 같은 공사에 이익률을 써 내 입찰합니다. 지역 탭에서 다른 그룹 공장을 인수하거나, 우리 공장이 3단계 이상인 시군구에 우리 이름의 산업 단지를 조성할 수 있습니다. 12월마다 수출 실적으로 수출의 탑을 받고, 기록 탭에서 업적을 모읍니다.</p>
     <p><b>시장</b> — 모든 상품 값은 수요와 공급으로 정해집니다(기준가 ±75%). 다들 같은 업종에 몰리면 값이 떨어집니다. 수출 여력은 시대마다 다릅니다(1960년대 가발·합판, 1970년대 섬유·선박, 1990년대 반도체…).</p>
     <p><b>생산 방식</b> — 임금은 경제 성장과 함께 30배 넘게 오릅니다. 사업 탭에서 새 생산 방식으로 바꾸지 않으면 공장이 적자가 됩니다. 일부 생산 방식은 자체 기술(연구 탭)이 있어야 합니다.</p>
     <p><b>번영도</b> — 총자산 이익률이 높으면 오릅니다. 70 이상이면 창업 업종 보너스, 높을수록 모든 공장 처리량이 오릅니다.</p>
@@ -205,6 +212,7 @@ function gameOver() {
     <div class="kpis"><div><em>자산 총액</em><b>${money(P.assets || 0)}</b></div><div><em>매출/월</em><b>${money((P.f && P.f.rev) || 0)}</b></div><div><em>${P.listed ? '시가 총액' : '기업 가치'}</em><b>${money(marketCap(S, P))}</b></div>
       <div><em>계열사</em><b>${ownedTypes(S, P).length}곳</b></div><div><em>브랜드</em><b>${Object.keys(P.brands).length}개</b></div><div><em>경영 세대</em><b>${P.gen}세</b></div></div>
     <h3>재계 순위</h3><ol class="small">${ranks.filter(c => c.alive).slice(0, 8).map(c => `<li class="${c.id === 'p' ? 'gold' : ''}">${esc(c.n)} — ${money(c.assets)}</li>`).join('')}</ol>
+    ${achCard()}
     <h3>그룹의 발자취</h3><ul class="small">${hl.map(l => `<li>${START_YEAR + Math.floor(l.t / 12)}년 ${esc(l.m)}</li>`).join('')}</ul>
     <div class="btns"><button class="btn" id="oNew">새 게임</button><button class="btn ghost" data-a="close">지도 보기</button></div></div>`);
   $('#oNew').onclick = () => { closeModal(); $('#game').hidden = true; titleScreen(); };

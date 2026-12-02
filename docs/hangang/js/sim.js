@@ -8,7 +8,7 @@ const BT = {}; BTYPES.forEach(b => { BT[b.id] = b; });
 const CT = {}; CTYPES.forEach(c => { CT[c.id] = c; });
 const TK = {}; TECHS.forEach(t => { TK[t.id] = t; });
 const OV = {}; OVERSEAS.forEach(o => { OV[o.id] = o; });
-const RIDS = Object.keys(REGIONS);
+const RIDS = Object.keys(MAP.units); // 공장을 지을 수 있는 시군구
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 function kf(arr, x) {
   if (!arr || !arr.length) return 0;
@@ -69,35 +69,75 @@ BTYPES.forEach(b => {
 });
 function workersPer(pm, yf) { return pm.w0 / Math.min(1 + 0.06 * Math.max(0, yf - Math.max(START_YEAR, pm.y)), 2.6); }
 
-/* 지역 인구(만 명)를 전국 합에 맞춘다 */
-function regionPops(yf) {
+/* ── 지역: 권역(ZIDS, 노동 시장) 40곳과 시군구(RIDS, 공장 위치) 251곳 ── */
+const ZIDS = Object.keys(REGIONS);
+const U = MAP.units;
+const zoneOf = r => U[r].z;
+// 권역 안 시군구 인구 비율: 2025년 실제 비율(지도 자료 p)과, 1960년 무렵 덜 몰린 분포(인구^0.55 × 면적^0.45)를 이어 붙인다(근사)
+const SH60 = {}, SH25 = {};
+(function () {
+  const by = {};
+  RIDS.forEach(r => { (by[U[r].z] = by[U[r].z] || []).push(r); });
+  for (const z in by) {
+    const a = by[z].map(r => Math.max(0.1, U[r].p)), b = by[z].map(r => Math.pow(Math.max(0.1, U[r].p), 0.55) * Math.pow(Math.max(5, U[r].a), 0.45));
+    const sa = a.reduce((x, y) => x + y, 0), sb = b.reduce((x, y) => x + y, 0);
+    by[z].forEach((r, i) => { SH25[r] = a[i] / sa; SH60[r] = b[i] / sb; });
+  }
+  NOT_COAST.forEach(r => { if (U[r]) U[r].c = 0; });
+})();
+function regionPops(yf) { // 권역 인구(만 명)를 전국 합에 맞춘다
   const raw = {}; let sum = 0;
-  RIDS.forEach(r => { const v = kf(POP_YEARS.map((y, i) => [y, REGIONS[r].pop[i]]), yf); raw[r] = v; sum += v; });
+  ZIDS.forEach(z => { const v = kf(POP_YEARS.map((y, i) => [y, REGIONS[z].pop[i]]), yf); raw[z] = v; sum += v; });
   const k = popNat(yf) / sum;
-  RIDS.forEach(r => { raw[r] *= k; });
+  ZIDS.forEach(z => { raw[z] *= k; });
   return raw;
 }
-function infraOf(r, yf) {
-  const R = REGIONS[r];
+function zoneInfra(z, yf) {
+  const R = REGIONS[z];
   const prog = clamp((yf - START_YEAR) / (END_YEAR - START_YEAR), 0, 1);
   let v = R.inf + (92 - R.inf) * (prog * prog * (3 - 2 * prog)) * 0.62;
-  PROJECTS.forEach(p => { if (yf >= p.y && p.r.includes(r)) v += p.v; });
+  PROJECTS.forEach(p => { if (yf >= p.y && p.r.includes(z)) v += p.v; });
   return clamp(v, 0, 100);
 }
-function portOf(r, yf) {
-  let v = REGIONS[r].port || 0;
-  PROJECTS.forEach(p => { if (yf >= p.y && p.port && p.port[r] != null) v = Math.max(v, p.port[r]); });
-  return v;
+// 시군구 값은 달마다 한 번 계산해 둔다
+const UC = {key: null, pop: {}, inf: {}, dens: {}, port: {}, cx: {}, urb: {}};
+let CX_ALL = COMPLEXES; // 정해진 산업 단지 + 플레이어가 조성한 단지(S.cx)
+function setDynCx(S) { CX_ALL = COMPLEXES.concat(S.cx || []); UC.key = null; if (typeof SITE !== 'undefined') SITE.t = -99; }
+function ucache(yf) {
+  const key = Math.round(yf * 12);
+  if (UC.key === key) return UC;
+  UC.key = key;
+  const zp = regionPops(yf);
+  const w = clamp((yf - 1960) / 60, 0, 1), sw = w * w * (3 - 2 * w);
+  const zi = {}; ZIDS.forEach(z => { zi[z] = zoneInfra(z, yf); });
+  const zd = {}; ZIDS.forEach(z => { zd[z] = { p: 0, a: 0 }; });
+  RIDS.forEach(r => {
+    const z = U[r].z;
+    const p = zp[z] * (SH60[r] * (1 - sw) + SH25[r] * sw);
+    UC.pop[r] = p; UC.dens[r] = p * 1e4 / Math.max(3, U[r].a);
+    zd[z].p += p; zd[z].a += U[r].a;
+  });
+  RIDS.forEach(r => {
+    const z = U[r].z, zden = zd[z].p * 1e4 / Math.max(3, zd[z].a);
+    UC.inf[r] = clamp(zi[z] + clamp(4 * Math.log2(UC.dens[r] / Math.max(1, zden)), -8, 8), 0, 100);
+    let pt = UNIT_PORT[r] || 0;
+    PROJECTS.forEach(pj => { if (yf >= pj.y && pj.port && pj.port[r] != null) pt = Math.max(pt, pj.port[r]); });
+    UC.port[r] = pt;
+    UC.cx[r] = CX_ALL.filter(c => c.r === r && yf >= c.y);
+    const d = UC.dens[r];
+    UC.urb[r] = d > 6000 ? 'm' : d > 900 ? 'c' : 'r';
+  });
+  return UC;
 }
-function urbanOf(r, yf) {
-  if (r === 'gangnam') return yf >= 1985 ? 'm' : yf >= 1975 ? 'c' : 'r';
-  if (r === 'ansan' || r === 'suwon' || r === 'seongnam' || r === 'goyang') return yf >= 1985 ? 'c' : 'r';
-  return REGIONS[r].u;
-}
-function complexesOf(r, yf) { return COMPLEXES.filter(c => c.r === r && yf >= c.y); }
-function inComplex(r, type, yf) { return COMPLEXES.some(c => c.r === r && yf >= c.y && c.t.includes(type)); }
+function infraOf(r, yf) { return ucache(yf).inf[r]; }
+function portOf(r, yf) { return ucache(yf).port[r]; }
+function urbanOf(r, yf) { return ucache(yf).urb[r]; }
+function unitPop(r, yf) { return ucache(yf).pop[r]; }
+function complexesOf(r, yf) { return isOv(r) ? [] : ucache(yf).cx[r] || []; }
+function inComplex(r, type, yf) { return !isOv(r) && (ucache(yf).cx[r] || []).some(c => c.t.includes(type)); }
 function regionCostMul(r, yf) { const u = urbanOf(r, yf); return u === 'm' ? 1.35 : u === 'c' ? 1.1 : 0.9; }
-function regionWageMul(r, yf) { const u = urbanOf(r, yf); return u === 'm' ? 1.12 : u === 'c' ? 1.0 : 0.88; }
+function regionWageMul(z, yf) { const u = REGIONS[z].u === 'm' || (z === 'gangnam' && yf >= 1985) ? 'm' : REGIONS[z].u; return u === 'm' ? 1.12 : u === 'c' ? 1.0 : 0.88; }
+function zoneName(z) { return MAP.zones[z] ? MAP.zones[z].n : z; }
 function isOv(r) { return r.startsWith('ov:'); }
 // 해외 거점: 인건비(주재원·관리비 포함)와 판매 가격(현지 경쟁·물류·관세, 같은 상품을 많이 만들수록 하락)
 function ovWage(r, yf) { return Math.max(0.3, kf(OV[r.slice(3)].wage, yf) * 1.15); }
@@ -138,7 +178,7 @@ function makeHeirs(S, parent) {
 }
 function newCompany(S, o) {
   return Object.assign({
-    id: o.id, n: o.n, color: o.color || '#e8b04a', ai: !!o.ai, ct: o.ct || null, hq: o.hq || 'seoul',
+    id: o.id, n: o.n, color: o.color || '#e8b04a', ai: !!o.ai, ct: o.ct || null, hq: o.hq || 'k11020',
     cash: o.cash != null ? o.cash : 600, bank: 0, policy: 0, policyR: 8, curb: 0, curbR: 40,
     ch: [], mono: [], brands: {}, techs: {}, rnd: {tgt: null, prog: 0, pct: 0},
     prosper: 40, gov: 50, opinion: 50, infl: 20, labor: 55, wagePol: 0, donate: 0, polf: 0, slush: 0, payout: 0, usePolicy: 1,
@@ -148,11 +188,11 @@ function newCompany(S, o) {
 }
 function newGame(opt) {
   opt = opt || {};
-  const S = {v: 1, t: 0, rs: (opt.seed || (Date.now() & 0xffffff)) | 0, seed: opt.seed || 0, cos: {}, bld: [], nextB: 1,
+  const S = {v: 2, t: 0, rs: (opt.seed || (Date.now() & 0xffffff)) | 0, seed: opt.seed || 0, cos: {}, bld: [], nextB: 1,
     mkt: {}, reg: {}, mods: [], log: [], queue: [], evDone: {}, flags: {}, speed: 0, diff: opt.diff || 'normal', over: null, nat: {}};
   S.rs = (S.rs ^ 0x9E3779B9) | 0;
   GOODS.forEach(g => { S.mkt[g.id] = {p: g.p0 * kf(g.wp || [[0, 1]], START_YEAR), s: 0, d: 0, x: 0, m: 0, bg: 0, fin: 0, int: 0, h: []}; });
-  RIDS.forEach(r => { S.reg[r] = {pop: 0, lab: 0, emp: 0, wm: 1, staff: 1, inf: 0}; });
+  ZIDS.forEach(z => { S.reg[z] = {pop: 0, lab: 0, emp: 0, wm: 1, staff: 1, inf: 0}; });
   updateMacro(S);
   const ct = CT[opt.ct || 'trade'];
   const hq = opt.hq || ct.hq;
@@ -174,13 +214,14 @@ function newGame(opt) {
   S.cos.gov = newCompany(S, {id: 'gov', n: '공기업', color: '#9aa4a8', ai: true, cash: 1e9});
   S.cos.gov.state = true;
   statePlan(S);
-  S.log.push({t: 0, k: 'hist', m: `1960년 1월. ${P.n}${ct.n === '토건' ? '건설' : '상회'}가 ${REGIONS[hq] ? regionName(hq) : '서울'}에서 문을 열었습니다.`});
+  S.log.push({t: 0, k: 'hist', m: `1960년 1월. ${P.n}${ct.n === '토건' ? '건설' : '상회'}가 ${U[hq] ? regionName(hq) : '서울'}에서 문을 열었습니다.`});
   // 시작 가격을 안정시키려 몇 번 시장만 돌린다
   for (let i = 0; i < 6; i++) { produce(S); market(S, true); }
   settle(S); rankAll(S);
+  S.cx = []; setDynCx(S);
   return S;
 }
-function regionName(r) { if (isOv(r)) return OV[r.slice(3)].n; return (typeof MAP !== 'undefined' && MAP.regions[r]) ? MAP.regions[r].n : r; }
+function regionName(r) { if (isOv(r)) return OV[r.slice(3)].n; return U[r] ? U[r].n : (MAP.zones[r] ? MAP.zones[r].n : r); }
 
 /* ── 건물 ───────────────────────────────── */
 function addBuilding(S, o, t, r, n, instant) {
@@ -198,7 +239,7 @@ function pmAvail(S, C, t, i, r) {
   if (pm.y > yf) return false;
   if (pm.tech && !(C && (C.techs[pm.tech] || C.state))) return false;
   if (pm.pv && C && !C.state && yf < pm.pv && !(C.privSteel)) return false;
-  if (pm.coast && r && !isOv(r) && !REGIONS[r].coast) return false;
+  if (pm.coast && r && !isOv(r) && !U[r].c) return false;
   return true;
 }
 function bestPM(S, C, t, r) {
@@ -210,9 +251,9 @@ function typeAvail(S, C, t) { return BT[t].pm.some((pm, i) => pmAvail(S, C, t, i
 function regionOk(S, t, r) {
   const B = BT[t];
   if (isOv(r)) { const ov = OV[r.slice(3)]; return yearF(S) >= ov.from && ov.types.includes(t); }
-  const R = REGIONS[r];
-  if (B.coast && !R.coast) return false;
-  if (B.res && !(R.res || []).includes(B.res)) return false;
+  if (!U[r]) return false;
+  if (B.coast && !U[r].c) return false;
+  if (B.res && !(UNIT_RES[r] || []).includes(B.res)) return false;
   return true;
 }
 function totalLevels(S, o) { let n = 0; S.bld.forEach(b => { if (b.o === o) n += b.lv; }); return n; }
@@ -240,6 +281,7 @@ function buildCost(S, C, t, r, pmI) {
   if (!isOv(r) && inComplex(r, t, yf)) k *= 0.9;
   k *= 1 + (fx.buildCost || 0);
   S.mods.forEach(m => { if (m.capex && m.capex[t]) k *= 1 + m.capex[t]; });
+  S.mods.forEach(m => { if (m.capexR && m.capexR[r] && (!m.co || (C && m.co === C.id))) k *= 1 + m.capexR[r]; });
   let months = Math.round(BT[t].m * (1 + (fx.buildTime || 0)));
   return {cost: pm.capex * k, months: Math.max(2, months), pm: pm.i};
 }
@@ -403,10 +445,11 @@ function updateMacro(S) {
   N.per = kf(MACRO.per, yf); N.tax = kf(MACRO.tax, yf) / 100; N.lev = kf(MACRO.lev, yf);
   N.growth = MACRO.growth[Math.floor(yf)] || 0;
   const pops = regionPops(yf); const ind = kf(MACRO.indShare, yf);
-  RIDS.forEach(r => {
-    const R = S.reg[r];
-    R.pop = pops[r]; R.lab = pops[r] * 1e4 * ind; R.inf = infraOf(r, yf); R.port = portOf(r, yf);
+  ZIDS.forEach(z => {
+    const R = S.reg[z];
+    R.pop = pops[z]; R.lab = pops[z] * 1e4 * ind; R.inf = zoneInfra(z, yf);
   });
+  ucache(yf);
 }
 
 /* ── 생산 ───────────────────────────────── */
@@ -418,10 +461,9 @@ function throughput(S, b, C, fx) {
   tp += Math.min(0.01 * Math.max(0, b.lv - 1), 0.25); // 규모의 경제
   if (!isOv(b.r)) {
     if (inComplex(b.r, b.t, yf)) tp += 0.2;
-    const R = S.reg[b.r];
-    if (cat !== 'srv') tp += (R.inf - 50) / 250;
-    if (B.port) tp += 0.05 * (R.port || 0);
-    if (b.r === C.hq) tp += 0.03;
+    if (cat !== 'srv') tp += (infraOf(b.r, yf) - 50) / 250;
+    if (B.port) tp += 0.05 * portOf(b.r, yf);
+    if (b.r === C.hq) tp += 0.03; else if (U[C.hq] && U[b.r].z === U[C.hq].z) tp += 0.015;
   } else tp -= 0.2; // 해외: 현지 숙련도·관리 부담
   if (cat === 'light') tp += (fx.lightTp || 0);
   if (cat === 'heavy' || b.t === 'machinery' || b.t === 'shipyard') tp += (fx.heavyTp || 0);
@@ -439,19 +481,24 @@ function produce(S) {
   const sup = {}, int = {}, ovOut = {};
   GOODS.forEach(g => { sup[g.id] = 0; int[g.id] = 0; ovOut[g.id] = 0; });
   // 지역 고용 수요
-  RIDS.forEach(r => { S.reg[r].emp = 0; });
-  S.bld.forEach(b => { if (b.lv > 0 && !isOv(b.r)) S.reg[b.r].emp += b.lv * workersPer(BT[b.t].pm[b.pm], yf) * (0.4 + 0.6 * b.u); });
-  RIDS.forEach(r => {
-    const R = S.reg[r]; const ratio = R.lab > 0 ? R.emp / R.lab : 9;
+  ZIDS.forEach(z => { S.reg[z].emp = 0; });
+  S._own = new Map(); S._sites = {};
+  S.bld.forEach(b => {
+    S._own.set(b.o + '|' + b.t + '|' + b.r, b.lv);
+    if (!isOv(b.r)) { const k = b.o + '|' + b.t; (S._sites[k] = S._sites[k] || []).push(b.r); }
+    if (b.lv > 0 && !isOv(b.r)) S.reg[U[b.r].z].emp += b.lv * workersPer(BT[b.t].pm[b.pm], yf) * (0.4 + 0.6 * b.u);
+  });
+  ZIDS.forEach(z => {
+    const R = S.reg[z]; const ratio = R.lab > 0 ? R.emp / R.lab : 9;
     R.staff = ratio > 1 ? 1 / ratio : 1;
-    R.wm = regionWageMul(r, yf) * (1 + 0.6 * clamp(ratio - 0.75, 0, 1));
+    R.wm = regionWageMul(z, yf) * (1 + 0.6 * clamp(ratio - 0.75, 0, 1));
   });
   const fxC = {};
   for (const id in S.cos) fxC[id] = coFx(S, S.cos[id]);
   S.bld.forEach(b => {
     if (b.lv <= 0) { b.out = 0; b.used = null; return; }
     const C = S.cos[b.o]; const pm = BT[b.t].pm[b.pm];
-    const staff = isOv(b.r) ? 1 : S.reg[b.r].staff;
+    const staff = isOv(b.r) ? 1 : S.reg[U[b.r].z].staff;
     const tp = throughput(S, b, C, fxC[b.o]);
     const k = b.lv * tp * staff * b.u;
     b.tp = tp; b.staff = staff;
@@ -550,7 +597,7 @@ function settle(S) {
       }
       inp += pm.pwU * b.k * S.mkt.power.p * (1 + (fx.energyCost || 0) * 0.5);
       const raw = pm.rawV * b.k;
-      let wm = isOv(b.r) ? ovWage(b.r, yf) : S.reg[b.r].wm;
+      let wm = isOv(b.r) ? ovWage(b.r, yf) : S.reg[U[b.r].z].wm * (urbanOf(b.r, yf) === 'm' ? 1.04 : urbanOf(b.r, yf) === 'r' ? 0.97 : 1);
       if (GD[g].c === 'light' && fx.lightWage) wm *= 1 + fx.lightWage;
       wm *= 1 + 0.1 * (C.wagePol || 0);
       const workers = b.lv * workersPer(pm, yf) * b.staff * (0.4 + 0.6 * b.u);
@@ -676,7 +723,7 @@ function companyMonth(S, C) {
   C.prosper = clamp(C.prosper + clamp(dp, -2, 2) * (dp > 0 ? 1 + (fx.prosper || 0) : 1), 0, 100);
   // 영향력
   const assets = bookOf(S, C) + Math.max(0, C.cash);
-  C.infl += 0.35 + C.prosper / 140 + Math.log10(Math.max(10, assets)) / 6 + (fx.infl || 0) + (C.rank && C.rank <= 3 ? 0.4 : 0) + (C.hq === 'seoul' ? 0.15 : 0);
+  C.infl += 0.35 + C.prosper / 140 + Math.log10(Math.max(10, assets)) / 6 + (fx.infl || 0) + (C.rank && C.rank <= 3 ? 0.4 : 0) + (U[C.hq] && U[C.hq].p > 0 && C.hq.startsWith('k11') ? 0.15 : 0);
   C.infl = Math.min(C.infl, 400);
   // 정부·여론·노사
   C.gov += (50 - C.gov) * 0.008 + C.polf * 0.9 + (fx.gov ? 0.05 : 0);
@@ -773,7 +820,7 @@ function estLevel(S, C, t, r, pmI, proj) { // 1단계 월 예상 손익(proj: �
   const B = BT[t], pm = B.pm[pmI], yf = yearF(S), M = S.mkt[B.g];
   const fake = {t, r, lv: 1, pm: pmI, u: 1};
   const tp = throughput(S, fake, C, coFx(S, C));
-  const staff = isOv(r) ? 1 : (S.reg[r] ? S.reg[r].staff : 1);
+  const staff = isOv(r) ? 1 : S.reg[U[r].z].staff;
   const k = tp * staff;
   let price = proj && M.pp != null ? M.pp : M.p;
   if (isOv(r)) price = ovPrice(S, M, r, t);
@@ -781,37 +828,59 @@ function estLevel(S, C, t, r, pmI, proj) { // 1단계 월 예상 손익(proj: �
   const rev = pm.out * k * price;
   let cost = pm.rawV * k + pm.pwU * k * S.mkt.power.p;
   for (const i in pm.inpU) cost += pm.inpU[i] * k * S.mkt[i].p;
-  const wm = isOv(r) ? ovWage(r, yf) : (S.reg[r] ? S.reg[r].wm : 1);
+  const wm = isOv(r) ? ovWage(r, yf) : S.reg[U[r].z].wm * (urbanOf(r, yf) === 'm' ? 1.04 : urbanOf(r, yf) === 'r' ? 0.97 : 1);
   cost += workersPer(pm, yf) * staff * S.nat.wage * wm;
   cost += pm.maint;
   const bc = buildCost(S, C, t, r, pmI);
   const profit = rev - cost;
   return {rev, cost, profit, capex: bc.cost, months: bc.months, roi: profit * 12 / bc.cost, workers: workersPer(pm, yf) * staff, tp};
 }
+// 입지 점수: 회사와 무관한 부분(산업 단지·기반 시설·일손·항만·땅값)은 업종마다 달에 한 번 계산해 둔다
+var SITE = {t: -1, base: {}, top: {}};
+function siteBase(S, t) {
+  if (SITE.t > S.t || S.t - SITE.t >= 6) { SITE.t = S.t; SITE.base = {}; SITE.top = {}; } // 반년마다 다시 계산
+  if (SITE.base[t]) return SITE.base[t];
+  const yf = yearF(S), m = {};
+  RIDS.forEach(r => {
+    if (!regionOk(S, t, r)) return;
+    const R = S.reg[U[r].z];
+    let s = 0;
+    if (inComplex(r, t, yf)) s += 25;
+    s += infraOf(r, yf) * 0.25;
+    s += clamp((R.lab - R.emp) / 2000, -30, 20);
+    if (BT[t].port) s += 6 * portOf(r, yf);
+    s -= regionCostMul(r, yf) * 10;
+    m[r] = s;
+  });
+  SITE.base[t] = m;
+  SITE.top[t] = Object.keys(m).sort((a, b) => m[b] - m[a]).slice(0, 14);
+  return m;
+}
 function regionScore(S, C, t, r) {
-  if (!regionOk(S, t, r)) return -1e9;
-  const yf = yearF(S);
-  let s = 0;
-  if (isOv(r)) { const e = estLevel(S, C, t, r, bestPM(S, C, t, r)); return e.roi * 100 - 8; }
-  const R = S.reg[r];
-  if (inComplex(r, t, yf)) s += 25;
-  s += R.inf * 0.25;
-  s += clamp((R.lab - R.emp) / 2000, -30, 20);
-  if (BT[t].port) s += 6 * (R.port || 0);
+  if (isOv(r)) { if (!regionOk(S, t, r)) return -1e9; const e = estLevel(S, C, t, r, bestPM(S, C, t, r)); return e.roi * 100 - 8; }
+  const m = siteBase(S, t);
+  if (m[r] == null) return -1e9;
+  let s = m[r];
   if (r === C.hq) s += 4;
-  s -= regionCostMul(r, yf) * 10;
-  const ex = S.bld.find(b => b.o === C.id && b.t === t && b.r === r);
-  if (ex) s += Math.min(10, ex.lv);
+  const ex = S._own ? S._own.get(C.id + '|' + t + '|' + r) : 0;
+  if (ex) s += Math.min(10, ex);
   return s;
+}
+function siteCands(S, C, t) { // 좋은 자리 14곳 + 이미 공장이 있는 곳
+  siteBase(S, t);
+  const set = new Set(SITE.top[t]);
+  ((S._sites || {})[C.id + '|' + t] || []).forEach(r => set.add(r));
+  if (U[C.hq] && regionOk(S, t, C.hq)) set.add(C.hq);
+  return [...set];
 }
 function bestRegion(S, C, t, noRandom) {
   let best = null, bs = -1e9;
-  RIDS.forEach(r => { const s = regionScore(S, C, t, r) + (noRandom ? 0 : rng(S) * 6); if (s > bs) { bs = s; best = r; } });
+  siteCands(S, C, t).forEach(r => { const s = regionScore(S, C, t, r) + (noRandom ? 0 : rng(S) * 6); if (s > bs) { bs = s; best = r; } });
   return bs > -1e8 ? best : null;
 }
 function ovRegions(S) { const yf = yearF(S); return OVERSEAS.filter(o => yf >= o.from).map(o => 'ov:' + o.id); }
 function bestSite(S, C, t) { // 인공지능 투자처: 국내 후보 몇 곳과 해외 거점 중 예상 수익률이 가장 높은 곳
-  const cand = RIDS.map(r => [r, regionScore(S, C, t, r) + rng(S) * 6]).filter(x => x[1] > -1e8).sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]);
+  const cand = siteCands(S, C, t).map(r => [r, regionScore(S, C, t, r) + rng(S) * 6]).filter(x => x[1] > -1e8).sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]);
   if (S.t % 6 === 0 || C.ov) ovRegions(S).forEach(r => { if (regionOk(S, t, r)) cand.push(r); });
   let best = null;
   cand.forEach(r => {
@@ -916,7 +985,7 @@ function aiMonth(S, C) {
 }
 
 /* ── 국영 기업 ───────────────────────────── */
-function statePlan(S) {
+function statePlan(S, full) {
   const yf = yearF(S), G = S.cos.gov;
   const want = {};
   STATE_PLAN.forEach(([y, r, t, n]) => { if (yf >= y) want[r + '|' + t] = n; });
@@ -926,7 +995,7 @@ function statePlan(S) {
     let b = S.bld.find(x => x.o === 'gov' && x.t === t && x.r === r);
     if (!b) b = addBuilding(S, 'gov', t, r, 0);
     const have = b.lv + b.q.length;
-    if (have < want[k]) { b.lv += Math.min(want[k] - have, 1); }
+    if (have < want[k]) { b.lv += full ? want[k] - have : Math.min(want[k] - have, 1); }
     if (b.lv > want[k]) b.lv = want[k];
     const best = bestPM(S, G, t, r); if (best > b.pm) b.pm = best;
   }
@@ -1062,6 +1131,14 @@ function step(S) {
     if (!C.ai) ceoCheck(S, C);
     checkBankrupt(S, C);
   });
+  // 공장도 공사도 없이 1년 넘게 버틴 그룹은 문을 닫는다
+  if (S.t % 12 === 0) Object.values(S.cos).forEach(C => {
+    if (!C.ai || C.state || !C.alive || C.dormant) return;
+    if (totalLevels(S, C.id) === 0 && !S.bld.some(b => b.o === C.id && b.q.length)) {
+      C.idle = (C.idle || 0) + 1;
+      if (C.idle >= 2 && C.cash < 2000) { C.alive = false; C.dead = S.t; logMsg(S, 'ai', `${C.n}그룹이 사업을 모두 정리하고 해산했습니다.`); }
+    } else C.idle = 0;
+  });
   if (S.t % 3 === 0) {
     const ranks = rankAll(S);
     const P = S.cos.p;
@@ -1071,16 +1148,37 @@ function step(S) {
     GOODS.forEach(g => { const M = S.mkt[g.id]; M.h.push(+(M.p / g.p0).toFixed(3)); if (M.h.length > 300) M.h.shift(); });
   }
   if (typeof runEvents === 'function') runEvents(S);
+  if (typeof bizMonth === 'function') bizMonth(S);
   PROJECTS.forEach(p => { if (Math.abs(yf - p.y) < 1e-6) logMsg(S, 'hist', `${p.y}년: ${p.n} — ${p.r.map(regionName).join(', ')} 기반 시설이 좋아졌습니다.`); });
-  COMPLEXES.forEach(c => { if (Math.abs(yf - c.y) < 1e-6) logMsg(S, 'hist', `${c.y}년: ${c.n} 지정 — ${c.t.map(t => BT[t].n).join('·')} 처리량 +20%.`); });
+  COMPLEXES.forEach(c => { if (Math.abs(yf - c.y) < 1e-6) logMsg(S, 'hist', `${c.y}년: ${c.n}(${regionName(c.r)}) 지정 — ${c.t.map(t => BT[t].n).join('·')} 처리량 +20%.`); });
   if (S.t >= (END_YEAR - START_YEAR + 1) * 12) { S.over = {why: 'end'}; rankAll(S); }
 }
 
 /* ── 저장 ───────────────────────────────── */
-function saveStr(S) { const c = Object.assign({}, S); delete c._sup; delete c._int; delete c._ov; return JSON.stringify(c); }
+function migrateV2(S) { // 권역 40곳 시절 저장 → 시군구 251곳
+  const yf = yearF(S);
+  const pickUnit = (z, t) => {
+    let best = null, bv = -1;
+    RIDS.forEach(r => { if (U[r].z !== z) return; if (t && !regionOk(S, t, r)) return; if (SH25[r] > bv) { bv = SH25[r]; best = r; } });
+    return best || RIDS.find(r => U[r].z === z);
+  };
+  S.bld = S.bld.filter(b => b.o !== 'gov');
+  S.bld.forEach(b => { if (REGIONS[b.r]) b.r = pickUnit(b.r, b.t); });
+  // 같은 곳으로 모인 기록은 합친다
+  const seen = {};
+  S.bld = S.bld.filter(b => { const k = b.o + '|' + b.t + '|' + b.r; if (seen[k]) { seen[k].lv += b.lv; seen[k].q = seen[k].q.concat(b.q); seen[k].qc += b.qc; seen[k].book = (seen[k].book || 0) + (b.book || 0); return false; } seen[k] = b; return true; });
+  Object.values(S.cos).forEach(C => { if (REGIONS[C.hq]) C.hq = pickUnit(C.hq); });
+  S.reg = {}; ZIDS.forEach(z => { S.reg[z] = {pop: 0, lab: 0, emp: 0, wm: 1, staff: 1, inf: 0}; });
+  void yf;
+  S.v = 2;
+  statePlan(S, true);
+}
+function saveStr(S) { const c = Object.assign({}, S); ['_sup', '_int', '_ov', '_q', '_own', '_sites'].forEach(k => delete c[k]); return JSON.stringify(c); }
 function loadStr(str) {
   const S = JSON.parse(str);
   if (!S || !S.cos || !S.cos.p) throw new Error('저장 형식이 아닙니다');
+  if (!S.v || S.v < 2) migrateV2(S);
+  setDynCx(S);
   updateMacro(S); produce(S); market(S, true);
   return S;
 }

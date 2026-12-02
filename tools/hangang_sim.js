@@ -2,7 +2,7 @@
    node tools/hangang_sim.js [씨앗] [창업 업종 trade|food|textile|build|mining] [연도 간격] */
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const dir = path.join(__dirname, '..', 'hangang', 'js');
-const files = ['mapdata.js', 'data.js', 'sim.js', 'events.js'].filter(f => fs.existsSync(path.join(dir, f)));
+const files = ['mapdata.js', 'data.js', 'sim.js', 'events.js', 'biz.js'].filter(f => fs.existsSync(path.join(dir, f)));
 const src = files.map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n;\n') + '\n;this.__api = {newGame, step, rankAll, aiMonth, fmtMoney, debtOf, equityOf, yearF, GD, BT, CT, AI_GROUPS, GOODS, regionName, estLevel, bestPM, bestRegion, resolveEvent: typeof resolveEvent === "function" ? resolveEvent : null, evView: typeof evView === "function" ? evView : null};';
 const ctx = {console, Math, JSON, Date};
 vm.createContext(ctx);
@@ -52,3 +52,4 @@ if (process.env.DIAG) {
   rows.forEach(r => console.log(r[0].padEnd(8), A.fmtMoney(r[1]).padStart(7), '공급', r[2].toFixed(0).padStart(6), '가격', r[3].toFixed(2), '최종', r[4].toFixed(0).padStart(6), '중간', r[5].toFixed(0).padStart(6), '수출', r[6].toFixed(0).padStart(6), '기타', r[7].toFixed(0).padStart(6), '수입', r[8].toFixed(0).padStart(6)));
 }
 if (process.env.LOG) S.log.filter(l => /부도|해체|분리|민영화|인수/.test(l.m)).forEach(l => console.log(Math.floor(1960 + l.t / 12) + '.' + (l.t % 12 + 1), l.m));
+if (process.env.LOG2) { const c = {}; S.log.forEach(l => { const k = l.m.split(/[:—(]/)[0].slice(0, 14); c[k] = (c[k] || 0) + 1; }); console.log(Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 25).map(x => x.join(' ')).join(' | ')); console.log('tenders', (S.tenders||[]).length, 'contracts', (S.contracts||[]).length, 'ach', Object.keys(S.ach||{}).join(',')); }

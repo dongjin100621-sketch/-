@@ -308,6 +308,7 @@ function privatizeResolve(S, q, k) {
   W.cash -= price;
   if (!W.ch.includes(q.t)) W.ch.push(q.t);
   if (q.t === 'steel') W.privSteel = true;
+  if (W.id === 'p') S.flags.privWon = 1;
   S.bld.filter(b => b.o === 'gov' && b.t === q.t).forEach(b => { b.o = W.id; b.book = price * b.lv / Math.max(1, levelsOf(S, W.id, q.t) + b.lv); });
   S.cos.gov.lost = (S.cos.gov.lost || []).concat([q.t]);
   logMsg(S, W.ai ? 'hist' : 'biz', `${q.label} 민영화: ${W.n}그룹이 ${fmtMoney(price)}에 인수했습니다.`);

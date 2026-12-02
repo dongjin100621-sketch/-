@@ -310,19 +310,20 @@ const BTYPES = [
 /* ── 창업 업종(회사 종류) ──────────────────────
    빅토리아 3의 회사 종류처럼 처음 거느리는 업종과 번영 보너스가 정해진다. */
 const CTYPES = [
-  {id: 'trade', n: '무역 상사', types: ['sundries', 'garment'], start: [['sundries', 2], ['garment', 1]], hq: 'seoul',
+  {id: 'trade', n: '무역 상사', types: ['sundries', 'garment'], start: [['sundries', 2], ['garment', 1]], hq: 'k11020',
     desc: '가발·잡화와 봉제품을 만들어 수출 길을 연다.', bonus: '번영 시: 수출 가격 +6%', fx: {exportP: 0.06}},
-  {id: 'food', n: '제당·제분', types: ['food', 'retail'], start: [['food', 3]], hq: 'busan',
+  {id: 'food', n: '제당·제분', types: ['food', 'retail'], start: [['food', 3]], hq: 'k21010',
     desc: '설탕·밀가루로 시작해 소비재와 유통을 거느린다.', bonus: '번영 시: 소비재·유통 처리량 +10%, 여론 상승', fx: {consTp: 0.1}},
-  {id: 'textile', n: '방직', types: ['spinning', 'garment'], start: [['spinning', 2], ['garment', 1]], hq: 'daegu',
+  {id: 'textile', n: '방직', types: ['spinning', 'garment'], start: [['spinning', 2], ['garment', 1]], hq: 'k22010',
     desc: '면방직에서 시작해 섬유 수출의 시대를 탄다.', bonus: '번영 시: 경공업 인건비 −12%', fx: {lightWage: -0.12}},
-  {id: 'build', n: '토건', types: ['construction', 'cement'], start: [['construction', 2]], hq: 'seoul',
+  {id: 'build', n: '토건', types: ['construction', 'cement'], start: [['construction', 2]], hq: 'k11020',
     desc: '전후 복구 공사로 시작해 도로·항만·해외 건설로 뻗는다.', bonus: '번영 시: 건설비 −15%, 공사 기간 −20%', fx: {buildCost: -0.15, buildTime: -0.2}},
-  {id: 'mining', n: '광업·운수', types: ['coalmine', 'shipping'], start: [['coalmine', 2], ['shipping', 1]], hq: 'busan',
+  {id: 'mining', n: '광업·운수', types: ['coalmine', 'shipping'], start: [['coalmine', 2], ['shipping', 1]], hq: 'k21010',
     desc: '탄광과 연안 해운으로 에너지와 물류를 쥔다.', bonus: '번영 시: 에너지 투입재 비용 −12%', fx: {energyCost: -0.12}}
 ];
 
-/* ── 지역 ───────────────────────────────────
+/* ── 권역(노동 시장 단위 40곳) ─────────────────
+   공장은 시군구(지도 자료 MAP.units 251곳)에 짓고, 일손·임금은 권역 단위로 정한다.
    pop: 인구 키프레임(만 명, 전국 합계에 맞춰 다시 비례 조정), u: 도시 등급(m 대도시·c 도시·r 농촌),
    port: 항만 규모(0~3), coast: 조선소·정유가 들어설 수 있는 해안, res: 자원, inf: 1960년 기반 시설(0~100), cx: 산업 단지 */
 const REGIONS = {
@@ -369,38 +370,58 @@ const REGIONS = {
 };
 const POP_YEARS = [1960, 1975, 1990, 2005, 2020, 2026];
 
-// 산업 단지: 지정 연도부터 해당 업종 처리량 +20%, 건설비 −10%
+// 산업 단지(시군구): 지정 연도부터 해당 업종 처리량 +20%, 건설비 −10%
 const COMPLEXES = [
-  {r: 'ulsan', y: 1962, n: '울산 특정 공업 지구', t: ['refinery', 'petrochem', 'fertilizer', 'auto', 'shipyard']},
-  {r: 'yeongdeungpo', y: 1965, n: '구로 수출 산업 단지', t: ['garment', 'sundries', 'electronics']},
-  {r: 'incheon', y: 1969, n: '부평 수출 산업 단지', t: ['garment', 'machinery', 'sundries', 'steel']},
-  {r: 'changwon', y: 1970, n: '마산 수출 자유 지역', t: ['electronics', 'sundries', 'garment']},
-  {r: 'gumi', y: 1973, n: '구미 전자 공업 단지', t: ['electronics', 'spinning', 'fab', 'display', 'phone']},
-  {r: 'pohang', y: 1973, n: '포항 철강 단지', t: ['steel', 'machinery']},
-  {r: 'changwon', y: 1974, n: '창원 기계 공업 기지', t: ['machinery', 'auto']},
-  {r: 'yeosu', y: 1974, n: '여천 석유화학 단지', t: ['refinery', 'petrochem', 'fertilizer']},
-  {r: 'geoje', y: 1974, n: '거제 조선 기지', t: ['shipyard']},
-  {r: 'daejeon', y: 1978, n: '대덕 연구 단지', t: ['pharma', 'internet', 'fab'], rnd: 0.15},
-  {r: 'ansan', y: 1977, n: '반월 공업 단지', t: ['machinery', 'petrochem', 'electronics', 'pharma']},
-  {r: 'yeongdeungpo', y: 1979, n: '여의도 금융가', t: ['finance', 'content']},
-  {r: 'gangnam', y: 1980, n: '강남 업무 지구', t: ['finance', 'retail', 'construction', 'internet']},
-  {r: 'suwon', y: 1983, n: '기흥·화성 반도체 단지', t: ['fab', 'electronics']},
-  {r: 'icheon', y: 1983, n: '이천 반도체 단지', t: ['fab']},
-  {r: 'yeosu', y: 1987, n: '광양 제철 단지', t: ['steel']},
-  {r: 'gwangju', y: 1990, n: '광주 첨단 산업 단지', t: ['electronics', 'auto']},
-  {r: 'dangjin', y: 1991, n: '대산 석유화학 단지', t: ['refinery', 'petrochem']},
-  {r: 'gunsan', y: 1995, n: '군산 국가 산업 단지', t: ['auto', 'shipyard']},
-  {r: 'mokpo', y: 1997, n: '대불 국가 산업 단지', t: ['shipyard']},
-  {r: 'cheongju', y: 1998, n: '오창 과학 산업 단지', t: ['fab', 'battery', 'display']},
-  {r: 'dangjin', y: 2004, n: '당진 철강 단지', t: ['steel']},
-  {r: 'cheonan', y: 2004, n: '탕정 디스플레이 단지', t: ['display', 'auto']},
-  {r: 'seongnam', y: 2005, n: '판교 테크노밸리', t: ['internet', 'content', 'pharma']},
-  {r: 'cheongju', y: 2008, n: '오송 생명 과학 단지', t: ['pharma']},
-  {r: 'incheon', y: 2010, n: '송도 바이오 클러스터', t: ['pharma']},
-  {r: 'pyeongtaek', y: 2015, n: '고덕 반도체 단지', t: ['fab']},
-  {r: 'sejong', y: 2012, n: '세종 행정 중심 복합 도시', t: ['internet', 'construction']},
-  {r: 'suwon', y: 2024, n: '용인 반도체 클러스터', t: ['fab']}
+  {r: 'k26020', y: 1962, n: '울산 특정 공업 지구(석유화학)', t: ['refinery', 'petrochem', 'fertilizer']},
+  {r: 'k11170', y: 1965, n: '구로 수출 산업 단지', t: ['garment', 'sundries', 'electronics']},
+  {r: 'k26040', y: 1968, n: '울산 자동차 공장 지대', t: ['auto', 'machinery']},
+  {r: 'k23060', y: 1969, n: '부평 수출 산업 단지', t: ['garment', 'machinery', 'sundries']},
+  {r: 'k38114', y: 1970, n: '마산 수출 자유 지역', t: ['electronics', 'sundries', 'garment']},
+  {r: 'k26030', y: 1972, n: '울산 미포 조선 단지', t: ['shipyard']},
+  {r: 'k37050', y: 1973, n: '구미 전자 공업 단지', t: ['electronics', 'spinning', 'fab', 'display', 'phone']},
+  {r: 'k37011', y: 1973, n: '포항 철강 단지', t: ['steel', 'machinery']},
+  {r: 'k38112', y: 1974, n: '창원 기계 공업 기지', t: ['machinery', 'auto']},
+  {r: 'k36020', y: 1974, n: '여천 석유화학 단지', t: ['refinery', 'petrochem', 'fertilizer']},
+  {r: 'k38090', y: 1974, n: '거제 조선 기지', t: ['shipyard']},
+  {r: 'k31092', y: 1977, n: '반월 공업 단지', t: ['machinery', 'petrochem', 'electronics', 'pharma']},
+  {r: 'k25040', y: 1978, n: '대덕 연구 단지', t: ['pharma', 'internet', 'fab'], rnd: 0.15},
+  {r: 'k11190', y: 1979, n: '여의도 금융가', t: ['finance', 'content']},
+  {r: 'k11230', y: 1980, n: '강남 업무 지구', t: ['finance', 'retail', 'construction', 'internet']},
+  {r: 'k31192', y: 1983, n: '기흥 반도체 단지', t: ['fab', 'electronics']},
+  {r: 'k31210', y: 1983, n: '이천 반도체 단지', t: ['fab']},
+  {r: 'k23050', y: 1985, n: '남동 공업 단지', t: ['machinery', 'electronics', 'sundries']},
+  {r: 'k36060', y: 1987, n: '광양 제철 단지', t: ['steel']},
+  {r: 'k31150', y: 1987, n: '시화 공업 단지', t: ['machinery', 'petrochem', 'electronics']},
+  {r: 'k24050', y: 1990, n: '광주 첨단 산업 단지', t: ['electronics', 'auto']},
+  {r: 'k34050', y: 1991, n: '대산 석유화학 단지', t: ['refinery', 'petrochem']},
+  {r: 'k35020', y: 1995, n: '군산 국가 산업 단지', t: ['auto', 'shipyard']},
+  {r: 'k34040', y: 1996, n: '아산 자동차 단지', t: ['auto']},
+  {r: 'k36410', y: 1997, n: '대불 국가 산업 단지', t: ['shipyard']},
+  {r: 'k33310', y: 1998, n: '오창 과학 산업 단지', t: ['fab', 'battery', 'display']},
+  {r: 'k21120', y: 1998, n: '녹산 국가 산업 단지', t: ['machinery', 'shipping', 'shipyard']},
+  {r: 'k31240', y: 2000, n: '화성 반도체 단지', t: ['fab']},
+  {r: 'k11170', y: 2000, n: '구로 디지털 단지', t: ['internet', 'content', 'electronics']},
+  {r: 'k11140', y: 2002, n: '상암 디지털 미디어 시티', t: ['content', 'internet']},
+  {r: 'k34080', y: 2004, n: '당진 철강 단지', t: ['steel']},
+  {r: 'k34040', y: 2004, n: '탕정 디스플레이 단지', t: ['display']},
+  {r: 'k31023', y: 2005, n: '판교 테크노밸리', t: ['internet', 'content', 'pharma']},
+  {r: 'k33310', y: 2008, n: '오송 생명 과학 단지', t: ['pharma']},
+  {r: 'k23040', y: 2010, n: '송도 바이오 클러스터', t: ['pharma']},
+  {r: 'k29010', y: 2012, n: '세종 행정 중심 복합 도시', t: ['internet', 'construction']},
+  {r: 'k31070', y: 2015, n: '고덕 반도체 단지', t: ['fab']},
+  {r: 'k11160', y: 2017, n: '마곡 연구 개발 단지', t: ['electronics', 'pharma', 'internet']},
+  {r: 'k35020', y: 2023, n: '새만금 이차 전지 특화 단지', t: ['battery']},
+  {r: 'k37011', y: 2023, n: '포항 이차 전지 특화 단지', t: ['battery']},
+  {r: 'k37050', y: 2023, n: '구미 반도체 특화 단지', t: ['fab']},
+  {r: 'k31191', y: 2024, n: '용인 반도체 클러스터', t: ['fab']}
 ];
+
+// 시군구별 항만 규모(0~3)와 자원. 해안 여부는 지도 자료(c)를 쓰되 아래 곳은 내륙으로 본다.
+const UNIT_PORT = {k21010: 3, k21040: 2, k21070: 2, k23010: 2, k26020: 2, k26030: 1, k37011: 2, k36020: 1, k36060: 1, k36010: 1, k35020: 1,
+  k32040: 1, k38114: 2, k38115: 1, k38090: 1, k38050: 1, k39010: 1};
+const UNIT_RES = {k32050: ['coal'], k32070: ['coal', 'limestone'], k32350: ['coal'], k32330: ['coal', 'limestone'], k37090: ['coal'], k34030: ['coal'],
+  k36370: ['coal'], k33380: ['limestone'], k33030: ['limestone'], k32040: ['limestone'], k32030: ['limestone']};
+const NOT_COAST = ['k35011', 'k22310', 'k35310', 'k36040'];
 
 // 기반 시설 사업: 그해부터 해당 지역 기반 시설 +v
 const PROJECTS = [
@@ -411,13 +432,13 @@ const PROJECTS = [
   {y: 1973, n: '호남·남해 고속도로 개통', r: ['daejeon', 'jeonju', 'gwangju', 'yeosu', 'jinju', 'changwon', 'busan'], v: 10},
   {y: 1975, n: '영동 고속도로 강릉 연장', r: ['wonju', 'gangneung', 'taebaek'], v: 8},
   {y: 1984, n: '88 올림픽 고속도로 개통', r: ['gwangju', 'namwon', 'daegu', 'jinju'], v: 6},
-  {y: 1986, n: '평택항 개항', r: ['pyeongtaek', 'dangjin'], v: 10, port: {pyeongtaek: 1}},
+  {y: 1986, n: '평택항 개항', r: ['pyeongtaek', 'dangjin'], v: 10, port: {k31070: 1}},
   {y: 1987, n: '중부 고속도로 개통', r: ['seongnam', 'icheon', 'cheongju'], v: 8},
-  {y: 1997, n: '광양항 컨테이너 부두 개장', r: ['yeosu'], v: 6, port: {yeosu: 3}},
-  {y: 2001, n: '서해안 고속도로 전 구간 개통', r: ['ansan', 'pyeongtaek', 'dangjin', 'gongju', 'gunsan', 'mokpo'], v: 10, port: {dangjin: 2}},
+  {y: 1997, n: '광양항 컨테이너 부두 개장', r: ['yeosu'], v: 6, port: {k36060: 3}},
+  {y: 2001, n: '서해안 고속도로 전 구간 개통', r: ['ansan', 'pyeongtaek', 'dangjin', 'gongju', 'gunsan', 'mokpo'], v: 10, port: {k34080: 2}},
   {y: 2001, n: '인천 국제공항 개항', r: ['incheon', 'goyang'], v: 12},
   {y: 2004, n: 'KTX 개통', r: ['seoul', 'yeongdeungpo', 'cheonan', 'daejeon', 'daegu', 'busan', 'jeonju', 'gwangju', 'mokpo'], v: 8},
-  {y: 2006, n: '부산 신항 개장', r: ['busan', 'changwon'], v: 6},
+  {y: 2006, n: '부산 신항 개장', r: ['busan', 'changwon'], v: 6, port: {k21120: 3, k38115: 2}},
   {y: 2010, n: 'KTX 경부선 2단계 개통', r: ['ulsan', 'pohang', 'yangsan'], v: 6},
   {y: 2012, n: '세종시 출범', r: ['sejong', 'daejeon', 'cheongju'], v: 10},
   {y: 2016, n: 'SRT 개통', r: ['gangnam', 'suwon', 'pyeongtaek'], v: 5},
@@ -490,30 +511,31 @@ const TRAITS = {
 /* ── 인공지능 재벌(가상) ──────────────────────
    plan: [연도, 업종] — 그해 무렵 사업 인가를 받아 진출하려 한다. agg: 부채를 지는 성향 */
 const AI_GROUPS = [
-  {id: 'baekdu', n: '백두', color: '#4f8cff', hq: 'seoul', ct: 'trade', agg: 0.9, founder: '백인수',
+  {id: 'baekdu', n: '백두', color: '#4f8cff', hq: 'k11020', ct: 'trade', agg: 0.9, founder: '백인수',
     plan: [[1960, 'sundries'], [1960, 'garment'], [1967, 'electronics'], [1975, 'retail'], [1980, 'finance'], [1983, 'fab'], [1991, 'phone'], [1995, 'display'], [2000, 'battery'], [2010, 'pharma']]},
-  {id: 'cheonghae', n: '청해', color: '#2fb8a6', hq: 'seoul', ct: 'build', agg: 1.1, founder: '정태산',
+  {id: 'cheonghae', n: '청해', color: '#2fb8a6', hq: 'k11010', ct: 'build', agg: 1.1, founder: '정태산',
     plan: [[1960, 'construction'], [1964, 'cement'], [1967, 'auto'], [1972, 'shipyard'], [1974, 'machinery'], [1980, 'steel'], [1983, 'fab'], [1986, 'retail'], [1995, 'finance']]},
-  {id: 'taebaek', n: '태백', color: '#d9893b', hq: 'busan', ct: 'mining', agg: 0.8, founder: '최광석',
+  {id: 'taebaek', n: '태백', color: '#d9893b', hq: 'k21010', ct: 'mining', agg: 0.8, founder: '최광석',
     plan: [[1960, 'coalmine'], [1960, 'shipping'], [1966, 'cement'], [1970, 'refinery'], [1974, 'petrochem'], [1980, 'fertilizer'], [1994, 'telecom'], [2001, 'battery'], [2008, 'pharma']]},
-  {id: 'nuri', n: '누리', color: '#c66bd9', hq: 'busan', ct: 'food', agg: 0.6, founder: '구명진',
+  {id: 'nuri', n: '누리', color: '#c66bd9', hq: 'k21050', ct: 'food', agg: 0.6, founder: '구명진',
     plan: [[1960, 'food'], [1960, 'retail'], [1968, 'plywood'], [1972, 'content'], [1978, 'finance'], [1984, 'pharma'], [1995, 'internet'], [2005, 'shipping']]},
-  {id: 'hwarang', n: '화랑', color: '#e0565b', hq: 'daegu', ct: 'textile', agg: 1.2, founder: '김덕만',
+  {id: 'hwarang', n: '화랑', color: '#e0565b', hq: 'k22010', ct: 'textile', agg: 1.2, founder: '김덕만',
     plan: [[1960, 'spinning'], [1960, 'garment'], [1970, 'petrochem'], [1975, 'construction'], [1977, 'machinery'], [1986, 'auto'], [1990, 'electronics'], [1994, 'finance']]},
-  {id: 'ieum', n: '이음', color: '#57c46a', hq: 'seongnam', ct: null, agg: 0.5, founder: '윤하람', from: 1999, cash: 8000,
+  {id: 'ieum', n: '이음', color: '#57c46a', hq: 'k31023', ct: null, agg: 0.5, founder: '윤하람', from: 1999, cash: 8000,
     start: [['internet', 2]], plan: [[1999, 'internet'], [2003, 'content'], [2015, 'finance'], [2018, 'retail']]},
-  {id: 'hangyeol', n: '한결', color: '#e3c440', hq: 'incheon', ct: null, agg: 0.7, founder: '서지운', from: 2002, cash: 10000,
+  {id: 'hangyeol', n: '한결', color: '#e3c440', hq: 'k23040', ct: null, agg: 0.7, founder: '서지운', from: 2002, cash: 10000,
     start: [['pharma', 2]], plan: [[2002, 'pharma']]}
 ];
 
 // 국영 기업 생산(공기업): [연도, 지역, 업종, 단계] — 해마다 그 단계까지 늘린다
 const STATE_PLAN = [
-  [1960, 'taebaek', 'coalmine', 6], [1965, 'taebaek', 'coalmine', 10], [1975, 'taebaek', 'coalmine', 14], [1988, 'taebaek', 'coalmine', 12], [1995, 'taebaek', 'coalmine', 4],
-  [1961, 'chungju', 'fertilizer', 2], [1967, 'ulsan', 'fertilizer', 3], [1975, 'yeosu', 'fertilizer', 3],
-  [1964, 'ulsan', 'refinery', 2], [1970, 'ulsan', 'refinery', 4], [1978, 'ulsan', 'refinery', 6],
-  [1960, 'incheon', 'steel', 1], [1973, 'pohang', 'steel', 4], [1977, 'pohang', 'steel', 8], [1981, 'pohang', 'steel', 12],
-  [1987, 'yeosu', 'steel', 6], [1992, 'yeosu', 'steel', 12], [1996, 'pohang', 'steel', 14],
-  [1960, 'seoul', 'telecom', 1], [1982, 'seoul', 'telecom', 4], [1987, 'busan', 'telecom', 2], [1990, 'seoul', 'telecom', 6]
+  [1960, 'k32050', 'coalmine', 4], [1960, 'k32070', 'coalmine', 2], [1965, 'k32050', 'coalmine', 6], [1965, 'k32070', 'coalmine', 4], [1975, 'k32050', 'coalmine', 8], [1975, 'k32070', 'coalmine', 6],
+  [1988, 'k32050', 'coalmine', 7], [1988, 'k32070', 'coalmine', 5], [1995, 'k32050', 'coalmine', 3], [1995, 'k32070', 'coalmine', 1],
+  [1961, 'k33020', 'fertilizer', 2], [1967, 'k26020', 'fertilizer', 3], [1975, 'k36020', 'fertilizer', 3],
+  [1964, 'k26020', 'refinery', 2], [1970, 'k26020', 'refinery', 4], [1978, 'k26020', 'refinery', 6],
+  [1960, 'k23020', 'steel', 1], [1973, 'k37011', 'steel', 4], [1977, 'k37011', 'steel', 8], [1981, 'k37011', 'steel', 12],
+  [1987, 'k36060', 'steel', 6], [1992, 'k36060', 'steel', 12], [1996, 'k37011', 'steel', 14],
+  [1960, 'k11010', 'telecom', 1], [1982, 'k11010', 'telecom', 4], [1987, 'k21050', 'telecom', 2], [1990, 'k11010', 'telecom', 6]
 ];
 
 // 인물 이름(가상)
@@ -527,4 +549,3 @@ const NAMES = {
 
 const MONTHS = ['1월', '2월', '3월', '4월', '5월', '6월', '7월', '8월', '9월', '10월', '11월', '12월'];
 
-if (typeof module !== 'undefined') module.exports = {START_YEAR, END_YEAR, B2U, MACRO, GOODS, CAT_NAME, BTYPES, CTYPES, REGIONS, POP_YEARS, COMPLEXES, PROJECTS, OVERSEAS, TECHS, TRAITS, AI_GROUPS, STATE_PLAN, NAMES, MONTHS};
