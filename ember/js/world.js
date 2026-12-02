@@ -27,28 +27,32 @@ function fbm(W, H, rng, cells, ws) {
 function quantile(arr, q) { const a = Array.from(arr).sort((x, y) => x - y); return a[Math.min(a.length - 1, Math.floor(q * a.length))]; }
 
 G.genMap = function (S) {
-  const W = S.W, H = S.H, N = W * H, rng = G.mkRng(S.seed ^ 0x5bd1e995);
-  const h = fbm(W, H, rng, [36, 18, 9, 4], [1, 0.5, 0.25, 0.12]);
-  const m = fbm(W, H, rng, [30, 14, 7], [1, 0.5, 0.25]);
+  const W = S.W, H = S.H, N = W * H, rng = G.mkRng(S.seed ^ 0x5bd1e995), k = Math.max(1, W / 100);
+  const B = G.BIOMES[S.biome || 'temperate'] || G.BIOMES.temperate;
+  const mountain = S.hill != null ? [0.05, 0.15, 0.26, 0.4][S.hill] : (S.mountain || 0.2);
+  const h = fbm(W, H, rng, [36 * k, 18 * k, 9 * k, 4], [1, 0.5, 0.25, 0.12]);
+  const m = fbm(W, H, rng, [30 * k, 14 * k, 7], [1, 0.5, 0.25]);
+  const v = fbm(W, H, rng, [22 * k, 9, 4], [1, 0.45, 0.2]);
   const cx = W / 2, cy = H / 2;
   const ms = new Float32Array(N);
-  for (let i = 0; i < N; i++) { const x = i % W, y = (i / W) | 0; ms[i] = h[i] * 0.8 + Math.hypot(x - cx, y - cy) / (W * 0.5) * 0.35; }
-  const thrM = quantile(ms, 1 - (S.mountain || 0.2));
-  const thrL = quantile(h, 0.045);
+  for (let i = 0; i < N; i++) { const x = i % W, y = (i / W) | 0; ms[i] = h[i] * 0.8 + Math.hypot(x - cx, y - cy) / (W * 0.5) * (S.hill === 3 ? 0.2 : 0.35); }
+  const thrM = quantile(ms, 1 - mountain);
+  const wetF = B.sand > 0.5 ? 0.35 : B.marsh ? 2 : B.ice ? 0.6 : 1;
+  const thrL = quantile(h, 0.045 * wetF);
   const water = new Uint8Array(N); // 1 얕음, 2 깊음
   for (let i = 0; i < N; i++) if (h[i] < thrL && ms[i] < thrM) water[i] = h[i] < thrL * 0.85 ? 2 : 1;
   // 강: 지도를 가로지르고 얕은 여울을 몇 군데 둔다
-  if (rng() < 0.6) {
-    const vert = rng() < 0.5, L = vert ? H : W, Wd = vert ? W : H;
+  if (S.river != null ? S.river : rng() < 0.6) {
+    const vert = rng() < 0.5, L = vert ? H : W, Wd = vert ? W : H, half = Math.round(2 + k);
     let c = Wd * (0.2 + rng() * 0.6), drift = 0;
-    const fords = []; for (let k = 0; k < 4; k++) fords.push(Math.floor(L * (0.1 + 0.8 * rng())));
+    const fords = []; for (let q = 0; q < 3 + Math.round(k * 2); q++) fords.push(Math.floor(L * (0.08 + 0.84 * rng())));
     for (let t = 0; t < L; t++) {
-      drift += (rng() - 0.5) * 0.5; drift = G.clamp(drift, -0.9, 0.9); c += drift; c = G.clamp(c, 4, Wd - 5);
+      drift += (rng() - 0.5) * 0.5; drift = G.clamp(drift, -0.9, 0.9); c += drift; c = G.clamp(c, half + 2, Wd - half - 3);
       const ford = fords.some(f => Math.abs(f - t) <= 1);
-      for (let d = -3; d <= 3; d++) {
+      for (let d = -half - 1; d <= half + 1; d++) {
         const u = Math.round(c + d); if (u < 0 || u >= Wd) continue;
         const i = vert ? u + t * W : t + u * W;
-        const lvl = Math.abs(d) <= 1 && !ford ? 2 : (Math.abs(d) <= 2 ? 1 : 0);
+        const lvl = Math.abs(d) < half && !ford ? 2 : (Math.abs(d) <= half ? 1 : 0);
         if (lvl > water[i]) water[i] = lvl;
       }
     }
@@ -61,43 +65,52 @@ G.genMap = function (S) {
     for (const [dx, dy] of G.N4) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; const j = nx + ny * W; if (wd[j] > wd[i] + 1) { wd[j] = wd[i] + 1; q.push(j); } }
   }
   let rockN = 0;
+  const fertDrop = B.fert || 0;
   for (let i = 0; i < N; i++) {
     if (water[i] === 2) S.terrain[i] = G.T.deep;
     else if (water[i] === 1) S.terrain[i] = G.T.shallow;
     else if (ms[i] >= thrM) { S.rock[i] = G.RK.granite; S.terrain[i] = G.T.rockfloor; rockN++; }
+    else if (B.ice && v[i] < B.ice + 0.02) S.terrain[i] = v[i] > B.ice - 0.12 ? G.T.gravel : G.T.ice;
     else if (wd[i] <= 1 && m[i] > 0.62) S.terrain[i] = G.T.marsh;
+    else if (B.marsh && m[i] > 1 - B.marsh) S.terrain[i] = v[i] < 0.5 ? G.T.marsh : G.T.mud;
+    else if (B.mud && v[i] > 1 - B.mud) S.terrain[i] = G.T.mud;
     else if (wd[i] <= 2 && m[i] < 0.58) S.terrain[i] = G.T.sand;
-    else if (ms[i] > thrM - 0.05) S.terrain[i] = G.T.gravel;
-    else if (m[i] > 0.63) S.terrain[i] = G.T.rich;
-    else S.terrain[i] = G.T.soil;
+    else if (B.sand && v[i] < B.sand) S.terrain[i] = v[i] < B.sand * 0.15 ? G.T.gravel : G.T.sand;
+    else if (ms[i] > thrM - 0.05 || (B.gravel && v[i] > 1 - B.gravel)) S.terrain[i] = G.T.gravel;
+    else if (m[i] > 0.63 + fertDrop * -1) S.terrain[i] = fertDrop < -0.1 ? G.T.soil : G.T.rich;
+    else S.terrain[i] = fertDrop < -0.2 && v[i] > 0.5 ? G.T.gravel : G.T.soil;
   }
   // 광맥
   const rockTiles = []; for (let i = 0; i < N; i++) if (S.rock[i]) rockTiles.push(i);
   const veins = [['iron', 110, 7, 13], ['silver', 380, 4, 8], ['gold', 480, 4, 7], ['mana', 420, 3, 7]];
-  for (const [k, per, lmin, lmax] of veins) {
+  for (const [kk, per, lmin, lmax] of veins) {
     const cnt = Math.max(1, Math.round(rockN / per));
-    for (let v = 0; v < cnt && rockTiles.length; v++) {
+    for (let vv = 0; vv < cnt && rockTiles.length; vv++) {
       let i = rockTiles[Math.floor(rng() * rockTiles.length)]; const len = lmin + Math.floor(rng() * (lmax - lmin + 1));
-      for (let s = 0; s < len; s++) {
-        if (S.rock[i]) S.rock[i] = G.RK[k];
+      for (let st = 0; st < len; st++) {
+        if (S.rock[i]) S.rock[i] = G.RK[kk];
         const [dx, dy] = G.N4[Math.floor(rng() * 4)]; const nx = i % W + dx, ny = ((i / W) | 0) + dy;
         if (nx >= 0 && ny >= 0 && nx < W && ny < H && S.rock[nx + ny * W]) i = nx + ny * W;
       }
     }
   }
-  // 식물
+  // 식물: 생물군계의 숲 밀도·나무 종류
+  const tw = Object.entries(B.trees || {});
+  const pickTree = () => { let r = rng(); for (const [t, w] of tw) { r -= w; if (r <= 0) return G.PL[t]; } return G.PL[tw[0][0]]; };
+  const grassP = B.ice ? 0 : B.sand > 0.5 ? 0.12 : fertDrop < -0.2 ? 0.35 : 0.6;
   for (let i = 0; i < N; i++) {
     if (S.rock[i] || water[i]) continue;
-    const t = S.terrain[i], r = rng(), forest = Math.max(0, (m[i] - 0.35) / 0.65);
-    if (t === G.T.soil || t === G.T.rich || t === G.T.gravel) {
-      const tp = (t === G.T.gravel ? 0.12 : 0.42) * forest * forest + 0.015;
-      if (r < tp) { const tr = rng(); S.plant[i] = tr < 0.45 ? G.PL.oak : tr < 0.75 ? G.PL.pine : G.PL.birch; S.growth[i] = 0.35 + rng() * 0.65; }
-      else if (r < tp + 0.009) { S.plant[i] = G.PL.berry; S.growth[i] = rng(); }
-      else if (r < tp + 0.015) { S.plant[i] = G.PL.herbw; S.growth[i] = rng(); }
-      else if (r < tp + 0.05) { S.plant[i] = G.PL.shrub; S.growth[i] = 0.5 + rng() * 0.5; }
-      else if (r < tp + 0.6) { S.plant[i] = G.PL.grass; S.growth[i] = 0.3 + rng() * 0.7; }
+    const t = S.terrain[i], r = rng(), forest = Math.max(0, (m[i] - 0.35) / 0.65) * (B.forest || 0);
+    const growable = t === G.T.soil || t === G.T.rich || t === G.T.gravel || t === G.T.mud;
+    if (growable || (t === G.T.sand && B.sand)) {
+      const tp = tw.length ? (t === G.T.gravel || t === G.T.sand ? 0.12 : 0.42) * Math.min(1.6, forest * forest) + 0.012 * Math.min(1, B.forest || 0) : 0;
+      if (r < tp) { S.plant[i] = pickTree(); S.growth[i] = 0.35 + rng() * 0.65; }
+      else if (r < tp + 0.009 * (B.berry || 0)) { S.plant[i] = G.PL.berry; S.growth[i] = rng(); }
+      else if (r < tp + 0.015 * (B.berry || 0)) { S.plant[i] = G.PL.herbw; S.growth[i] = rng(); }
+      else if (B.cactus && t === G.T.sand && r < tp + 0.02 + B.cactus) { S.plant[i] = G.PL.cactus; S.growth[i] = 0.5 + rng() * 0.5; }
+      else if (r < tp + 0.06 && grassP) { S.plant[i] = G.PL.shrub; S.growth[i] = 0.5 + rng() * 0.5; }
+      else if (r < tp + grassP && t !== G.T.sand) { S.plant[i] = G.PL.grass; S.growth[i] = 0.3 + rng() * 0.7; }
     } else if (t === G.T.marsh && r < 0.5) { S.plant[i] = G.PL.grass; S.growth[i] = 1; }
-    else if (t === G.T.sand && r < 0.03) { S.plant[i] = G.PL.shrub; S.growth[i] = 1; }
   }
   // 시작 지점: 가운데 가까이 11×11이 트인 땅
   let best = -1;
@@ -118,6 +131,45 @@ G.genMap = function (S) {
   for (let yy = -6; yy <= 6; yy++) for (let xx = -6; xx <= 6; xx++) {
     const x = sx + xx, y = sy + yy; if (!G.inb(x, y)) continue; const j = x + y * W;
     if (S.plant[j] && G.PLANT[S.plant[j]].tree && Math.hypot(xx, yy) < 5.5) { S.plant[j] = G.PL.grass; S.growth[j] = 0.6; }
+  }
+};
+
+/* 고대 유적: 돌벽 방 두세 개, 보물, 잠든 수호자 */
+G.genRuins = function () {
+  const S = G.S, W = S.W, rng = G.mkRng(S.seed ^ 0xabcdef);
+  if (rng() > 0.55) return;
+  for (let tries = 0; tries < 300; tries++) {
+    const w = 11 + Math.floor(rng() * 7), h = 9 + Math.floor(rng() * 5);
+    const x0 = 4 + Math.floor(rng() * (W - w - 8)), y0 = 4 + Math.floor(rng() * (S.H - h - 8));
+    if (Math.hypot(x0 + w / 2 - S.start % W, y0 + h / 2 - ((S.start / W) | 0)) < 24 + W * 0.08) continue;
+    let bad = 0;
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const i = x + y * W; if (S.rock[i] || G.TERRAIN[S.terrain[i]].water || !G.TERRAIN[S.terrain[i]].build) bad++; }
+    if (bad > w * h * 0.04) continue;
+    const mid = x0 + Math.floor(w / 2);
+    const doorOut = [mid - 2 + Math.floor(rng() * 4), y0 + h - 1], doorIn = [mid, y0 + 1 + Math.floor(rng() * (h - 2))];
+    const put = (k, i) => { if (G.C.bld[i]) return; const b = G.placeBp(k, i); G.completeBld(b); b.hp *= 0.6 + rng() * 0.4; b.ruin = true; };
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
+      const i = x + y * W, edge = x === x0 || y === y0 || x === x0 + w - 1 || y === y0 + h - 1;
+      if (S.rock[i]) { S.rock[i] = 0; S.terrain[i] = G.T.rockfloor; }
+      S.plant[i] = 0; S.growth[i] = 0;
+      if (!edge && x !== mid && rng() < 0.75) S.floor[i] = 2;
+      if (edge || x === mid) {
+        if ((x === doorOut[0] && y === doorOut[1]) || (x === doorIn[0] && y === doorIn[1])) put('door_wood', i);
+        else if (rng() > 0.07) put('wall_stone', i);
+      }
+    }
+    // 보물·수호자
+    const inside = []; for (let y = y0 + 1; y < y0 + h - 1; y++) for (let x = x0 + 1; x < x0 + w - 1; x++) if (x !== mid) inside.push(x + y * W);
+    const pickIn = () => inside[Math.floor(rng() * inside.length)];
+    const loot = [['gold', 80 + Math.floor(rng() * 200)], ['mana', 3 + Math.floor(rng() * 7)], ['potion', 1 + Math.floor(rng() * 2)], [G.pick(['sword', 'longbow', 'silversword', 'crossbow', 'mace'], rng), 1], [G.pick(['chain', 'ironhelm', 'gambeson', 'robe'], rng), 1], ['silver', 20 + Math.floor(rng() * 40)]];
+    for (const [it, n] of loot) G.dropItem(pickIn(), it, n, { forb: true, ruin: true });
+    const L = { id: S.nextId++, type: 'guardian', name: '고대 유적의 수호자', stage: 'sleep', at: x0 + y0 * W, members: [], n0: 0 };
+    const n = 1 + Math.floor(rng() * 3);
+    for (let g = 0; g < n; g++) { const p = G.spawnKind(rng() < 0.45 ? 'golem' : 'skeleton', 'enemy', pickIn(), { lord: L.id, dormant: true }); L.members.push(p.id); }
+    L.n0 = n; S.lords.push(L);
+    S.ruins = { x0, y0, w, h };
+    G.rebuildCaches();
+    return;
   }
 };
 
@@ -145,6 +197,7 @@ function cost(i, o) {
   if (t === G.T.deep) return o.fly ? 1 : 0;
   if (o.fly) return 1;
   let c = S.floor[i] ? 1 : 1 / G.TERRAIN[t].speed;
+  if (C.ruinSleep && o.fac === 'col') { const R = S.ruins, x = i % S.W, y = (i / S.W) | 0; if (x >= R.x0 && x < R.x0 + R.w && y >= R.y0 && y < R.y0 + R.h) c += 12; }
   const p = S.plant[i]; if (p && G.PLANT[p].tree && S.growth[i] > 0.3) c += 0.6;
   const id = C.bld[i];
   if (id) {
@@ -207,7 +260,7 @@ G.findPath = function (from, to, o) {
   const heap = new G.Heap();
   const hfun = i => { const dx = Math.abs(i % W - tx), dy = Math.abs(((i / W) | 0) - ty); return (dx + dy) + (1.4142 - 2) * Math.min(dx, dy); };
   g[from] = 0; so[from] = st; heap.push(from, hfun(from));
-  let n = 0; const max = o.max || 14000;
+  let n = 0; const max = o.max || Math.max(14000, N * 0.6);
   while (heap.size) {
     const cur = heap.pop();
     if (cl[cur] === st) continue; cl[cur] = st;
@@ -295,7 +348,7 @@ G.bpNeeds = function (b) {
 G.completeBld = function (b) {
   const S = G.S, d = G.BLD[b.t];
   if (d.layer === 'floor') {
-    S.floor[b.i] = d.floor; S.blds.delete(b.id); C.fbp[b.i] = 0; G.tileChanged(b.i, false); return;
+    S.floor[b.i] = d.floor; S.blds.delete(b.id); C.fbp[b.i] = 0; if (S.plant[b.i] && G.PLANT[S.plant[b.i]].decor) { S.plant[b.i] = 0; S.growth[b.i] = 0; } G.tileChanged(b.i, false); return;
   }
   b.bp = false; b.hp = G.maxHp(b); delete b.have; b.work = 0;
   if (d.trap) b.armed = true;
@@ -375,7 +428,7 @@ G.takeItem = function (i, n) {
   return out;
 };
 G.countItem = function (t) {
-  let n = 0; for (const it of G.S.items.values()) if (it.t === t) n += it.n;
+  let n = 0; for (const it of G.S.items.values()) if (it.t === t && !it.forb) n += it.n;
   return n;
 };
 G.countCat = function (cat) {
@@ -402,7 +455,7 @@ G.zoneOk = function (type, i) {
   const S = G.S; if (S.rock[i]) return false;
   const t = G.TERRAIN[S.terrain[i]];
   if (type === 'stock') { if (t.water) return false; const b = G.bldAt(i); return !(b && (G.BLD[b.t].wall || G.BLD[b.t].block || G.BLD[b.t].door)); }
-  if (type === 'grow') { if (!t.fert || t.water) return false; return !C.bld[i] && !S.floor[i]; }
+  if (type === 'grow') { if (t.water || (!t.fert && S.terrain[i] !== G.T.rockfloor)) return false; return !C.bld[i] && !S.floor[i]; }
   return false;
 };
 G.setZone = function (i, id) { G.S.zone[i] = id; C.zoneDirty = true; G.tileChanged(i, false); };
@@ -462,16 +515,19 @@ G.updateRooms = function () {
 G.roomAt = i => { if (C.roomDirty || !C.room) G.updateRooms(); const r = C.room[i]; return r > 0 ? C.rooms[r] : null; };
 G.indoors = i => !!G.roomAt(i);
 G.roomStats = function () {
-  for (const r of C.rooms) if (r) { r.heat = 0; r.beds = 0; r.furn = 0; r.floor = 0; }
+  for (const r of C.rooms) if (r) { r.heat = 0; r.beds = 0; r.furn = 0; r.floor = 0; r.beauty = 0; }
   for (const b of G.S.blds.values()) {
     if (b.bp) continue; const r = G.roomAt(b.i); const d = G.BLD[b.t]; if (!r) continue;
-    if (d.heat) r.heat += d.heat; if (d.bed) r.beds++; if (!d.wall && !d.door) r.furn++;
+    if (d.heat) r.heat += d.heat; if (d.bed && !b.prison) r.beds++; if (!d.wall && !d.door) r.furn++; if (d.beauty) r.beauty += d.beauty;
   }
   for (const r of C.rooms) if (r) { let f = 0; for (const i of r.cells) if (G.S.floor[i]) f++; r.floor = f / r.size; }
 };
+/* 방 품격: 바닥·가구·아름다운 것, 너무 넓으면 깎인다 */
+G.impress = r => !r ? 0 : Math.round(r.floor * 15 + Math.min(r.furn, 8) * 2 + (r.beauty || 0) * 6 - Math.max(0, r.size - 40) * 0.25);
 G.outTemp = function () {
   const S = G.S, yp = G.yearPos(), h = G.hour();
-  let t = 10 + 15 * Math.cos(2 * Math.PI * (yp - 0.375)) + 5.5 * Math.cos(2 * Math.PI * (h - 15) / 24);
+  const cl = S.clim || { t: 10, a: 15 };
+  let t = cl.t + cl.a * Math.cos(2 * Math.PI * (yp - 0.375)) + 5.5 * Math.cos(2 * Math.PI * (h - 15) / 24);
   t += (S.diffTemp || 0);
   if (S.tempMod && S.tempMod.until > S.tick) t += S.tempMod.v;
   if (S.weather.k === 'rain' || S.weather.k === 'storm') t -= 2;
@@ -500,6 +556,12 @@ G.updateOutHeat = function () {
   for (const b of G.S.blds.values()) { if (b.bp) continue; const d = G.BLD[b.t]; if (d.outheat && !G.roomAt(b.i)) C.outHeat.push({ i: b.i, v: d.outheat }); }
 };
 
+/* 그 칸에 불빛이 닿는가(횃불·모닥불 등 4칸 안) */
+G.lit = function (i) {
+  for (const b of G.S.blds.values()) { if (b.bp) continue; const d = G.BLD[b.t]; if (d.light && G.tdist(b.i, i) <= Math.min(4, d.light)) return true; }
+  return false;
+};
+
 /* ───────────── 식물 생장(매시간) ───────────── */
 G.growthRate = function (i) {
   const S = G.S, p = G.PLANT[S.plant[i]]; if (!p) return 0;
@@ -507,7 +569,8 @@ G.growthRate = function (i) {
   let tf = t < 0 ? 0 : t < 10 ? t / 10 : t > 38 ? 0 : t > 32 ? (38 - t) / 6 : 1;
   if (p.tree && !p.evergreen && G.season() === 3) tf *= 0.3;
   let fert = S.floor[i] ? 0 : G.TERRAIN[S.terrain[i]].fert;
-  if (p.crop) { if (p.poorOk) fert = Math.max(fert, 0.85); }
+  if (p.cave) return G.indoors(i) && !G.lit(i) ? Math.max(0.35, tf) * 1 / (p.grow * 24) : 0;
+  if (p.crop) { if (p.poorOk) fert = Math.max(fert, 0.85); if (p.wet && (S.terrain[i] === G.T.marsh || S.terrain[i] === G.T.mud)) fert = Math.max(fert, 1.35); }
   else if (p.tree || p.wild || p.decor) fert = Math.max(0.6, fert);
   return tf * fert / (p.grow * 24);
 };
@@ -596,7 +659,7 @@ G.deserialize = function (str) {
     else S[k] = v;
   }
   for (const p of S.pawns) { p.path = null; }
-  G.S = S; G.rebuildCaches();
+  G.S = S; if (G.migrate) G.migrate(S); G.rebuildCaches();
   return S;
 };
 })();

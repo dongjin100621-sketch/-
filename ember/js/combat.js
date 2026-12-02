@@ -14,8 +14,11 @@ G.fxBolt = function (x1, y1, x2, y2, col) { if (G.headless) return; C.fx.push({ 
 G.hostile = function (a, b) {
   if (!a || !b || a === b || a.dead || b.dead) return false;
   const fa = a.fac, fb = b.fac, hs = G.S.huntSet || {};
-  if (fa === 'enemy') return fb === 'col' || fb === 'trader' || fb === 'visitor' || (fb === 'wild' && b.angry === a.id);
-  if (fb === 'enemy') return fa === 'col' || fa === 'trader' || fa === 'visitor' || (fa === 'wild' && a.angry === b.id);
+  if (fa === 'prisoner' || fb === 'prisoner') return false;
+  if (fa === 'pet') return fb === 'enemy' || (fb === 'wild' && b.angry === a.id) || (fb === 'col' && !!hs[a.id]);
+  if (fb === 'pet') return fa === 'enemy' || (fa === 'wild' && a.angry === b.id) || (fa === 'col' && !!hs[b.id]);
+  if (fa === 'enemy') return fb === 'col' || fb === 'trader' || fb === 'visitor' || fb === 'ally' || (fb === 'wild' && b.angry === a.id);
+  if (fb === 'enemy') return fa === 'col' || fa === 'trader' || fa === 'visitor' || fa === 'ally' || (fa === 'wild' && a.angry === b.id);
   if (fa === 'wild') return a.angry === b.id || (fb === 'col' && !!hs[a.id]);
   if (fb === 'wild') return b.angry === a.id || (fa === 'col' && !!hs[b.id]);
   return false;
@@ -67,9 +70,9 @@ G.tryAttack = function (p, t) {
       const hit = 0.56 + 0.025 * G.lv(p, 'melee') + (G.trait(p, 'brawler') ? 0.2 : 0) - 0.01 * G.lv(tp, 'melee');
       if (G.chance(G.clamp(hit, 0.15, 0.97))) {
         const dmg = mw.dmg * G.rf(0.8, 1.2) * (mw.undead && G.KINDS[tp.kind].undead ? mw.undead : 1);
-        G.hurt(tp, dmg, p); G.learn(p, 'melee', 14);
+        G.hurt(tp, dmg, p, { pierce: mw.pierce || 0 }); G.learn(p, 'melee', 14);
       } else G.fxText(tp.x, tp.y - 0.6, '빗나감', '#cfcfcf');
-    } else G.hurtBld(t, mw.dmg * G.rf(0.8, 1.2) * (K.beast ? 2.5 : 1), p);
+    } else G.hurtBld(t, mw.dmg * G.rf(0.8, 1.2) * (K.golem ? 1.2 : K.beast ? 2.5 : 1), p);
     return true;
   }
   if (d > w.range) return false;
@@ -80,8 +83,8 @@ G.tryAttack = function (p, t) {
   if (G.S.weather.k === 'fog' || G.S.weather.k === 'storm') acc -= 0.08;
   const hit = G.chance(G.clamp(acc, 0.08, 0.95));
   let dmg = w.dmg * G.rf(0.85, 1.15);
-  if (w.magic) dmg *= G.traitVal(p, 'arcane', 1) * (p.armor && G.APPAREL[p.armor].arcane ? 1.15 : 1);
-  S.proj.push({ x: p.x, y: p.y - 0.25, tx, ty: ty - 0.1, src: p.id, tgt: tp ? tp.id : null, bld: tp ? null : t.id, dmg, hit, kind: w.magic ? 'fire' : (p.weapon === 'crossbow' ? 'bolt' : 'arrow'), splash: w.splash || 0, sfac: p.fac });
+  if (w.magic) dmg *= G.traitVal(p, 'arcane', 1) * (p.armor && G.APPAREL[p.armor].arcane ? 1.15 : 1) * (p.helm && G.HELM[p.helm].arcane ? G.HELM[p.helm].arcane : 1);
+  S.proj.push({ x: p.x, y: p.y - 0.25, tx, ty: ty - 0.1, src: p.id, tgt: tp ? tp.id : null, bld: tp ? null : t.id, dmg, hit, kind: w.frost ? 'frost' : w.chain ? 'storm' : w.magic ? 'fire' : p.weapon === 'sling' ? 'stone' : (p.weapon === 'crossbow' ? 'bolt' : 'arrow'), splash: w.splash || 0, frost: !!w.frost, chain: w.chain || 0, sfac: p.fac });
   p.cd = w.cd; G.learn(p, sk, 10);
   return true;
 };
@@ -94,7 +97,19 @@ G.tickProjectiles = function () {
     if (d > v) { pr.x += dx / d * v; pr.y += dy / d * v; out.push(pr); continue; }
     const src = G.pawn(pr.src) || { id: pr.src, name: '', fac: pr.sfac, kind: 'human' };
     if (pr.hit) {
-      if (t) G.hurt(t, pr.dmg, src);
+      if (t) {
+        G.hurt(t, pr.dmg, src);
+        if (pr.frost && !t.dead) { t.slowUntil = S.tick + G.TPH * 2; G.fxBurst(t.x, t.y, '#9ad8ff'); }
+        if (pr.chain) {
+          let last = t; const hitSet = new Set([t.id]);
+          for (let c = 0; c < pr.chain; c++) {
+            let nb = null, bd = 3.5;
+            for (const o of S.pawns) { if (o.dead || o.down || hitSet.has(o.id) || !G.hostile(src, o)) continue; const d = Math.hypot(o.x - last.x, o.y - last.y); if (d < bd) { bd = d; nb = o; } }
+            if (!nb) break;
+            G.fxBolt(last.x, last.y - 0.3, nb.x, nb.y - 0.3, '#f8f0a0'); G.hurt(nb, pr.dmg * 0.6, src); hitSet.add(nb.id); last = nb;
+          }
+        }
+      }
       else if (pr.bld) { const b = S.blds.get(pr.bld); if (b) G.hurtBld(b, pr.dmg, src); }
     } else G.fxText(pr.tx, pr.ty - 0.5, '빗나감', '#cfcfcf');
     if (pr.splash) {
@@ -160,9 +175,18 @@ G.setDraft = function (p, on) {
 /* ───────────── 적 ───────────── */
 function pickTarget(p) {
   const S = G.S; let best = null, bd = 1e9;
+  const L = p.lord && S.lords.find(l => l.id === p.lord);
+  if (L && L.type === 'guardian' && S.ruins) {
+    const R = S.ruins, cx = R.x0 + R.w / 2, cy = R.y0 + R.h / 2;
+    for (const o of S.pawns) {
+      if (o.dead || o.down || !G.hostile(p, o) || Math.hypot(o.x - cx, o.y - cy) > 22) continue;
+      const d = Math.hypot(o.x - p.x, o.y - p.y); if (d < bd) { bd = d; best = o; }
+    }
+    return best ? { pid: best.id } : { home: Math.floor(cx) + Math.floor(cy) * S.W };
+  }
   for (const o of S.pawns) {
     if (o.dead || o.down || !G.hostile(p, o) || o.carriedBy) continue;
-    let d = Math.hypot(o.x - p.x, o.y - p.y); if (o.fac !== 'col') d += 8;
+    let d = Math.hypot(o.x - p.x, o.y - p.y); if (o.fac !== 'col') d += o.fac === 'pet' ? 4 : 8;
     if (d < bd) { bd = d; best = o; }
   }
   if (best) return { pid: best.id };
@@ -189,6 +213,14 @@ G.tickHostile = function (p) {
   if (p.down) return;
   if (p.cd > 0) p.cd--; if (p.bcd > 0) p.bcd--;
   const L = p.lord ? S.lords.find(l => l.id === p.lord) : null;
+  if (p.dormant) {
+    if ((S.tick + p.id) % 30 === 0 || p.hitBy) {
+      const R = S.ruins, inR = c => R && c.x >= R.x0 + 0.5 && c.x <= R.x0 + R.w - 1.5 && c.y >= R.y0 + 0.5 && c.y <= R.y0 + R.h - 1.5;
+      const near = G.colonists().find(c => !c.down && (R ? inR(c) : Math.hypot(c.x - p.x, c.y - p.y) < 4 && G.los(G.ptile(c), G.ptile(p))));
+      if (near || p.hitBy) G.wakeGuardians(L || { members: [p.id] });
+    }
+    return;
+  }
   if (p.flee || (L && L.stage === 'flee')) { G.leaveMap(p); return; }
   if (L && L.stage === 'stage') {
     if (!p.job || p.job.type !== 'wander') { const x = (L.at % S.W) + G.ri(-3, 3), y = ((L.at / S.W) | 0) + G.ri(-3, 3); if (G.inb(x, y) && G.walkable(x + y * S.W)) p.job = { type: 'wander', to: x + y * S.W, s: 0 }; }
@@ -204,6 +236,15 @@ G.tickHostile = function (p) {
   }
   if (!p.tgt || S.tick >= (p.retgt || 0)) { p.retgt = S.tick + 60 + (p.id % 25); p.tgt = pickTarget(p); p.path = null; }
   const tg = p.tgt; if (!tg) { G.leaveMap(p); return; }
+  if (tg.home != null) {
+    const r = G.goTo(p, tg.home, { adj: true, lazy: true, bash: true });
+    if (r && r.bash) { G.tryAttack(p, r.bash); return; }
+    if (r === 1 || r === -1 || Math.hypot(tg.home % S.W - p.x, ((tg.home / S.W) | 0) - p.y) < 3) {
+      p.dormant = true; p.tgt = null; p.path = null;
+      if (L && L.members.every(id => { const o = S.pawns.find(q => q.id === id); return !o || o.dead || o.dormant || o.down; })) L.stage = 'sleep';
+    }
+    return;
+  }
   let ti, tp = null, tb = null;
   if (tg.pid) { tp = G.pawn(tg.pid); if (!tp || tp.down) { p.tgt = null; return; } ti = G.ptile(tp); }
   else { tb = S.blds.get(tg.bid); if (!tb || tb.bp) { p.tgt = null; return; } ti = tb.i; }
@@ -213,6 +254,37 @@ G.tickHostile = function (p) {
   const r = G.goTo(p, ti, o);
   if (r && r.bash) { G.tryAttack(p, r.bash); return; }
   if (r === -1) { p.tgt = null; p.retgt = S.tick + 30; }
+};
+
+G.wakeGuardians = function (L) {
+  const S = G.S; let n = 0;
+  for (const id of L.members) { const o = S.pawns.find(q => q.id === id); if (o && o.dormant) { o.dormant = false; n++; } }
+  if (L.stage === 'sleep') { L.stage = 'assault'; G.letter({ title: '수호자가 깨어났다', kind: 'danger', danger: true, at: L.at, text: `고대 유적에 잠들어 있던 수호자 ${n}기가 깨어났습니다! 침입자를 쫓아옵니다.` }); }
+};
+
+/* ───────────── 길들인 동물 ───────────── */
+G.tickPet = function (p) {
+  const S = G.S, K = G.KINDS[p.kind];
+  if (p.down) return;
+  if (p.cd > 0) p.cd--;
+  // 산물
+  if (K.prod) {
+    p.prodT = (p.prodT || 0) + 1;
+    if (p.prodT >= K.prod.days * G.DAY) { p.prodT = 0; G.dropItem(G.ptile(p), K.prod.t, Math.round(K.prod.n * (S.research.done.husbandry ? 1.3 : 1))); }
+  }
+  // 경비: 가까운 적에게 덤빈다
+  if (K.guard && (S.tick + p.id) % 20 === 0) { const o = G.nearestHostile(p, 9, true); p.gtgt = o ? o.id : null; }
+  const t = p.gtgt && G.pawn(p.gtgt);
+  if (t && !t.down) { if (G.inRange(p, t)) { G.tryAttack(p, t); return; } const r = G.goTo(p, G.ptile(t), { adj: true, lazy: true }); if (r === -1) p.gtgt = null; return; }
+  if (p.hitBy && S.tick - p.hitT < 60) { const a = G.pawn(p.hitBy); if (a && G.hostile(p, a) && G.inRange(p, a)) { G.tryAttack(p, a); return; } }
+  if (!p.job) {
+    if (G.chance(0.006)) {
+      const c = G.colonyCenter(), W = S.W;
+      for (let k = 0; k < 8; k++) { const x = c % W + G.ri(-10, 10), y = ((c / W) | 0) + G.ri(-10, 10); if (G.inb(x, y) && G.standable(x + y * W) && G.reachable(G.ptile(p), x + y * W)) { p.job = { type: 'wander', to: x + y * W, s: 0 }; break; } }
+    }
+    return;
+  }
+  const r = G.JOBS.wander(p, p.job); if (r !== undefined) p.job = null;
 };
 
 /* ───────────── 야생동물 ───────────── */
@@ -257,6 +329,11 @@ G.tickVisitor = function (p) {
   if (p.down) return;
   if (p.cd > 0) p.cd--;
   if (!L || L.stage === 'leave') { G.leaveMap(p); return; }
+  if (p.fac === 'ally') {
+    if ((G.S.tick + p.id) % 20 === 0) { const t = G.nearestHostile(p, 30, false); p.atgt = t ? t.id : null; }
+    const t = p.atgt && G.pawn(p.atgt);
+    if (t && !t.down) { if (G.inRange(p, t)) { G.tryAttack(p, t); return; } const w = G.weaponOf(p); const r = G.goTo(p, G.ptile(t), w.melee ? { adj: true, lazy: true } : { range: w.range * 0.85, los: true, lazy: true }); if (r === -1) p.atgt = null; return; }
+  }
   const o = G.nearestHostile(p, 1.55, false); if (o) { G.tryAttack(p, o); return; }
   if (!p.job) {
     const W = S.W, x = (L.at % W) + G.ri(-4, 4), y = ((L.at / W) | 0) + G.ri(-4, 4);
@@ -278,13 +355,13 @@ G.tickTurrets = function () {
       let best = null, bd = d.turret.range;
       for (const o of S.pawns) {
         if (o.dead || o.down || !(o.fac === 'enemy' || (o.fac === 'wild' && o.angry))) continue;
-        const dd = Math.hypot(o.x - bx, o.y - by); if (dd > bd) continue;
+        const dd = Math.hypot(o.x - bx, o.y - by); if (dd > bd || dd < (d.turret.min || 0)) continue;
         if (!G.los(b.i, G.ptile(o))) continue; best = o; bd = dd;
       }
       if (!best) { b.cd = 15; continue; }
       const dmg = d.turret.dmg * G.rf(0.8, 1.2) * (G.KINDS[best.kind].undead ? d.turret.undead : 1);
-      G.fxBolt(bx, by - 0.5, best.x, best.y - 0.2, '#9fe0ff');
-      G.hurt(best, dmg, fake, { noArmor: true });
+      if (d.turret.proj) S.proj.push({ x: bx, y: by - 0.6, tx: best.x, ty: best.y, src: -1, tgt: best.id, dmg, hit: G.chance(0.75 - bd * 0.01), kind: 'bolt', sfac: 'col' });
+      else { G.fxBolt(bx, by - 0.5, best.x, best.y - 0.2, '#9fe0ff'); G.hurt(best, dmg, fake, { noArmor: true }); }
       b.cd = d.turret.cd;
     } else if (d.trap && !b.armed && S.tick >= (b.rearm || 0)) b.armed = true;
   }

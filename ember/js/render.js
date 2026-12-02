@@ -140,6 +140,14 @@ function bldSprite(k) {
       case 'barricade': x.fillStyle = dk; x.fillRect(4, 36, 56, 6); for (let a = 0; a < 6; a++) { x.fillStyle = a % 2 ? '#8a6238' : '#9a7244'; x.beginPath(); const bx = 8 + a * 10; x.moveTo(bx - 5, 52); x.lineTo(bx - 5, 18); x.lineTo(bx, 10); x.lineTo(bx + 5, 18); x.lineTo(bx + 5, 52); x.fill(); } x.fillStyle = dk; x.fillRect(4, 24, 56, 5); break;
       case 'ward': ell(x, 32, 56, 18, 6, 'rgba(0,0,0,0.35)'); x.fillStyle = '#8a8680'; x.beginPath(); x.moveTo(20, 56); x.lineTo(24, 10); x.lineTo(32, 2); x.lineTo(40, 10); x.lineTo(44, 56); x.fill(); x.fillStyle = '#a8a49c'; x.beginPath(); x.moveTo(20, 56); x.lineTo(24, 10); x.lineTo(32, 2); x.lineTo(30, 56); x.fill(); x.strokeStyle = '#8fe3ff'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(32, 16); x.lineTo(28, 26); x.lineTo(36, 30); x.lineTo(30, 42); x.stroke(); break;
       case 'beacon': x.fillStyle = '#7a766e'; x.fillRect(10, 20, 44, 40); x.fillStyle = '#9a968e'; for (let a = 0; a < 4; a++) for (let b = 0; b < 3; b++) x.fillRect(12 + b * 14 + (a % 2) * 6, 22 + a * 9, 12, 7); x.fillStyle = '#5a5650'; x.fillRect(6, 14, 52, 8); x.fillStyle = '#3a2a20'; x.fillRect(20, 4, 24, 12); break;
+      case 'medbed': rr(x, 10, 4, 44, 56, 5); x.fillStyle = '#8a8c92'; x.fill(); rr(x, 13, 7, 38, 50, 4); x.fillStyle = '#f4f4f0'; x.fill(); rr(x, 16, 10, 32, 12, 4); x.fillStyle = '#ffffff'; x.fill(); rr(x, 13, 24, 38, 33, 3); x.fillStyle = '#e8eef4'; x.fill(); x.fillStyle = '#d83a3a'; x.fillRect(29, 31, 6, 18); x.fillRect(23, 37, 18, 6); break;
+      case 'statue': ell(x, 32, 56, 20, 6, 'rgba(0,0,0,0.3)'); x.fillStyle = '#8a8680'; x.fillRect(16, 42, 32, 14); x.fillStyle = '#a8a49c'; x.fillRect(16, 42, 32, 4); circ(x, 32, 14, 7, '#c8c4bc'); rr(x, 24, 20, 16, 22, 5); x.fillStyle = '#c0bcb4'; x.fill(); x.strokeStyle = '#c0bcb4'; x.lineWidth = 5; x.lineCap = 'round'; x.beginPath(); x.moveTo(25, 24); x.lineTo(16, 12); x.moveTo(39, 24); x.lineTo(44, 34); x.stroke(); break;
+      case 'planter': x.fillStyle = '#9a5a3a'; x.beginPath(); x.moveTo(18, 38); x.lineTo(46, 38); x.lineTo(42, 56); x.lineTo(22, 56); x.fill(); x.fillStyle = '#7a4428'; x.fillRect(16, 36, 32, 5); for (const [bx, by, r] of [[32, 26, 11], [22, 30, 8], [42, 30, 8], [32, 18, 7]]) circ(x, bx, by, r, '#4f8a3a'); circ(x, 28, 22, 3, '#e8c8e0'); circ(x, 38, 27, 3, '#f0e070'); break;
+      case 'banner': x.fillStyle = '#5a3d22'; x.fillRect(29, 6, 5, 52); x.fillStyle = '#b8302a'; x.beginPath(); x.moveTo(34, 8); x.lineTo(54, 8); x.lineTo(54, 34); x.lineTo(44, 28); x.lineTo(34, 34); x.fill(); x.fillStyle = '#e8b84c'; circ(x, 44, 18, 4, '#e8b84c'); ell(x, 32, 58, 8, 3, 'rgba(0,0,0,0.3)'); break;
+      case 'manalamp': ell(x, 32, 58, 10, 3, 'rgba(0,0,0,0.3)'); x.fillStyle = '#8a8680'; x.fillRect(27, 24, 10, 34); x.fillStyle = '#a8a49c'; x.fillRect(23, 20, 18, 6); circ(x, 32, 13, 9, 'rgba(140,220,255,0.35)'); x.fillStyle = '#7ad8ff'; x.beginPath(); x.moveTo(32, 4); x.lineTo(38, 13); x.lineTo(32, 20); x.lineTo(26, 13); x.fill(); break;
+      case 'ballista': ell(x, 32, 56, 22, 6, 'rgba(0,0,0,0.3)'); x.fillStyle = '#6a4a2a'; x.fillRect(14, 40, 36, 10); x.fillRect(29, 16, 6, 30); x.strokeStyle = '#5a3a22'; x.lineWidth = 5; x.beginPath(); x.arc(32, 30, 22, -2.6, -0.54); x.stroke(); x.strokeStyle = '#d8d0c0'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(32 + Math.cos(-2.6) * 22, 30 + Math.sin(-2.6) * 22); x.lineTo(32, 26); x.lineTo(32 + Math.cos(-0.54) * 22, 30 + Math.sin(-0.54) * 22); x.stroke(); x.fillStyle = '#c8ccd4'; x.beginPath(); x.moveTo(32, 4); x.lineTo(36, 12); x.lineTo(28, 12); x.fill(); break;
+      case 'fence': x.fillStyle = '#7a5a34'; for (const bx of [8, 30, 52]) x.fillRect(bx - 3, 18, 6, 34); x.fillStyle = '#8a6a40'; x.fillRect(4, 24, 56, 5); x.fillRect(4, 38, 56, 5); break;
+      case 'pyre': for (let a = 0; a < 4; a++) { rr(x, 10 + (a % 2) * 4, 22 + a * 8, 44 - (a % 2) * 8, 8, 3); x.fillStyle = a % 2 ? '#7a5030' : '#8a6038'; x.fill(); } x.fillStyle = '#3a2a20'; x.fillRect(14, 50, 36, 6); break;
       default: rr(x, 8, 8, 48, 48, 4); x.fillStyle = wood; x.fill();
     }
   });
@@ -171,16 +179,36 @@ function doorSprite(k, open) {
   });
 }
 
+function outline(c, w, col) {
+  w = w || 2.2; col = col || 'rgba(24,17,11,0.95)';
+  const sil = mk(c.width, c.height, s => { s.drawImage(c, 0, 0); s.globalCompositeOperation = 'source-in'; s.fillStyle = col; s.fillRect(0, 0, c.width, c.height); });
+  return mk(c.width, c.height, x => { for (const [dx, dy] of [[w, 0], [-w, 0], [0, w], [0, -w], [w * 0.7, w * 0.7], [-w * 0.7, w * 0.7], [w * 0.7, -w * 0.7], [-w * 0.7, -w * 0.7]]) x.drawImage(sil, dx, dy); x.drawImage(c, 0, 0); });
+}
+R.outline = outline;
+function wallTex(k, face) {
+  return mk(U, U, (x) => {
+    if (k === 'wall_wood') {
+      for (let a = 0; a < 4; a++) { x.fillStyle = face ? (a % 2 ? '#5a3c22' : '#4e3420') : (a % 2 ? '#a07a4c' : '#93693f'); x.fillRect(a * 16, 0, 16, 64); x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect(a * 16 + 15, 0, 1.5, 64); }
+      if (!face) { x.fillStyle = 'rgba(0,0,0,0.12)'; for (let a = 0; a < 4; a++) x.fillRect(a * 16 + 4, 20 + (a * 13) % 28, 6, 2); }
+    } else if (face) {
+      x.fillStyle = '#55524d'; x.fillRect(0, 0, 64, 64);
+      for (let a = 0; a < 8; a++) for (let b = 0; b < 3; b++) { x.fillStyle = (a + b) % 2 ? '#625e58' : '#4e4b46'; x.fillRect(b * 22 + (a % 2) * 11 - 11 + 1, a * 8 + 1, 20, 6.5); }
+    } else {
+      const g = x.createLinearGradient(0, 0, 64, 64); g.addColorStop(0, '#c4c0b6'); g.addColorStop(1, '#a8a49b'); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+      x.fillStyle = 'rgba(0,0,0,0.07)'; for (let a = 0; a < 6; a++) x.fillRect((a * 23) % 56, (a * 37) % 56, 9, 3);
+    }
+  });
+}
 R.buildSprites = function () {
   const s = R.spr;
-  for (const p of G.PLANT) if (p) s['p_' + p.k] = plantSprite(p.k);
+  for (const p of G.PLANT) if (p) { const sp = plantSprite(p.k); s['p_' + p.k] = p.k === 'grass' ? sp : outline(sp, p.tree ? 2.6 : 1.8); }
   s.berryRipe = mk(64, 64, x => { x.drawImage(s.p_berry, 0, 0); berryDots(x); });
-  for (const k in G.ITEM) s['i_' + k] = itemSprite(k);
+  for (const k in G.ITEM) s['i_' + k] = outline(itemSprite(k), 2);
   for (const k in G.BLD) {
     const d = G.BLD[k];
-    if (d.wall) { s['w_' + k] = wallSprite(k, true); s['wt_' + k] = wallSprite(k, false); }
+    if (d.wall) { s['w_' + k] = wallSprite(k, true); s['wt_' + k] = wallTex(k, false); s['wf_' + k] = wallTex(k, true); }
     else if (d.door) { s['d_' + k] = doorSprite(k, false); s['do_' + k] = doorSprite(k, true); }
-    else if (d.layer !== 'floor') s['b_' + k] = bldSprite(k);
+    else if (d.layer !== 'floor') s['b_' + k] = outline(bldSprite(k), 2.2);
   }
   s.graveFull = mk(64, 64, x => { x.drawImage(s.b_grave, 0, 0); x.fillStyle = '#8a8680'; rr(x, 24, 8, 16, 26, 7); x.fill(); x.fillStyle = '#a09c94'; x.fillRect(28, 16, 8, 2); x.fillRect(31, 12, 2, 10); });
   s.floor_wood = mk(64, 64, x => { for (let a = 0; a < 4; a++) { x.fillStyle = ['#8f6c46', '#86643f', '#94714a', '#8a6842'][a]; x.fillRect(0, a * 16, 64, 16); x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect(0, a * 16 + 15, 64, 1.5); x.fillRect(((a * 23) % 48) + 8, a * 16, 1.5, 16); } });
@@ -188,48 +216,85 @@ R.buildSprites = function () {
 };
 
 /* ───────────── 지형 조각 ───────────── */
-const RANK = [6, 7, 5, 3, 2, 1, 0, 4];
-function drawTerrainTile(x, S, i, px, py, s) {
-  const t = S.terrain[i], T = G.TERRAIN[t], W = S.W, tx = i % W, ty = (i / W) | 0;
-  const h1 = hash(i, 1), h2 = hash(i, 2);
-  const sm = (Math.sin(tx * 0.31 + ty * 0.17) + Math.sin(ty * 0.29 - tx * 0.11) + Math.sin((tx + ty) * 0.53 + 1.7)) / 3;
-  x.fillStyle = shade(T.col, sm * 0.05 + (h1 - 0.5) * 0.012); x.fillRect(px, py, s, s);
-  // 이웃 지형이 번져 들어오게
-  for (const [dx, dy] of G.N4) {
-    const nx = tx + dx, ny = ty + dy; if (!G.inb(nx, ny)) continue;
-    const nt = S.terrain[nx + ny * W]; if (nt === t || RANK[nt] <= RANK[t] || S.rock[nx + ny * W]) continue;
-    const g = x.createLinearGradient(px + (dx > 0 ? s : 0), py + (dy > 0 ? s : 0), px + (dx > 0 ? s * 0.55 : dx < 0 ? s * 0.45 : 0), py + (dy > 0 ? s * 0.55 : dy < 0 ? s * 0.45 : 0));
-    g.addColorStop(0, G.TERRAIN[nt].col); g.addColorStop(1, 'rgba(0,0,0,0)');
-    if (dx === 0) { const gg = x.createLinearGradient(0, py + (dy > 0 ? s : 0), 0, py + (dy > 0 ? s * 0.6 : s * 0.4)); gg.addColorStop(0, G.TERRAIN[nt].col); gg.addColorStop(1, hexA(G.TERRAIN[nt].col, 0)); x.fillStyle = gg; }
-    else { const gg = x.createLinearGradient(px + (dx > 0 ? s : 0), 0, px + (dx > 0 ? s * 0.6 : s * 0.4), 0); gg.addColorStop(0, G.TERRAIN[nt].col); gg.addColorStop(1, hexA(G.TERRAIN[nt].col, 0)); x.fillStyle = gg; }
-    x.fillRect(px, py, s, s);
+const RANK = [6, 7, 5, 3, 2, 1, 0, 4, 4.5, 2.5];
+const TEX = { soil: [0.16, 0.07], rich: [0.14, 0.06], gravel: [0.1, 0.2], sand: [0.07, 0.07], marsh: [0.16, 0.08], shallow: [0.06, 0.03], deep: [0.05, 0.02], rockfloor: [0.1, 0.14], ice: [0.05, 0.04], mud: [0.14, 0.08] };
+let NT = null;
+function noiseTex() {
+  if (NT) return NT;
+  const N = 256; NT = new Float32Array(N * N); const rng = G.mkRng(4242);
+  const oct = (cell, amp) => {
+    const g = cell, L = new Float32Array(g * g); for (let k = 0; k < L.length; k++) L[k] = rng();
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const fx = x * g / N, fy = y * g / N, ix = Math.floor(fx), iy = Math.floor(fy);
+      let tx = fx - ix, ty = fy - iy; tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
+      const a0 = L[(ix % g) + (iy % g) * g], b0 = L[((ix + 1) % g) + (iy % g) * g], c0 = L[(ix % g) + ((iy + 1) % g) * g], d0 = L[((ix + 1) % g) + ((iy + 1) % g) * g];
+      NT[x + y * N] += ((a0 + (b0 - a0) * tx) * (1 - ty) + (c0 + (d0 - c0) * tx) * ty) * amp;
+    }
+  };
+  oct(8, 0.5); oct(32, 0.3); oct(128, 0.2);
+  return NT;
+}
+const nt = (x, y) => NT[((y & 255) << 8) | (x & 255)];
+let TRGB = null;
+function terrRGB() { if (!TRGB) TRGB = G.TERRAIN.map(t => hexRgb(t.col)); return TRGB; }
+function paintChunk(x, S, cx, cy) {
+  noiseTex(); terrRGB();
+  const CH = R.CH, RES = R.RES, Wp = CH * RES, img = x.createImageData(Wp, Wp), D = img.data, W = S.W, H = S.H;
+  const OLc = [30, 26, 22];
+  for (let ty0 = 0; ty0 < CH; ty0++) for (let tx0 = 0; tx0 < CH; tx0++) {
+    const tx = cx * CH + tx0, ty = cy * CH + ty0;
+    if (!G.inb(tx, ty)) { for (let py = 0; py < RES; py++) for (let px = 0; px < RES; px++) { const o = ((ty0 * RES + py) * Wp + tx0 * RES + px) * 4; D[o] = 12; D[o + 1] = 13; D[o + 2] = 16; D[o + 3] = 255; } continue; }
+    const i = tx + ty * W, t = S.terrain[i], rk = S.rock[i];
+    const nb = [ty > 0 ? i - W : -1, ty < H - 1 ? i + W : -1, tx > 0 ? i - 1 : -1, tx < W - 1 ? i + 1 : -1]; // 북 남 서 동
+    const nT = nb.map(j => j < 0 ? t : S.terrain[j]), nR = nb.map(j => j < 0 ? 1 : S.rock[j]);
+    const T = G.TERRAIN[t];
+    if (rk) {
+      const rc = hexRgb(G.ROCK[rk].col), top = [rc[0] * 0.82, rc[1] * 0.82, rc[2] * 0.84], face = [rc[0] * 0.55, rc[1] * 0.53, rc[2] * 0.52];
+      for (let py = 0; py < RES; py++) for (let px = 0; px < RES; px++) {
+        const wx = tx * RES + px, wy = ty * RES + py, fx = (px + 0.5) / RES, fy = (py + 0.5) / RES;
+        const n1 = nt(wx >> 1, wy >> 1), n2 = nt(wx * 3 + 11, wy * 3 + 7);
+        const j = 0.06 + n2 * 0.1;
+        const n3 = nt(wx * 7 + 3, wy * 7 + 41);
+        let c = top, f = 0.78 + n1 * 0.44 + (n2 - 0.5) * 0.16 + (n3 > 0.8 ? -0.12 : 0);
+        const faceH = !nR[1] ? 0.3 : 0;
+        if (faceH && fy > 1 - faceH) { c = face; f = 0.8 + (fy - (1 - faceH)) * 0.6 + (n2 - 0.5) * 0.2; if (fy < 1 - faceH + 0.05) c = OLc; }
+        else if ((!nR[0] && fy < j) || (!nR[2] && fx < j) || (!nR[3] && fx > 1 - j) || (!nR[1] && fy > 1 - faceH - j && !faceH)) { c = OLc; f = 1; }
+        const o = ((ty0 * RES + py) * Wp + tx0 * RES + px) * 4;
+        D[o] = Math.min(255, c[0] * f); D[o + 1] = Math.min(255, c[1] * f); D[o + 2] = Math.min(255, c[2] * f); D[o + 3] = 255;
+      }
+      continue;
+    }
+    for (let py = 0; py < RES; py++) for (let px = 0; px < RES; px++) {
+      const wx = tx * RES + px, wy = ty * RES + py, fx = (px + 0.5) / RES, fy = (py + 0.5) / RES;
+      let tt = t;
+      const nb2 = nt(wx * 2 + 91, wy * 2 + 33);
+      let bestR = RANK[t];
+      for (let d = 0; d < 4; d++) {
+        const o2 = nT[d]; if (o2 === t || nR[d] || RANK[o2] <= bestR) continue;
+        const dist = d === 0 ? fy : d === 1 ? 1 - fy : d === 2 ? fx : 1 - fx;
+        if (dist < 0.42 * (0.25 + 0.75 * nb2)) { tt = o2; bestR = RANK[o2]; }
+      }
+      const c = TRGB[tt], tex = TEX[G.TERRAIN[tt].k] || [0.1, 0.06];
+      const n1 = nt(wx >> 1, wy >> 1), n2 = nt(wx * 3 + 17, wy * 3 + 5);
+      let f = 1 + (n1 - 0.5) * tex[0] * 2 + (n2 - 0.5) * tex[1] * 2;
+      if (G.TERRAIN[tt].water) f += Math.sin((wx + wy * 0.6) * 0.18 + n1 * 6) * 0.025;
+      // 절벽·벽 그림자(북쪽·서쪽에 바위)
+      if (nR[0] && fy < 0.34) f *= 0.62 + fy * 1.1;
+      if (nR[2] && fx < 0.2) f *= 0.78 + fx * 1.1;
+      const o = ((ty0 * RES + py) * Wp + tx0 * RES + px) * 4;
+      D[o] = Math.min(255, c[0] * f); D[o + 1] = Math.min(255, c[1] * f); D[o + 2] = Math.min(255, c[2] * f); D[o + 3] = 255;
+    }
   }
-  // 무늬
-  const n = 3 + Math.floor(h2 * 4);
-  for (let k = 0; k < n; k++) {
-    const a = hash(i, 10 + k), b = hash(i, 20 + k), c = hash(i, 30 + k);
-    x.fillStyle = c < 0.5 ? shade(T.col, -0.12) : shade(T.col, 0.1);
-    if (T.water) { x.fillStyle = 'rgba(255,255,255,0.10)'; x.fillRect(px + a * s * 0.8, py + b * s, s * 0.22, 1.2); }
-    else x.fillRect(px + a * (s - 3), py + b * (s - 3), 2 + c * 2, 2 + c * 2);
-  }
-  if (t === G.T.gravel) for (let k = 0; k < 4; k++) { x.fillStyle = '#9a9488'; x.beginPath(); x.arc(px + hash(i, 40 + k) * s, py + hash(i, 50 + k) * s, 1.6, 0, 7); x.fill(); }
+  x.putImageData(img, 0, 0);
 }
 function hexA(h, a) { const [r, g, b] = hexRgb(h); return `rgba(${r},${g},${b},${a})`; }
-function drawRockTile(x, S, i, px, py, s) {
-  const rk = G.ROCK[S.rock[i]], W = S.W, ty = (i / W) | 0;
-  const below = ty + 1 < S.H ? S.rock[i + W] : 1;
-  const top = below ? s : s * 0.72;
-  const h1 = hash(i, 3);
-  x.fillStyle = shade(rk.col, -0.05 + h1 * 0.1); x.fillRect(px, py, s, top);
-  for (let k = 0; k < 4; k++) { x.fillStyle = k % 2 ? shade(rk.col, 0.12) : shade(rk.col, -0.12); x.fillRect(px + hash(i, 60 + k) * (s - 6), py + hash(i, 70 + k) * (top - 5), 5, 3); }
-  if (!below) { x.fillStyle = shade(rk.col, -0.38); x.fillRect(px, py + top, s, s - top); x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect(px, py + top, s, 2); }
-  if (ty > 0 && !S.rock[i - W]) { x.fillStyle = 'rgba(255,255,255,0.12)'; x.fillRect(px, py, s, 2); }
-  if (rk.ore) {
-    for (let k = 0; k < 5; k++) {
-      const ox = px + 4 + hash(i, 80 + k) * (s - 10), oy = py + 3 + hash(i, 90 + k) * (top - 9);
-      x.fillStyle = rk.ore; x.beginPath(); x.moveTo(ox, oy + 4); x.lineTo(ox + 3, oy); x.lineTo(ox + 6, oy + 4); x.lineTo(ox + 3, oy + 6); x.fill();
-      x.fillStyle = 'rgba(255,255,255,0.5)'; x.fillRect(ox + 2, oy + 1, 1.5, 1.5);
-    }
+function drawOre(x, S, i, px, py, s) {
+  const rk = G.ROCK[S.rock[i]]; if (!rk.ore) return;
+  for (let k = 0; k < 5; k++) {
+    const ox = px + 4 + hash(i, 80 + k) * (s - 10), oy = py + 3 + hash(i, 90 + k) * (s * 0.62 - 9);
+    x.fillStyle = '#1e1a16'; x.beginPath(); x.moveTo(ox - 1, oy + 4); x.lineTo(ox + 3, oy - 1); x.lineTo(ox + 7, oy + 4); x.lineTo(ox + 3, oy + 7); x.fill();
+    x.fillStyle = rk.ore; x.beginPath(); x.moveTo(ox, oy + 4); x.lineTo(ox + 3, oy); x.lineTo(ox + 6, oy + 4); x.lineTo(ox + 3, oy + 6); x.fill();
+    x.fillStyle = 'rgba(255,255,255,0.55)'; x.fillRect(ox + 2, oy + 1, 1.5, 1.5);
   }
 }
 function drawFloorTile(x, S, i, px, py, s) {
@@ -237,8 +302,13 @@ function drawFloorTile(x, S, i, px, py, s) {
   x.drawImage(R.spr['floor_' + G.FLOOR[f].k], px, py, s, s);
 }
 function drawDecor(x, S, i, px, py, s) {
-  const p = G.PLANT[S.plant[i]]; if (!p || !p.decor) return;
+  const p = G.PLANT[S.plant[i]]; if (!p || !p.decor || S.floor[i]) return;
   const g = S.growth[i], hv = hash(i, 5);
+  if (p.k === 'grass' && hash(i, 9) > 0.62) return;
+  if (hash(i, 8) > 0.5) { x.save(); x.translate(px * 2 + s, 0); x.scale(-1, 1); drawDecorInner(x, S, i, px, py, s, p, g, hv); x.restore(); return; }
+  drawDecorInner(x, S, i, px, py, s, p, g, hv);
+}
+function drawDecorInner(x, S, i, px, py, s, p, g, hv) {
   const sz = s * (p.k === 'grass' ? 0.5 + 0.4 * Math.min(1, g) * (0.75 + hv * 0.3) : 0.78);
   x.globalAlpha = G.season() === 3 ? 0.5 : p.k === 'grass' ? 0.8 : 1;
   const ox = (hv - 0.5) * (s - sz) * 0.8, oy = (hash(i, 6) - 0.5) * (s - sz) * 0.5;
@@ -251,12 +321,12 @@ function buildChunk(cx, cy) {
   let c = R.chunks.get(cx + ',' + cy);
   if (!c) { c = { cv: mk(CH * RES, CH * RES, () => {}) }; R.chunks.set(cx + ',' + cy, c); }
   const x = c.cv.getContext('2d');
+  paintChunk(x, S, cx, cy);
   for (let yy = 0; yy < CH; yy++) for (let xx = 0; xx < CH; xx++) {
-    const tx = cx * CH + xx, ty = cy * CH + yy; const px = xx * RES, py = yy * RES;
-    if (!G.inb(tx, ty)) { x.fillStyle = '#0c0d10'; x.fillRect(px, py, RES, RES); continue; }
-    const i = tx + ty * S.W;
-    if (S.rock[i]) drawRockTile(x, S, i, px, py, RES);
-    else { drawTerrainTile(x, S, i, px, py, RES); drawFloorTile(x, S, i, px, py, RES); drawDecor(x, S, i, px, py, RES); }
+    const tx = cx * CH + xx, ty = cy * CH + yy; if (!G.inb(tx, ty)) continue;
+    const i = tx + ty * S.W, px = xx * RES, py = yy * RES;
+    if (S.rock[i]) drawOre(x, S, i, px, py, RES);
+    else { drawFloorTile(x, S, i, px, py, RES); drawDecor(x, S, i, px, py, RES); }
   }
   c.dirty = false; c.used = R.t;
   return c;
@@ -319,98 +389,13 @@ R.toScreen = (wx, wy) => { const ts = R.ts(); return [(wx - R.cam.x) * ts + R.cv
 R.toWorld = (cx, cy) => { const ts = R.ts(); return [(cx * R.dpr - R.cv.width / 2) / ts + R.cam.x, (cy * R.dpr - R.cv.height / 2) / ts + R.cam.y]; };
 R.tileAt = (cx, cy) => { const [wx, wy] = R.toWorld(cx, cy); const x = Math.floor(wx), y = Math.floor(wy); return G.inb(x, y) ? x + y * G.S.W : -1; };
 R.clampCam = function () {
-  const S = G.S; R.cam.z = G.clamp(R.cam.z, 0.28, 3.2);
+  const S = G.S; R.cam.z = G.clamp(R.cam.z, 0.15, 3.2);
   R.cam.x = G.clamp(R.cam.x, 0, S.W); R.cam.y = G.clamp(R.cam.y, 0, S.H);
 };
 R.center = function (i) { const S = G.S; R.cam.x = i % S.W + 0.5; R.cam.y = ((i / S.W) | 0) + 0.5; };
 
 /* ───────────── 인물 ───────────── */
-function drawPawn(x, p, sx, sy, ts, sel) {
-  const K = G.KINDS[p.kind], sz = (K.size || 1), u = ts / 64;
-  x.save(); x.translate(sx, sy); x.scale(u, u);
-  const moving = p.path && p.path.length && p.pi < p.path.length;
-  const bob = moving ? Math.sin(R.t * 0.4 + p.id) * 2.2 : 0;
-  // 그림자
-  ell(x, 0, 18 * sz, 15 * sz, 5 * sz, 'rgba(0,0,0,0.28)');
-  if (sel) { x.strokeStyle = p.fac === 'col' ? '#ffe08a' : '#ff8a7a'; x.lineWidth = 2.5 / u * 0.9; x.beginPath(); x.ellipse(0, 18 * sz, 22 * sz, 9 * sz, 0, 0, 7); x.stroke(); }
-  if (p.down || (p.job && p.job.lying)) { x.rotate(Math.PI / 2 * (p.dir || 1)); x.translate(0, -6); }
-  if (p.kind === 'wyrm') {
-    const fl = Math.sin(R.t * 0.18 + p.id) * 0.5;
-    x.scale(p.dir || 1, 1);
-    x.fillStyle = '#7a1a14';
-    for (const s of [-1, 1]) { x.save(); x.scale(1, 1); x.beginPath(); x.moveTo(0, -14); x.quadraticCurveTo(-30, -60 - fl * 30, -62, -24 + s * 6 - fl * 20); x.lineTo(-20, -4); x.fill(); x.restore(); }
-    ell(x, 0, -6 + bob, 30, 16, '#b8281e'); ell(x, 0, 2 + bob, 22, 9, '#e0a050');
-    x.fillStyle = '#b8281e'; x.beginPath(); x.moveTo(-26, -6); x.quadraticCurveTo(-56, 0, -60, 18); x.lineTo(-24, 4); x.fill();
-    ell(x, 30, -22 + bob, 14, 10, '#c8301e'); circ(x, 36, -26 + bob, 2.5, '#ffe050');
-    x.fillStyle = '#e8d8b0'; x.beginPath(); x.moveTo(24, -30); x.lineTo(20, -44); x.lineTo(30, -32); x.fill();
-    x.restore(); return;
-  }
-  if (K.animal || p.kind === 'troll') {
-    if (p.kind === 'troll') {
-      x.scale(sz, sz);
-      ell(x, 0, -4 + bob, 15, 18, '#6a7a5a'); circ(x, 6 * (p.dir || 1), -24 + bob, 9, '#7a8a68'); circ(x, 9 * (p.dir || 1), -26 + bob, 1.8, '#ffd040');
-      x.strokeStyle = '#6a7a5a'; x.lineWidth = 7; x.lineCap = 'round'; x.beginPath(); x.moveTo(-12, -8 + bob); x.lineTo(-16, 14 - (p.swing || 0)); x.moveTo(12, -8 + bob); x.lineTo(18, 12 - (p.swing || 0)); x.stroke();
-      x.restore(); return;
-    }
-    x.scale(sz * (p.dir || 1), sz);
-    const col = K.col || '#8a6a4a';
-    x.strokeStyle = shade(col, -0.3); x.lineWidth = 3.5; x.lineCap = 'round';
-    const leg = moving ? Math.sin(R.t * 0.5 + p.id) * 4 : 0;
-    for (const lx of [-10, -4, 6, 12]) { x.beginPath(); x.moveTo(lx, 2); x.lineTo(lx + (lx % 2 ? leg : -leg), 16); x.stroke(); }
-    ell(x, 0, -2 + bob, 17, 10, col); ell(x, -2, -6 + bob, 12, 5, shade(col, 0.12));
-    circ(x, 17, -10 + bob, 7.5, col); circ(x, 21, -12 + bob, 1.6, '#111');
-    if (p.kind === 'rabbit') { ell(x, 14, -24 + bob, 2.5, 8, col); ell(x, 18, -24 + bob, 2.5, 8, col); }
-    else { x.fillStyle = shade(col, -0.2); x.beginPath(); x.moveTo(13, -15 + bob); x.lineTo(14, -22 + bob); x.lineTo(17, -16 + bob); x.fill(); }
-    if (p.kind === 'deer') { x.strokeStyle = '#d8c8a0'; x.lineWidth = 2; x.beginPath(); x.moveTo(15, -16 + bob); x.lineTo(10, -30 + bob); x.lineTo(6, -34 + bob); x.moveTo(11, -27 + bob); x.lineTo(16, -32 + bob); x.stroke(); }
-    if (p.kind === 'boar') { x.strokeStyle = '#f0e8d0'; x.lineWidth = 2; x.beginPath(); x.moveTo(22, -7 + bob); x.lineTo(26, -12 + bob); x.stroke(); }
-    if (p.kind === 'wolf') { x.fillStyle = shade(col, -0.25); x.beginPath(); x.moveTo(-16, -6 + bob); x.quadraticCurveTo(-28, -8, -26, 4); x.lineTo(-15, -2 + bob); x.fill(); }
-    x.restore(); return;
-  }
-  // 사람형
-  x.scale(sz, sz);
-  const L = p.look || { skin: '#d9a77e', hair: '#4a3222', hs: 0, cloth: '#7a6a4a' };
-  const und = K.undead;
-  const body = und ? '#d8d2c0' : (p.armor ? G.APPAREL[p.armor].col : L.cloth);
-  const skin = und ? '#e8e2cf' : (K.skin || L.skin);
-  const dir = p.dir || 1;
-  // 다리
-  x.strokeStyle = und ? '#cfc8b4' : '#3a3028'; x.lineWidth = 5; x.lineCap = 'round';
-  const leg = moving ? Math.sin(R.t * 0.5 + p.id) * 5 : 0;
-  x.beginPath(); x.moveTo(-5, 6 + bob); x.lineTo(-5 + leg, 17); x.moveTo(5, 6 + bob); x.lineTo(5 - leg, 17); x.stroke();
-  // 몸통
-  rr(x, -11, -12 + bob, 22, 22, 7); x.fillStyle = body; x.fill();
-  if (und) { x.strokeStyle = '#8a8474'; x.lineWidth = 1.6; for (let k = 0; k < 3; k++) { x.beginPath(); x.moveTo(-8, -6 + k * 5 + bob); x.lineTo(8, -6 + k * 5 + bob); x.stroke(); } }
-  else { x.fillStyle = shade(body.startsWith('#') ? body : '#777777', -0.2); x.fillRect(-11, 2 + bob, 22, 3); }
-  if (p.armor === 'plate' || p.armor === 'chain') { x.fillStyle = 'rgba(255,255,255,0.25)'; x.fillRect(-9, -10 + bob, 5, 12); }
-  // 머리
-  circ(x, 0, -21 + bob, 10, skin);
-  if (p.kind === 'goblin' || p.kind === 'orc') { x.fillStyle = skin; x.beginPath(); x.moveTo(-8, -24 + bob); x.lineTo(-17, -29 + bob); x.lineTo(-9, -19 + bob); x.moveTo(8, -24 + bob); x.lineTo(17, -29 + bob); x.lineTo(9, -19 + bob); x.fill(); }
-  if (und) { circ(x, -3.5 + dir * 2, -22 + bob, 2.6, '#2a2420'); circ(x, 3.5 + dir * 2, -22 + bob, 2.6, '#2a2420'); }
-  else {
-    if (p.kind === 'human' || p.kind === 'bandit') {
-      x.fillStyle = L.hair; x.beginPath(); x.arc(0, -23 + bob, 10.5, Math.PI * 1.02, Math.PI * 1.98); x.fill();
-      if (L.hs === 1) x.fillRect(-10.5, -24 + bob, 4, 14);
-      if (L.hs === 2) { x.fillRect(-10.5, -24 + bob, 4, 14); x.fillRect(6.5, -24 + bob, 4, 14); }
-      if (L.hs === 3) circ(x, -dir * 9, -26 + bob, 4.5, L.hair);
-      if (L.beard) { x.beginPath(); x.arc(dir * 2, -17 + bob, 6, 0.1, Math.PI - 0.1); x.fill(); }
-      if (p.kind === 'bandit') { x.fillStyle = '#6a2020'; x.beginPath(); x.arc(0, -23 + bob, 11, Math.PI, Math.PI * 2); x.fill(); }
-    }
-    circ(x, dir * 4, -22 + bob, 1.6, '#1a1410');
-    if (p.kind === 'orc') { x.fillStyle = '#f0e8d0'; x.fillRect(dir * 2 - 4, -15 + bob, 2, 4); x.fillRect(dir * 2 + 2, -15 + bob, 2, 4); }
-  }
-  // 무기
-  if (p.weapon) {
-    const W = G.WEAPON[p.weapon]; x.save(); x.translate(dir * 11, -2 + bob); x.scale(dir, 1);
-    const sw = (p.swing || 0) / 10; x.rotate(W.melee ? -0.6 + sw * 1.6 : 0.2);
-    x.strokeStyle = W.col || '#ccc'; x.lineCap = 'round';
-    if (W.melee) { x.lineWidth = p.weapon === 'club' ? 6 : 3; x.beginPath(); x.moveTo(0, 4); x.lineTo(0, p.weapon === 'spear' ? -30 : p.weapon === 'dagger' ? -12 : -22); x.stroke(); if (p.weapon === 'axe') { x.fillStyle = W.col; x.fillRect(0, -22, 8, 8); } }
-    else if (p.weapon === 'firestaff') { x.strokeStyle = '#6a4a2a'; x.lineWidth = 3; x.beginPath(); x.moveTo(0, 8); x.lineTo(0, -26); x.stroke(); circ(x, 0, -28, 4.5, '#ffa040'); }
-    else { x.lineWidth = 2.5; x.beginPath(); x.arc(-6, -6, 14, -1.1, 1.1); x.stroke(); }
-    x.restore();
-  }
-  if (p.carry && !p.down) { const s = R.spr['i_' + p.carry.t]; if (s) x.drawImage(s, -12, -6 + bob, 24, 24); }
-  x.restore();
-}
+function drawPawn(x, p, sx, sy, ts, sel) { G.drawPawnArt(x, p, sx, sy, ts, sel); }
 
 /* ───────────── 한 장면 ───────────── */
 R.draw = function (ui) {
@@ -468,6 +453,13 @@ R.draw = function (ui) {
     const d = G.BLD[b.t]; const tx = b.i % W, ty = (b.i / W) | 0;
     if (tx < x0 || tx > x1 || ty < y0 || ty > y1) { if (!b.bp && d.light) lights.push([tx + 0.5, ty + 0.5, d.light, d]); continue; }
     if (d.layer === 'floor') { const [sx, sy] = scr(tx, ty); x.globalAlpha = 0.45; x.drawImage(R.spr['floor_' + G.FLOOR[d.floor].k], sx, sy, ts, ts); x.globalAlpha = 1; x.fillStyle = 'rgba(90,150,255,0.25)'; x.fillRect(sx, sy, ts, ts); }
+  }
+  // 그림자(벽·막는 건물·나무)
+  x.fillStyle = 'rgba(0,0,0,0.2)';
+  for (const b of S.blds.values()) {
+    if (b.bp) continue; const d = G.BLD[b.t]; if (!(d.wall || d.block)) continue;
+    const tx = b.i % W, ty = (b.i / W) | 0; if (tx < x0 - 1 || tx > x1 || ty < y0 - 1 || ty > y1) continue;
+    const [sx, sy] = scr(tx, ty); x.fillRect(sx + ts * 0.18, sy + ts * 0.3, ts, ts * 0.9);
   }
   // 물건
   for (const [i, it] of S.items) {
@@ -538,6 +530,10 @@ R.draw = function (ui) {
       x.fillStyle = p.down ? '#ff9a8a' : '#f2ecd8'; x.fillText(nm, sx, ty);
     }
     if (p.mental && R.t % 60 < 40) { x.font = `${Math.round(ts * 0.4)}px sans-serif`; x.textAlign = 'center'; x.fillText(p.mental.k === 'tantrum' ? '💢' : p.mental.k === 'binge' ? '🍖' : '💫', sx, sy - ts * 0.95); }
+    if (S.tameSet && S.tameSet[p.id]) { x.strokeStyle = '#8af08a'; x.lineWidth = Math.max(1.5, ts / 16); x.setLineDash([ts / 10, ts / 12]); x.beginPath(); x.arc(sx, sy - ts * 0.1, ts * 0.45, 0, 7); x.stroke(); x.setLineDash([]); }
+    if (S.capSet && S.capSet[p.id]) { x.font = `${Math.round(ts * 0.36)}px sans-serif`; x.textAlign = 'center'; x.fillText('⛓', sx, sy - ts * 0.75); }
+    if (p.fac === 'prisoner' && ts >= 20) { x.font = `600 ${Math.max(10, Math.round(ts * 0.28))}px "IBM Plex Sans KR", sans-serif`; x.textAlign = 'center'; x.fillStyle = 'rgba(10,12,16,0.62)'; const tw = x.measureText('죄수').width + 8; rr(x, sx - tw / 2, sy + ts * 0.62 - ts * 0.27, tw, ts * 0.36, 4); x.fill(); x.fillStyle = '#ffb060'; x.fillText('죄수', sx, sy + ts * 0.62); }
+    if (p.fac === 'pet' && p.pname && ts >= 22) { x.font = `${Math.max(9, Math.round(ts * 0.26))}px "IBM Plex Sans KR", sans-serif`; x.textAlign = 'center'; x.fillStyle = 'rgba(10,12,16,0.55)'; const tw = x.measureText(p.pname).width + 8; rr(x, sx - tw / 2, sy + ts * 0.5 - ts * 0.24, tw, ts * 0.32, 4); x.fill(); x.fillStyle = '#b8f0b0'; x.fillText(p.pname, sx, sy + ts * 0.5); }
     if (S.huntSet && S.huntSet[p.id]) { x.strokeStyle = '#ff7a5a'; x.lineWidth = Math.max(1.5, ts / 16); x.beginPath(); x.arc(sx, sy - ts * 0.1, ts * 0.42, 0, 7); x.moveTo(sx - ts * 0.55, sy - ts * 0.1); x.lineTo(sx - ts * 0.25, sy - ts * 0.1); x.moveTo(sx + ts * 0.25, sy - ts * 0.1); x.lineTo(sx + ts * 0.55, sy - ts * 0.1); x.stroke(); }
   }
   // 효과
@@ -596,7 +592,8 @@ function drawBld(x, S, b, scr, ts) {
   const W = S.W, d = G.BLD[b.t], tx = b.i % W, ty = (b.i / W) | 0;
   const [sx, sy] = scr(tx, ty);
   let spr;
-  if (d.wall) { const below = G.bldAt(b.i + W); spr = R.spr[(below && G.BLD[below.t].wall && !below.bp ? 'wt_' : 'w_') + b.t]; }
+  if (d.wall && !b.bp) { drawWall(x, S, b, sx, sy, ts); return; }
+  if (d.wall) spr = R.spr['w_' + b.t];
   else if (d.door) { const open = S.pawns.some(p => !p.dead && G.ptile(p) === b.i); spr = R.spr[(open ? 'do_' : 'd_') + b.t]; }
   else if (d.grave && b.corpse) spr = R.spr.graveFull;
   else spr = R.spr['b_' + b.t];
@@ -621,7 +618,25 @@ function drawBld(x, S, b, scr, ts) {
   else if (b.t === 'fireplace' || b.t === 'hearth') flame(x, sx + ts / 2, sy + ts * 0.78, ts * 0.28);
   else if (b.t === 'smithy') flame(x, sx + ts * 0.3, sy + ts * 0.42, ts * 0.18);
   else if (b.t === 'ward' && b.cd > 40) { x.fillStyle = `rgba(150,220,255,${0.3 + Math.sin(R.t * 0.3) * 0.15})`; x.beginPath(); x.arc(sx + ts / 2, sy + ts * 0.35, ts * 0.3, 0, 7); x.fill(); }
-  if (b.hp < G.maxHp(b) && ts >= 14) bar(x, sx + ts * 0.1, sy - ts * 0.08, ts * 0.8, Math.max(2, ts * 0.06), b.hp / G.maxHp(b), '#d8b060');
+  if (b.hp < G.maxHp(b) && ts >= 14 && S.tick - (b.hitT || -1e9) < G.DAY) bar(x, sx + ts * 0.1, sy - ts * 0.08, ts * 0.8, Math.max(2, ts * 0.06), b.hp / G.maxHp(b), '#d8b060');
+}
+function drawWall(x, S, b, sx, sy, ts) {
+  const W = S.W, i = b.i, tx = i % W, ty = (i / W) | 0;
+  const con = j => { const o = G.bldAt(j); if (!o || o.bp) return false; const d = G.BLD[o.t]; return !!(d.wall || d.door); };
+  const n = ty > 0 && con(i - W), so = ty < S.H - 1 && con(i + W), w = tx > 0 && con(i - 1), e = tx < W - 1 && con(i + 1);
+  const fh = so ? 0 : ts * 0.3;
+  x.drawImage(R.spr['wt_' + b.t], sx, sy, ts + 0.5, ts - fh + 0.5);
+  if (fh) x.drawImage(R.spr['wf_' + b.t], sx, sy + ts - fh, ts + 0.5, fh + 0.5);
+  const bv = Math.max(1, ts * 0.07);
+  x.fillStyle = 'rgba(255,255,255,0.16)'; if (!n) x.fillRect(sx, sy, ts, bv); if (!w) x.fillRect(sx, sy, bv, ts - fh);
+  x.fillStyle = 'rgba(0,0,0,0.16)'; if (!e) x.fillRect(sx + ts - bv, sy, bv, ts - fh);
+  x.strokeStyle = '#1b130d'; x.lineWidth = Math.max(1.6, ts / 15); x.beginPath();
+  if (!n) { x.moveTo(sx, sy); x.lineTo(sx + ts, sy); }
+  if (!w) { x.moveTo(sx, sy); x.lineTo(sx, sy + ts); }
+  if (!e) { x.moveTo(sx + ts, sy); x.lineTo(sx + ts, sy + ts); }
+  if (fh) { x.moveTo(sx, sy + ts - fh); x.lineTo(sx + ts, sy + ts - fh); x.moveTo(sx, sy + ts); x.lineTo(sx + ts, sy + ts); }
+  x.stroke();
+  if (b.hp < G.maxHp(b) * 0.98 && ts >= 14 && S.tick - (b.hitT || -1e9) < G.DAY) bar(x, sx + ts * 0.1, sy - ts * 0.08, ts * 0.8, Math.max(2, ts * 0.06), b.hp / G.maxHp(b), '#d8b060');
 }
 function flame(x, cx, cy, s) {
   const t = R.t * 0.25, f = 1 + Math.sin(t) * 0.08 + Math.sin(t * 2.3) * 0.05;
