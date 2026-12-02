@@ -645,7 +645,7 @@ function companyMonth(S, C) {
   const lvAll = totalLevels(S, C.id);
   C.ohRate = 0.025 + 0.012 * Math.max(0, Math.log2(Math.max(1, lvAll) / 40));
   F.overhead = F.rev * C.ohRate * (1 + (fx.overhead || 0));
-  F.rnd = C.ai ? 0 : F.rev * C.rnd.pct / 100;
+  F.rnd = C.ai || !C.rnd.tgt ? 0 : F.rev * C.rnd.pct / 100;
   F.donate = F.rev * C.donate / 100;
   F.polf = F.rev * C.polf / 100;
   const pre = F.op - interest + cashInt - F.overhead - F.rnd - F.donate - F.polf;

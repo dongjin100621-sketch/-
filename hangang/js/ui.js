@@ -151,7 +151,7 @@ function tabGroup() {
   const status = P.prosper >= 70 ? '<b class="gold">번영</b> — 창업 보너스 적용 중' : P.prosper < 20 ? '<b class="bad">부진</b> — 처리량 −5%' : '보통';
   const eq = equityOf(S, P), dr = debtOf(P) / Math.max(1, eq);
   const types = ownedTypes(S, P);
-  let h = `<div class="card co-card">
+  let h = alertsCard() + `<div class="card co-card">
     <div class="co-head"><div class="logo" style="background:${P.color}">${esc(P.n[0])}</div>
       <div><h2>${esc(P.n)}그룹</h2><div class="dim">${esc(ct.n)} 창업 · 본사 ${esc(regionName(P.hq))} · ${P.gen}세 경영 · 재계 ${P.rank || '-'}위</div></div></div>
     <div class="kpis">
@@ -184,6 +184,20 @@ function tabGroup() {
   ${modsCard()}`;
   UI.charts.g1 = cv => drawLine(cv, [{d: P.hist.map(x => x.assets), c: getVar('--gold')}, {d: P.hist.map(x => x.rev * 12), c: getVar('--info')}], {zero: true, x0: P.hist.length ? START_YEAR + Math.floor(P.hist[0].t / 12) : '', x1: START_YEAR + Math.floor(S.t / 12)});
   return h;
+}
+function alertsCard() { // 놓치기 쉬운 문제를 모아 보여 준다
+  const S = Game.S, P = S.cos.p, out = [];
+  S.bld.filter(b => b.o === 'p' && b.lv > 0).forEach(b => {
+    const next = BT[b.t].pm.map((pm, i) => i).filter(i => i > b.pm && pmAvail(S, P, b.t, i, b.r)).pop();
+    if (next != null && (b.margin || 0) < 0.08) out.push(`<li class="click" data-a="biz" data-v="${b.t}"><b class="warn">생산 방식 낡음</b> ${esc(regionName(b.r))} ${esc(BT[b.t].n)}(이익률 ${pct(b.margin || 0)}) → "${esc(BT[b.t].pm[next].n)}"로 바꿀 수 있습니다</li>`);
+    else if ((b.margin || 0) < -0.05 && b.loss > 6) out.push(`<li class="click" data-a="biz" data-v="${b.t}"><b class="bad">계속 적자</b> ${esc(regionName(b.r))} ${esc(BT[b.t].n)} — 매각이나 새 기술을 검토하세요</li>`);
+  });
+  if (P.cash < 0) out.push('<li><b class="bad">현금 부족</b> 넉 달 넘게 이어지면 부도 위기입니다</li>');
+  if (debtOf(P) > creditLimit(S, P)) out.push('<li><b class="bad">대출 한도 초과</b> 은행이 상환을 요구합니다</li>');
+  if (!P.rnd.tgt && P.rnd.pct > 0) out.push('<li class="click" data-a="tab" data-v="tech"><b class="info">연구 대상 없음</b> 기술을 고르면 연구비가 쓰입니다</li>');
+  if (P.infl >= 120) out.push('<li class="click" data-a="tab" data-v="gov"><b class="violet">영향력 여유</b> 새 사업 인가를 받을 수 있습니다</li>');
+  if (!out.length) return '';
+  return `<div class="card hl"><h3>알림</h3><ul class="mods small">${out.slice(0, 6).join('')}</ul></div>`;
 }
 function getVar(n) { return getComputedStyle(document.body).getPropertyValue(n).trim(); }
 function modsCard() {
