@@ -3,7 +3,7 @@
 'use strict';
 const G = globalThis.G;
 const C = G.C;
-const R = G.R = { cam: { x: 50, y: 50, z: 1.1 }, CH: 8, RES: 32, chunks: new Map(), spr: {}, t: 0 };
+const R = G.R = { UNDER: [], MID: [], OVER: [], cam: { x: 50, y: 50, z: 1.1 }, CH: 8, RES: 32, chunks: new Map(), spr: {}, t: 0 };
 const U = 64; // 그림 단위: 한 칸 = 64
 
 /* ───────────── 도우미 ───────────── */
@@ -14,6 +14,10 @@ function mk(w, h, fn) { const c = document.createElement('canvas'); c.width = w;
 function rr(x, X, Y, W, H, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + W, Y, X + W, Y + H, r); x.arcTo(X + W, Y + H, X, Y + H, r); x.arcTo(X, Y + H, X, Y, r); x.arcTo(X, Y, X + W, Y, r); x.closePath(); }
 function circ(x, X, Y, r, f) { x.beginPath(); x.arc(X, Y, r, 0, Math.PI * 2); x.fillStyle = f; x.fill(); }
 function ell(x, X, Y, rx, ry, f) { x.beginPath(); x.ellipse(X, Y, rx, ry, 0, 0, Math.PI * 2); x.fillStyle = f; x.fill(); }
+/* 다른 모듈이 그림을 더하는 곳: R.ITEM_ART[k](x) · R.BLD_ART[k](x, d) — 64×64 캔버스에 그린다 */
+Object.assign(R, { mk, rr, circ, ell, ITEM_ART: {}, BLD_ART: {} });
+/* 재료(석재 종류)에 따라 물들인 그림이 있으면 그것을 쓴다 */
+R.bs = (pre, b) => (b.mat && R.spr[pre + b.t + '@' + b.mat]) || R.spr[pre + b.t];
 R.shade = shade;
 
 /* ───────────── 그림 만들기 ───────────── */
@@ -59,6 +63,7 @@ function berryDots(x) { for (const [bx, by] of [[20, 32], [36, 28], [44, 42], [2
 function itemSprite(k) {
   return mk(U, U, (x) => {
     ell(x, 32, 50, 20, 6, 'rgba(0,0,0,0.25)');
+    if (R.ITEM_ART[k]) { R.ITEM_ART[k](x); return; }
     const W = G.WEAPON[k], A = G.APPAREL[k];
     if (W) {
       x.save(); x.translate(32, 32); x.rotate(-0.7); x.lineCap = 'round';
@@ -117,6 +122,7 @@ function bldSprite(k) {
   const d = G.BLD[k];
   return mk(U, U, (x) => {
     const wood = '#8a6238', dk = '#5a3d22';
+    if (R.BLD_ART[k]) { R.BLD_ART[k](x, d); return; }
     switch (k) {
       case 'bed': rr(x, 10, 4, 44, 56, 5); x.fillStyle = dk; x.fill(); rr(x, 13, 7, 38, 50, 4); x.fillStyle = '#e8e0cc'; x.fill(); rr(x, 16, 10, 32, 12, 4); x.fillStyle = '#fff8e8'; x.fill(); rr(x, 13, 24, 38, 33, 3); x.fillStyle = '#7a8aa8'; x.fill(); x.fillStyle = 'rgba(255,255,255,0.15)'; x.fillRect(13, 24, 38, 4); break;
       case 'table': ell(x, 32, 54, 24, 6, 'rgba(0,0,0,0.25)'); rr(x, 8, 12, 48, 36, 4); x.fillStyle = '#9a6e44'; x.fill(); x.fillStyle = '#7a5430'; for (let a = 0; a < 4; a++) x.fillRect(8, 20 + a * 8, 48, 1.5); x.fillStyle = dk; x.fillRect(10, 46, 6, 10); x.fillRect(48, 46, 6, 10); break;
@@ -427,7 +433,7 @@ R.draw = function (ui) {
     const [ox, oy] = scr(0, 0); x.fillStyle = `rgba(240,244,250,${Math.min(0.8, S.snow * 0.75)})`; x.fillRect(ox, oy, W * ts, S.H * ts);
   } else if (S.snow > 0.02) {
     for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
-      const i = tx + ty * W; if (S.rock[i] || S.floor[i] || G.indoors(i)) continue;
+      const i = tx + ty * W; if (S.rock[i] || S.floor[i] || (G.roofed ? G.roofed(i) : G.indoors(i))) continue;
       const wat = G.TERRAIN[S.terrain[i]].water;
       x.fillStyle = wat ? `rgba(200,225,240,${Math.min(0.75, S.snow * 0.9)})` : `rgba(240,244,250,${Math.min(0.88, S.snow * (0.75 + hash(i, 7) * 0.25))})`;
       const [sx, sy] = scr(tx, ty); x.fillRect(sx, sy, ts + 0.5, ts + 0.5);
@@ -448,10 +454,11 @@ R.draw = function (ui) {
     if (tx === W - 1 || S.zone[i + 1] !== z) { x.beginPath(); x.moveTo(sx + ts, sy); x.lineTo(sx + ts, sy + ts); x.stroke(); }
   }
   const lights = [];
+  for (const f of R.UNDER) f(x, S, scr, ts, x0, y0, x1, y1, lights, ui);
   // 바닥 공사 청사진
   for (const b of S.blds.values()) {
     const d = G.BLD[b.t]; const tx = b.i % W, ty = (b.i / W) | 0;
-    if (tx < x0 || tx > x1 || ty < y0 || ty > y1) { if (!b.bp && d.light) lights.push([tx + 0.5, ty + 0.5, d.light, d]); continue; }
+    if (tx < x0 || tx > x1 || ty < y0 || ty > y1) { if (!b.bp && d.light && (!G.bldLit || G.bldLit(b))) lights.push([tx + 0.5, ty + 0.5, d.light, d]); continue; }
     if (d.layer === 'floor') { const [sx, sy] = scr(tx, ty); x.globalAlpha = 0.45; x.drawImage(R.spr['floor_' + G.FLOOR[d.floor].k], sx, sy, ts, ts); x.globalAlpha = 1; x.fillStyle = 'rgba(90,150,255,0.25)'; x.fillRect(sx, sy, ts, ts); }
   }
   // 그림자(벽·막는 건물·나무)
@@ -468,6 +475,7 @@ R.draw = function (ui) {
     if (it.n > 1 && ts >= 22) { x.font = `600 ${Math.round(ts * 0.3)}px sans-serif`; x.textAlign = 'right'; x.fillStyle = 'rgba(0,0,0,0.7)'; x.fillText(it.n, sx + ts - 1, sy + ts - 1); x.fillStyle = '#fff'; x.fillText(it.n, sx + ts - 2, sy + ts - 2); }
     if (it.rot > 0.6 && ts >= 16) { x.fillStyle = 'rgba(120,160,60,0.35)'; x.fillRect(sx, sy + ts * 0.8, ts * Math.min(1, it.rot), ts * 0.08); }
   }
+  for (const f of R.MID) f(x, S, scr, ts, x0, y0, x1, y1, lights, ui);
   // 식물·건물·인물을 y 순서로
   const draws = [];
   for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
@@ -479,7 +487,7 @@ R.draw = function (ui) {
     const d = G.BLD[b.t]; if (d.layer === 'floor') continue;
     const tx = b.i % W, ty = (b.i / W) | 0; if (tx < x0 - 1 || tx > x1 + 1 || ty < y0 || ty > y1 + 2) continue;
     draws.push([ty + (d.wall ? 0.995 : d.door ? 0.5 : 0.4), 1, b]);
-    if (!b.bp && d.light) lights.push([tx + 0.5, ty + 0.5, d.light, d]);
+    if (!b.bp && d.light && (!G.bldLit || G.bldLit(b))) lights.push([tx + 0.5, ty + 0.5, d.light, d]);
   }
   for (const p of S.pawns) {
     if (p.dead || p.x < x0 - 2 || p.x > x1 + 2 || p.y < y0 - 2 || p.y > y1 + 2) continue;
@@ -529,7 +537,7 @@ R.draw = function (ui) {
       rr(x, sx - tw / 2, ty - ts * 0.27, tw, ts * 0.36, 4); x.fill();
       x.fillStyle = p.down ? '#ff9a8a' : '#f2ecd8'; x.fillText(nm, sx, ty);
     }
-    if (p.mental && R.t % 60 < 40) { x.font = `${Math.round(ts * 0.4)}px sans-serif`; x.textAlign = 'center'; x.fillText(p.mental.k === 'tantrum' ? '💢' : p.mental.k === 'binge' ? '🍖' : '💫', sx, sy - ts * 0.95); }
+    if (p.mental && R.t % 60 < 40) { x.font = `${Math.round(ts * 0.4)}px sans-serif`; x.textAlign = 'center'; x.fillText((G.MENTAL[p.mental.k] || {}).icon || '💫', sx, sy - ts * 0.95); }
     if (S.tameSet && S.tameSet[p.id]) { x.strokeStyle = '#8af08a'; x.lineWidth = Math.max(1.5, ts / 16); x.setLineDash([ts / 10, ts / 12]); x.beginPath(); x.arc(sx, sy - ts * 0.1, ts * 0.45, 0, 7); x.stroke(); x.setLineDash([]); }
     if (S.capSet && S.capSet[p.id]) { x.font = `${Math.round(ts * 0.36)}px sans-serif`; x.textAlign = 'center'; x.fillText('⛓', sx, sy - ts * 0.75); }
     if (p.fac === 'prisoner' && ts >= 20) { x.font = `600 ${Math.max(10, Math.round(ts * 0.28))}px "IBM Plex Sans KR", sans-serif`; x.textAlign = 'center'; x.fillStyle = 'rgba(10,12,16,0.62)'; const tw = x.measureText('죄수').width + 8; rr(x, sx - tw / 2, sy + ts * 0.62 - ts * 0.27, tw, ts * 0.36, 4); x.fill(); x.fillStyle = '#ffb060'; x.fillText('죄수', sx, sy + ts * 0.62); }
@@ -545,6 +553,7 @@ R.draw = function (ui) {
     else if (f.k === 'bolt') { const [ax, ay] = scr(f.x1 + 0.5, f.y1 + 0.5), [bx, by] = scr(f.x2 + 0.5, f.y2 + 0.5); x.globalAlpha = Math.max(0, a); x.strokeStyle = f.col; x.lineWidth = ts * 0.07; x.beginPath(); x.moveTo(ax, ay); for (let k = 1; k < 6; k++) { const t = k / 6; x.lineTo(ax + (bx - ax) * t + (Math.random() - 0.5) * ts * 0.4, ay + (by - ay) * t + (Math.random() - 0.5) * ts * 0.4); } x.lineTo(bx, by); x.stroke(); x.globalAlpha = 1; lights.push([(f.x1 + f.x2) / 2 + 0.5, (f.y1 + f.y2) / 2 + 0.5, 3 * a]); }
   }
   C.fx = C.fx.filter(f => f.t < f.life);
+  for (const f of R.OVER) f(x, S, scr, ts, x0, y0, x1, y1, lights, ui);
   // 밤·불빛
   drawNight(x, S, lights, scr, ts, cw, ch);
   drawWeather(x, S, cw, ch, ts);
@@ -593,10 +602,10 @@ function drawBld(x, S, b, scr, ts) {
   const [sx, sy] = scr(tx, ty);
   let spr;
   if (d.wall && !b.bp) { drawWall(x, S, b, sx, sy, ts); return; }
-  if (d.wall) spr = R.spr['w_' + b.t];
+  if (d.wall) spr = R.bs('w_', b);
   else if (d.door) { const open = S.pawns.some(p => !p.dead && G.ptile(p) === b.i); spr = R.spr[(open ? 'do_' : 'd_') + b.t]; }
   else if (d.grave && b.corpse) spr = R.spr.graveFull;
-  else spr = R.spr['b_' + b.t];
+  else spr = R.bs('b_', b);
   if (b.bp) {
     x.globalAlpha = 0.42; if (spr) x.drawImage(spr, sx, sy, ts, ts); x.globalAlpha = 1;
     x.fillStyle = 'rgba(80,140,255,0.28)'; x.fillRect(sx + 1, sy + 1, ts - 2, ts - 2);
@@ -613,7 +622,9 @@ function drawBld(x, S, b, scr, ts) {
   if (d.trap && !b.armed) x.globalAlpha = 0.45;
   if (spr) x.drawImage(spr, sx, sy, ts, ts);
   x.globalAlpha = 1;
-  if (b.t === 'campfire') flame(x, sx + ts / 2, sy + ts * 0.58, ts * 0.42);
+  const lit = !G.bldLit || G.bldLit(b);
+  if (!lit) { /* 연료가 떨어져 꺼짐 */ }
+  else if (b.t === 'campfire') flame(x, sx + ts / 2, sy + ts * 0.58, ts * 0.42);
   else if (b.t === 'torch') flame(x, sx + ts / 2, sy + ts * 0.36, ts * 0.22);
   else if (b.t === 'fireplace' || b.t === 'hearth') flame(x, sx + ts / 2, sy + ts * 0.78, ts * 0.28);
   else if (b.t === 'smithy') flame(x, sx + ts * 0.3, sy + ts * 0.42, ts * 0.18);
@@ -625,8 +636,8 @@ function drawWall(x, S, b, sx, sy, ts) {
   const con = j => { const o = G.bldAt(j); if (!o || o.bp) return false; const d = G.BLD[o.t]; return !!(d.wall || d.door); };
   const n = ty > 0 && con(i - W), so = ty < S.H - 1 && con(i + W), w = tx > 0 && con(i - 1), e = tx < W - 1 && con(i + 1);
   const fh = so ? 0 : ts * 0.3;
-  x.drawImage(R.spr['wt_' + b.t], sx, sy, ts + 0.5, ts - fh + 0.5);
-  if (fh) x.drawImage(R.spr['wf_' + b.t], sx, sy + ts - fh, ts + 0.5, fh + 0.5);
+  x.drawImage(R.bs('wt_', b), sx, sy, ts + 0.5, ts - fh + 0.5);
+  if (fh) x.drawImage(R.bs('wf_', b), sx, sy + ts - fh, ts + 0.5, fh + 0.5);
   const bv = Math.max(1, ts * 0.07);
   x.fillStyle = 'rgba(255,255,255,0.16)'; if (!n) x.fillRect(sx, sy, ts, bv); if (!w) x.fillRect(sx, sy, bv, ts - fh);
   x.fillStyle = 'rgba(0,0,0,0.16)'; if (!e) x.fillRect(sx + ts - bv, sy, bv, ts - fh);
@@ -680,7 +691,8 @@ const drops = [];
 function drawWeather(x, S, cw, ch, ts) {
   const k = S.weather.k;
   if (k === 'fog') { x.fillStyle = 'rgba(200,205,210,0.22)'; x.fillRect(0, 0, cw, ch); return; }
-  if (k !== 'rain' && k !== 'storm' && k !== 'snow') { drops.length = 0; return; }
+  if (k === 'drystorm' && Math.random() < 0.006) R.flash = 6;
+  if (k !== 'rain' && k !== 'storm' && k !== 'snow') { drops.length = 0; if (R.flash > 0) { x.fillStyle = `rgba(230,235,255,${R.flash * 0.05})`; x.fillRect(0, 0, cw, ch); R.flash--; } return; }
   const n = k === 'storm' ? 260 : k === 'rain' ? 150 : 140;
   while (drops.length < n) drops.push({ x: Math.random() * cw, y: Math.random() * ch, v: 0.6 + Math.random() * 0.6 });
   drops.length = n;

@@ -4,7 +4,7 @@
 const G = globalThis.G;
 const $ = s => document.querySelector(s);
 const esc = G.esc;
-const UI = G.UI = { sel: [], tool: null, sub: null, speed: 1, paused: false, zoneView: false, ptab: 'state', hover: -1, drag: null, letterQ: [], autoPause: true, msgs: [] };
+const UI = G.UI = { TOOLS: {}, TILE_INFO: [], ALERTS: [], PTABS: [], NEEDS: [], WTABS: [], ZONE_X: [], BILL_X: [], BLD_INFO: [], ITEM_INFO: [], overlay: null, sel: [], tool: null, sub: null, speed: 1, paused: false, zoneView: false, ptab: 'state', hover: -1, drag: null, letterQ: [], autoPause: true, msgs: [] };
 
 /* ───────────── DOM 조각 고치기(바뀐 곳만) ───────────── */
 function patch(el, html) {
@@ -174,6 +174,7 @@ function alertsPanel() {
     if (st) out.push({ cls: 'bad', t: `${first(p.name)} 굶주림`, pid: p.id });
     if (!p.mental && !p.down && p.mood < G.breakAt(p)[0]) out.push({ cls: 'warn', t: `${first(p.name)} 정신 붕괴 위험`, pid: p.id });
   }
+  for (const f of UI.ALERTS) f(out, S, cs);
   const hasStudy = [...S.blds.values()].some(b => !b.bp && G.BLD[b.t].research);
   if (hasStudy && !S.research.cur) out.push({ cls: 'info', t: '연구 주제를 고르세요', act: 'tab', v: 'research' });
   if (!hasStudy && G.day() >= 2 && ![...S.blds.values()].some(b => G.BLD[b.t].research)) out.push({ cls: 'info', t: '서재를 지어 연구를 시작하세요', tip: '건축 → 생산 → 서재' });
@@ -214,17 +215,18 @@ function subPanel() {
   if (UI.sub === 'build') {
     h += '<div class="cats">' + Object.entries(G.BCATS).map(([k, n]) => `<button class="cat ${UI.bcat === k ? 'on' : ''}" data-a="bcat" data-v="${k}">${n}</button>`).join('') + '</div>';
     const list = Object.entries(G.BLD).filter(([k, d]) => d.cat === (UI.bcat || 'struct'));
+    if (UI.buildExtra) h += UI.buildExtra(list);
     h += '<div class="blist">' + list.map(([k, d]) => {
       const ok = G.unlocked(k);
-      const cost = Object.entries(d.cost).map(([c, n]) => `${G.ITEM[c].name} ${n}`).join(' · ') || '재료 없음';
+      const cost = Object.entries(d.cost).map(([c, n]) => `${G.ITEM[G.costKey ? G.costKey({ mat: UI.mat }, c) : c].name} ${n}`).join(' · ') || '재료 없음';
       return `<button class="bi ${tool.b === k ? 'on' : ''} ${ok ? '' : 'locked'}" data-a="btool" data-v="${k}" title="${esc(d.desc || '')}"><canvas width="40" height="40" data-bs="${k}"></canvas><b>${esc(d.name)}</b><small>${ok ? esc(cost) : '🔒 ' + esc(G.RESEARCH[d.req].name)}</small></button>`;
     }).join('') + '</div>';
   } else if (UI.sub === 'orders') {
     const os = [['chop', '🪓 벌목', '나무를 벤다'], ['harvest', '✋ 수확', '익은 열매·작물을 거둔다'], ['cutplant', '✂ 식물 베기', '모든 식물을 베어 낸다'], ['mine', '⛏ 채굴', '바위를 캔다'], ['hunt', '🎯 사냥', '야생동물을 사냥한다'], ['tame', '🐾 길들이기', '야생동물을 길들인다(사육)'], ['decon', '✖ 해체', '건물을 해체한다(재료 절반 회수)'], ['cancel', '↺ 취소', '지정·청사진을 취소한다']];
-    h += '<div class="blist">' + os.map(([k, n, d]) => `<button class="bi wide ${tool.d === k ? 'on' : ''}" data-a="dtool" data-v="${k}"><b>${n}</b><small>${d}</small></button>`).join('') + '</div>';
+    h += '<div class="blist">' + os.map(([k, n, d]) => `<button class="bi wide ${tool.d === k ? 'on' : ''}" data-a="dtool" data-v="${k}"><b>${n}</b><small>${d}</small></button>`).join('') + xtools('orders') + '</div>';
   } else if (UI.sub === 'zones') {
     const zs = [['stock', '▦ 비축소', '물자를 모아 두는 곳'], ['grow', '🌱 경작지', '작물을 심는 밭'], ['zdel', '⌫ 구역 지우기', '구역을 지운다'], ['view', '👁 구역 보기', '구역 경계를 진하게 표시']];
-    h += '<div class="blist">' + zs.map(([k, n, d]) => `<button class="bi wide ${(tool.zone === k || tool.k === k) || (k === 'view' && UI.zoneView) ? 'on' : ''}" data-a="ztool" data-v="${k}"><b>${n}</b><small>${d}</small></button>`).join('') + '</div>';
+    h += '<div class="blist">' + zs.map(([k, n, d]) => `<button class="bi wide ${(tool.zone === k || tool.k === k) || (k === 'view' && UI.zoneView) ? 'on' : ''}" data-a="ztool" data-v="${k}"><b>${n}</b><small>${d}</small></button>`).join('') + xtools('zones') + '</div>';
   }
   patch(el, h);
   for (const cv of el.querySelectorAll('canvas[data-bs]')) {
@@ -234,8 +236,17 @@ function subPanel() {
     if (spr) x.drawImage(spr, 0, 0, 40, 40);
   }
 }
+/* 다른 모듈이 UI.TOOLS 에 등록한 도구(그룹: orders·zones·view) */
+function xtools(grp) {
+  const t = UI.tool || {};
+  return Object.entries(UI.TOOLS).filter(([k, T]) => T.group === grp && (!T.show || T.show())).map(([k, T]) => {
+    const on = T.toggle ? T.toggle() : t.k === k;
+    return `<button class="bi wide ${on ? 'on' : ''}" data-a="xtool" data-v="${k}" title="${esc(T.desc || '')}"><b>${T.label}</b><small>${esc(T.desc || '')}</small></button>`;
+  }).join('');
+}
 function hintText() {
   const t = UI.tool; let s = '';
+  if (UI.TOOLS[t.k]) return UI.TOOLS[t.k].hint || UI.TOOLS[t.k].desc || '';
   if (t.k === 'build') { const d = G.BLD[t.b]; s = `${d.name} — ${d.wall ? '드래그하면 네모 테두리로 벽을 세웁니다' : '누르거나 드래그해서 배치'}`; }
   else if (t.k === 'desig') s = { chop: '나무가 있는 곳을 드래그', harvest: '익은 식물을 드래그', cutplant: '식물을 드래그', mine: '바위를 드래그', hunt: '동물을 드래그', tame: '길들일 동물을 드래그(먹이가 필요)', decon: '건물을 드래그', cancel: '취소할 곳을 드래그' }[t.d];
   else if (t.k === 'zone') s = t.zone === 'stock' ? '비축소: 드래그해서 칠하기(기존 비축소에서 시작하면 넓힘)' : '경작지: 비옥한 땅을 드래그(기존 경작지에서 시작하면 넓힘)';
@@ -282,13 +293,16 @@ function pawnPanel(p) {
       ${UI.extraPawn ? UI.extraPawn(p) : ''}`;
   }
   const [mn] = G.breakAt(p);
-  const tabs = [['state', '상태'], ['health', '건강'], ['skills', '기술'], ['mood', '생각'], ['bio', '내력']];
+  const tabs = [['state', '상태'], ['health', '건강'], ['skills', '기술'], ['mood', '생각'], ['bio', '내력']].concat(UI.PTABS.filter(t => !t.show || t.show(p)).map(t => [t.k, t.name]));
+  const xt = UI.PTABS.find(t => t.k === UI.ptab);
   let h = `<div class="ih"><h3>${esc(p.name)} <small class="dim">${p.age}세</small></h3><button class="mx" data-a="desel">✕</button></div>
     <div class="tabs">${tabs.map(([k, n]) => `<button class="${UI.ptab === k ? 'on' : ''}" data-a="ptab" data-v="${k}">${n}</button>`).join('')}</div>`;
-  if (UI.ptab === 'state') {
+  if (xt) h += xt.fn(p);
+  else if (UI.ptab === 'health' && UI.healthTab) h += UI.healthTab(p);
+  else if (UI.ptab === 'state') {
     h += `<p class="job">${esc(G.jobText(p))}</p>
       <div class="need"><span>기분</span>${barH(p.mood / 100, p.mood < mn ? 'bad' : p.mood < 45 ? 'warn' : 'good')}<b>${Math.round(p.mood)}</b></div>
-      ${needRow('배부름', p.food, p.food < 0.25 ? 'bad' : '')}${needRow('휴식', p.rest, p.rest < 0.2 ? 'bad' : '')}${needRow('여가', p.joy, p.joy < 0.2 ? 'warn' : '')}
+      ${needRow('배부름', p.food, p.food < 0.25 ? 'bad' : '')}${needRow('휴식', p.rest, p.rest < 0.2 ? 'bad' : '')}${needRow('여가', p.joy, p.joy < 0.2 ? 'warn' : '')}${UI.NEEDS.map(f => f(p, needRow)).join('')}
       ${needRow('체력', 1 - G.dmgSum(p) / G.maxHP(p), 'hp')}
       <p class="small">🗡 ${p.weapon ? esc(G.WEAPON[p.weapon].name) : '맨손'} · 🛡 ${p.armor ? esc(G.APPAREL[p.armor].name) : '없음'}${p.helm ? ' · ⛑ ' + esc(G.HELM[p.helm].name) : ''} · 🌡 ${Math.round(G.tileTemp(G.ptile(p)))}°C (쾌적 ${G.comfort(p).map(Math.round).join('~')}°C)</p>
       <div class="row">${p.down ? '' : `<button class="btn ${p.drafted ? 'danger' : 'primary'}" data-a="draft">${p.drafted ? '징집 해제 (R)' : '⚔️ 징집 (R)'}</button>`}
@@ -304,7 +318,7 @@ function pawnPanel(p) {
     if (p.no && p.no.length) h += `<p class="small warn">못 하는 일: ${p.no.map(k => G.WORKS.find(w => w.k === k).name).join(', ')}</p>`;
   } else if (UI.ptab === 'mood') {
     const th = G.thoughts(p).sort((a, b) => a.v - b.v);
-    h += `<p class="small">기분 ${Math.round(p.mood)} → ${Math.round(p.moodT || p.mood)} · 붕괴 기준 ${G.breakAt(p)[0]}/${G.breakAt(p)[1]}</p><ul class="lst">` + th.map(t => `<li><span class="${t.v < 0 ? 'bad' : 'good'}">${t.v > 0 ? '+' : ''}${t.v}</span> ${esc(G.THOUGHT[t.k].name)}${t.until ? ` <span class="dim">${G.durText(t.until - G.S.tick)}</span>` : ''}</li>`).join('') + (G.traitVal(p, 'mood', 0) ? `<li><span class="${G.traitVal(p, 'mood', 0) < 0 ? 'bad' : 'good'}">${G.traitVal(p, 'mood', 0) > 0 ? '+' : ''}${G.traitVal(p, 'mood', 0)}</span> 성격</li>` : '') + '</ul>';
+    h += `<p class="small">기분 ${Math.round(p.mood)} → ${Math.round(p.moodT || p.mood)} · 붕괴 기준 ${G.breakAt(p).join('/')}</p><ul class="lst">` + th.map(t => `<li><span class="${t.v < 0 ? 'bad' : 'good'}">${t.v > 0 ? '+' : ''}${t.v}</span> ${esc(t.name || G.THOUGHT[t.k].name)}${t.until ? ` <span class="dim">${G.durText(t.until - G.S.tick)}</span>` : ''}</li>`).join('') + (G.traitVal(p, 'mood', 0) ? `<li><span class="${G.traitVal(p, 'mood', 0) < 0 ? 'bad' : 'good'}">${G.traitVal(p, 'mood', 0) > 0 ? '+' : ''}${G.traitVal(p, 'mood', 0)}</span> 성격</li>` : '') + '</ul>';
   } else {
     h += `<p><b>어린 시절</b> ${esc(p.story.c)}<br><b>성인</b> ${esc(p.story.a)}</p><ul class="lst">${p.traits.map(t => `<li><b>${G.TRAITS[t].name}</b> <span class="dim">${G.TRAITS[t].desc}</span></li>`).join('')}</ul>`;
   }
@@ -315,6 +329,7 @@ function bldPanel(b) {
   const d = G.BLD[b.t], S = G.S;
   let h = `<div class="ih"><h3>${esc(d.name)}${b.bp ? ' <small class="info">(청사진)</small>' : ''}</h3><button class="mx" data-a="desel">✕</button></div>`;
   if (d.desc) h += `<p class="small dim">${esc(d.desc)}</p>`;
+  for (const f of UI.BLD_INFO) h += f(b) || '';
   if (b.bp) {
     const need = G.bpNeeds(b);
     h += `<p class="small">재료: ${Object.keys(d.cost).map(k => `${G.ITEM[k].name} ${(b.have[k] || 0)}/${d.cost[k]}`).join(', ') || '없음'}</p>`;
@@ -354,7 +369,7 @@ function billsUI(b) {
     const mode = bill.mode === 'n' ? `${bill.left}개 더` : bill.mode === 'until' ? `${bill.n}개가 될 때까지` : '계속';
     const ok = G.ingAvail(b, r);
     h += `<div class="bill ${bill.sus ? 'sus' : ''}"><div><b>${esc(r.name)}</b> <span class="dim small">${r.ing.map(sp => sp.any.map(k => G.ITEM[k].name).join('/') + ' ' + sp.n).join(' + ')}</span>${!ok ? ' <span class="warn small">재료 부족</span>' : ''}${locked ? ' <span class="bad small">연구 필요</span>' : ''}</div>
-      <div class="bctl"><button class="btn sm" data-a="bill-mode" data-v="${b.id}:${bill.id}">${mode}</button>${bill.mode !== 'forever' ? `<button class="btn sm" data-a="bill-n" data-v="${b.id}:${bill.id}:-1">−</button><button class="btn sm" data-a="bill-n" data-v="${b.id}:${bill.id}:1">＋</button>` : ''}<button class="btn sm" data-a="bill-sus" data-v="${b.id}:${bill.id}">${bill.sus ? '재개' : '멈춤'}</button><button class="btn sm danger" data-a="bill-del" data-v="${b.id}:${bill.id}">✕</button></div></div>`;
+      <div class="bctl"><button class="btn sm" data-a="bill-mode" data-v="${b.id}:${bill.id}">${mode}</button>${bill.mode !== 'forever' ? `<button class="btn sm" data-a="bill-n" data-v="${b.id}:${bill.id}:-1">−</button><button class="btn sm" data-a="bill-n" data-v="${b.id}:${bill.id}:1">＋</button>` : ''}<button class="btn sm" data-a="bill-sus" data-v="${b.id}:${bill.id}">${bill.sus ? '재개' : '멈춤'}</button><button class="btn sm danger" data-a="bill-del" data-v="${b.id}:${bill.id}">✕</button></div>${UI.BILL_X.map(f => f(b, bill, r)).join('')}</div>`;
   }
   const avail = d.recipes.filter(k => { const r = G.RECIPE[k]; return !r.req || S.research.done[r.req]; });
   h += `<div class="radd">${avail.map(k => `<button class="btn sm" data-a="bill-add" data-v="${b.id}:${k}">＋ ${esc(G.RECIPE[k].name)}</button>`).join('')}</div>`;
@@ -369,6 +384,7 @@ function itemPanel(i, it) {
   let h = `<div class="ih"><h3>${esc(G.itemName(it))} ×${it.n}</h3><button class="mx" data-a="desel">✕</button></div><p class="small dim">${G.CATS[d.cat]} · 개당 ${d.val} 금화${d.nut ? ` · 영양 ${d.nut}` : ''}</p>`;
   if (d.rot) h += needRow('상함', it.rot || 0, 'bad') + `<p class="small dim">${G.tileTemp(i) < 0 ? '얼어서 상하지 않음' : G.tileTemp(i) < 10 ? '서늘해서 천천히 상함' : '상하는 중(서늘한 곳에 두세요)'}</p>`;
   const W = G.WEAPON[it.t], A = G.APPAREL[it.t] || G.HELM[it.t];
+  for (const f of UI.ITEM_INFO) h += f(it, i) || '';
   h += `<div class="row"><button class="btn sm ${it.forb ? 'danger' : ''}" data-a="forb" data-v="${i}">${it.forb ? '🚫 금지됨 — 허용하기' : '금지하기'}</button></div>`;
   if (W) h += `<p class="small">피해 ${W.dmg} · 간격 ${(W.cd / 30).toFixed(1)}초${W.range ? ' · 사거리 ' + W.range : ' · 근접'}${W.undead ? ' · 언데드 ×' + W.undead : ''}${W.magic ? ' · 마법(비전 4 이상)' : ''}</p>`;
   if (A) h += `<p class="small">${G.HELM[it.t] ? '머리 · ' : ''}방어 ${Math.round(A.armor * 100)}% · 보온 ${A.insul}°C${A.speed ? ' · 이동 ' + Math.round((A.speed - 1) * 100) + '%' : ''}</p>`;
@@ -378,6 +394,7 @@ function zonePanel(z) {
   if (!z) return '';
   const S = G.S, cells = G.zoneCells(z.id);
   let h = `<div class="ih"><h3>${esc(z.name)} <small class="dim">${cells.length}칸</small></h3><button class="mx" data-a="desel">✕</button></div>`;
+  for (const f of UI.ZONE_X) h += f(z) || '';
   if (z.type === 'stock') h += '<div class="filters">' + Object.entries(G.CATS).map(([k, n]) => `<label class="chk"><input type="checkbox" data-a="zf" data-v="${z.id}:${k}" ${z.filter[k] ? 'checked' : ''}> ${n}</label>`).join('') + '</div>';
   else {
     h += '<div class="crops">' + G.CROPS.map(k => { const p = G.PLANT[G.PL[k]]; const ok = !p.req || S.research.done[p.req]; return `<button class="btn sm ${z.crop === k ? 'primary' : ''} ${ok ? '' : 'locked'}" data-a="crop" data-v="${z.id}:${k}" title="${esc(p.desc || '')}">${p.name}${ok ? '' : ' 🔒'}</button>`; }).join('') + '</div>';
@@ -395,6 +412,7 @@ function tilePanel(i) {
   if (S.plant[i]) { const p = G.PLANT[S.plant[i]]; h += `<p class="small">${p.name} — 자람 ${Math.round(S.growth[i] * 100)}%${G.harvestable(i) ? ' <span class="good">수확 가능</span>' : ''}${p.tree ? ` · 목재 약 ${Math.round(p.yield.wood * S.growth[i])}` : ''}</p>`; }
   const r = G.roomAt(i);
   h += `<p class="small">온도 ${Math.round(G.tileTemp(i))}°C${r ? ` · 방 ${r.size}칸${r.cave > 0.6 ? '(동굴)' : ''}${r.heat ? ' · 난방' : ''}` : ' · 바깥'}</p>`;
+  for (const f of UI.TILE_INFO) { const t = f(i); if (t) h += t; }
   return h;
 }
 UI.selDrafted = () => UI.sel.some(s => s.pawn && G.pawn(s.pawn) && G.pawn(s.pawn).drafted);
@@ -402,7 +420,10 @@ UI.selDrafted = () => UI.sel.some(s => s.pawn && G.pawn(s.pawn) && G.pawn(s.pawn
 /* ───────────── 창: 작업 ───────────── */
 function workModal() {
   const cs = G.colonists();
-  let h = `<h2>작업 우선순위</h2><p class="small dim">숫자를 누르면 1→2→3→4→끔 순서로 바뀝니다(1이 가장 먼저). 같은 숫자면 왼쪽 일을 먼저 합니다. 🔥는 열정(빨리 배움).</p><div class="wtab"><table><tr><th></th>${G.WORKS.map(w => `<th title="${esc(w.desc)}">${w.name}</th>`).join('')}</tr>`;
+  const tabs = [['prio', '작업 우선순위']].concat(UI.WTABS.map(t => [t.k, t.name]));
+  const bar = `<div class="tabs wt">${tabs.map(([k, n]) => `<button class="${(UI.wtab || 'prio') === k ? 'on' : ''}" data-a="wtab" data-v="${k}">${n}</button>`).join('')}</div>`;
+  const xt = UI.WTABS.find(t => t.k === UI.wtab); if (xt) return bar + xt.fn();
+  let h = bar + `<h2>작업 우선순위</h2><p class="small dim">숫자를 누르면 1→2→3→4→끔 순서로 바뀝니다(1이 가장 먼저). 같은 숫자면 왼쪽 일을 먼저 합니다. 🔥는 열정(빨리 배움).</p><div class="wtab"><table><tr><th></th>${G.WORKS.map(w => `<th title="${esc(w.desc)}">${w.name}</th>`).join('')}</tr>`;
   for (const p of cs) {
     h += `<tr><th class="pn">${esc(first(p.name))}</th>` + G.WORKS.map(w => {
       if (!G.canDo(p, w.k)) return '<td class="no">✕</td>';
@@ -562,6 +583,7 @@ UI.selectPawn = function (id, add) {
 };
 const ACT = {
   speed: v => UI.setSpeed(+v),
+  wtab: v => { UI.wtab = v === 'prio' ? null : v; refreshModal(); },
   menu: () => openKind('menu', menuModal()),
   help: () => openKind('help', helpModal(), 'wide'),
   close: () => closeModal(),
@@ -577,6 +599,7 @@ const ACT = {
   bcat: v => { UI.bcat = v; UI.refresh(true); },
   btool: v => { if (!G.unlocked(v)) { G.msg(`${G.BLD[v].name}: ${G.RESEARCH[G.BLD[v].req].name} 연구가 필요합니다.`, 'warn'); return; } UI.tool = UI.tool && UI.tool.b === v ? null : { k: 'build', b: v }; UI.subExp = innerWidth > 760; UI.refresh(true); },
   dtool: v => { UI.tool = UI.tool && UI.tool.d === v ? null : { k: 'desig', d: v }; UI.subExp = innerWidth > 760; UI.refresh(true); },
+  xtool: v => { const T = UI.TOOLS[v]; if (!T) return; if (T.toggle) T.click(); else UI.tool = UI.tool && UI.tool.k === v ? null : Object.assign({ k: v }, T.params || {}); UI.subExp = innerWidth > 760; UI.refresh(true); },
   ztool: v => { if (v === 'view') UI.zoneView = !UI.zoneView; else if (v === 'zdel') UI.tool = { k: 'zdel' }; else UI.tool = UI.tool && UI.tool.zone === v ? null : { k: 'zone', zone: v }; UI.subExp = innerWidth > 760; UI.refresh(true); },
   notool: () => { UI.tool = null; UI.subExp = innerWidth > 760; UI.refresh(true); },
   subexp: () => { UI.subExp = !UI.subExp; UI.refresh(true); },
@@ -614,7 +637,7 @@ const ACT = {
   gear: v => { const p = G.pawn(+v); if (p) openKind('gear', gearModal(p)); },
   gearlock: (v, ev, el) => { const p = G.pawn(+v); if (p) p.gearLock = !el.checked; },
   equip: v => { const [pid, i] = v.split(':').map(Number); const p = G.pawn(pid), it = G.S.items.get(i); if (!p || !it) return; p.gearLock = true; const W = G.WEAPON[it.t]; G.setJob(p, { type: 'equip', i, slot: W ? 'weapon' : G.HELM[it.t] ? 'helm' : 'armor', t: it.t, res: ['item:' + i] }); closeModal(); UI.refresh(true); },
-  unequip: v => { const p = G.pawn(+v); if (p && p.weapon) { G.dropItem(G.ptile(p), p.weapon, 1); p.weapon = null; p.gearLock = true; } closeModal(); UI.refresh(true); },
+  unequip: v => { const p = G.pawn(+v); if (p && p.weapon) { G.dropItem(G.ptile(p), p.weapon, 1, p.q && p.q.weapon != null ? { q: p.q.weapon } : undefined); if (p.q) delete p.q.weapon; p.weapon = null; p.gearLock = true; } closeModal(); UI.refresh(true); },
   tq: v => { const [k, d] = v.split(':'); const deal = UI.deal; const L = G.S.lords.find(l => l.id === G.S.trader); if (!L) return; const mine = G.colonyStock()[k] || 0, t = L.stock[k] || 0; deal[k] = G.clamp((deal[k] || 0) + +d, -mine, t); if (!deal[k]) delete deal[k]; refreshModal(); },
   'tq-reset': () => { UI.deal = {}; refreshModal(); },
   'trade-ok': () => { const e = G.doTrade(UI.deal); if (e) { G.msg(e, 'bad'); return; } UI.deal = {}; refreshModal(); UI.refresh(true); },
@@ -638,11 +661,11 @@ UI.toggleDraft = function () {
 };
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (!el) return;
-  if (el.tagName === 'INPUT' && el.type === 'checkbox') return;
+  if ((el.tagName === 'INPUT' && el.type === 'checkbox') || el.tagName === 'SELECT') return;
   const f = ACT[el.dataset.a]; if (f) { e.preventDefault(); f(el.dataset.v, e, el); }
 });
 document.addEventListener('change', e => {
-  const el = e.target.closest('input[type=checkbox][data-a]'); if (!el) return;
+  const el = e.target.closest('input[type=checkbox][data-a], select[data-a]'); if (!el) return;
   const f = ACT[el.dataset.a]; if (f) f(el.dataset.v, e, el);
 });
 document.addEventListener('contextmenu', e => { if (e.target.closest('.pr')) { e.preventDefault(); const el = e.target.closest('.pr'); const [id, w] = el.dataset.v.split(':'); const p = G.pawn(+id); if (p) { const c = p.prio[w]; p.prio[w] = c === 0 ? 4 : c - 1; refreshModal(); } } });

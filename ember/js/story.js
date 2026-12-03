@@ -308,7 +308,7 @@ G.evPlague = function () {
   G.letter({ title: '역병', kind: 'danger', text: `${vic.map(p => p.name.split(' ')[0]).join(', ')}이(가) 역병에 걸렸습니다.\n침대에서 쉬며 하루에 한 번씩 치료를 받아야 합니다. 면역이 생기기 전에 병이 깊어지면 죽습니다.` });
 };
 
-const MINOR = [
+const MINOR = G.MINOR = [
   { k: 'trader', w: 2.2, cd: 4 }, { k: 'wanderer', w: 0.8, cd: 6 }, { k: 'refugee', w: 0.5, day: 5, cd: 8 },
   { k: 'coldsnap', w: 1, seasons: [2, 3], cd: 8 }, { k: 'heatwave', w: 1, seasons: [1], cd: 8 }, { k: 'blight', w: 0.6, cd: 8 },
   { k: 'manastorm', w: 0.5, cd: 6 }, { k: 'starfall', w: 0.5, cd: 6 }, { k: 'herd', w: 0.6, cd: 4 }, { k: 'bard', w: 0.5, cd: 6 },

@@ -123,6 +123,7 @@ G.simTick = function () {
   }
   G.tickProjectiles();
   G.tickTurrets();
+  for (const f of G.TICK_HOOKS) f();
   if (S.tick % 60 === 0) for (const p of S.pawns) if (p.fac === 'col' && !p.dead) G.tickMood(p);
   if (S.tick % G.TPH === 0) G.hourly();
   if (S.pawns.some(p => p.dead)) S.pawns = S.pawns.filter(p => !p.dead);
@@ -140,6 +141,7 @@ G.hourly = function () {
   }
   let corpses = 0; for (const it of S.items.values()) if (it.t === 'corpse' && it.fac === 'col') corpses += 2; else if (it.t === 'corpse') corpses++;
   C.corpses = corpses;
+  for (const f of G.HOUR_HOOKS) f();
   G.tickLords();
   G.tickStory();
   // 무리를 잃은 쓰러진 적은 숨을 거둔다
@@ -160,16 +162,18 @@ G.hourly = function () {
 
 /* ───────────── 날씨 ───────────── */
 G.WEATHER = {
-  clear: { name: '맑음' }, rain: { name: '비' }, storm: { name: '폭풍우' }, fog: { name: '안개' }, snow: { name: '눈' },
+  clear: { name: '맑음' }, rain: { name: '비' }, storm: { name: '폭풍우' }, fog: { name: '안개' }, snow: { name: '눈' }, drystorm: { name: '마른 뇌우' },
 };
+const rfOf = S => S.rainF || 1;
 G.tickWeather = function () {
   const S = G.S, w = S.weather, out = G.outTemp();
   if (S.tick >= w.until) {
     const s = G.season();
     const tbl = [[['clear', 5], ['rain', 3], ['fog', 1], ['storm', 1]], [['clear', 6], ['rain', 2], ['storm', 1.5], ['fog', 0.5]],
-      [['clear', 4], ['rain', 3.5], ['fog', 1.5], ['storm', 1]], [['clear', 4.5], ['snow', 4.5], ['fog', 1]]][s];
+      [['clear', 4], ['rain', 3.5], ['fog', 1.5], ['storm', 1]], [['clear', 4.5], ['snow', 4.5], ['fog', 1]]][s].slice();
+    if (s === 1) tbl.push(['drystorm', 0.7 / rfOf(S)]);
     const rf = S.rainF || 1;
-    let k = G.wpick(tbl, x => x[0] === 'clear' ? x[1] / Math.sqrt(rf) : x[0] === 'fog' ? x[1] : x[1] * rf)[0];
+    let k = G.wpick(tbl, x => x[0] === 'clear' ? x[1] / Math.sqrt(rf) : x[0] === 'fog' || x[0] === 'drystorm' ? x[1] : x[1] * rf)[0];
     if (k === 'snow' && out > 2) k = 'rain';
     if (k === 'rain' && out < -1) k = 'snow';
     w.k = k; w.until = S.tick + G.TPH * G.ri(4, 20);
@@ -304,7 +308,7 @@ G.evPlague = function () {
   G.letter({ title: '역병', kind: 'danger', text: `${vic.map(p => p.name.split(' ')[0]).join(', ')}이(가) 역병에 걸렸습니다.\n침대에서 쉬며 하루에 한 번씩 치료를 받아야 합니다. 면역이 생기기 전에 병이 깊어지면 죽습니다.` });
 };
 
-const MINOR = [
+const MINOR = G.MINOR = [
   { k: 'trader', w: 2.2, cd: 4 }, { k: 'wanderer', w: 0.8, cd: 6 }, { k: 'refugee', w: 0.5, day: 5, cd: 8 },
   { k: 'coldsnap', w: 1, seasons: [2, 3], cd: 8 }, { k: 'heatwave', w: 1, seasons: [1], cd: 8 }, { k: 'blight', w: 0.6, cd: 8 },
   { k: 'manastorm', w: 0.5, cd: 6 }, { k: 'starfall', w: 0.5, cd: 6 }, { k: 'herd', w: 0.6, cd: 4 }, { k: 'bard', w: 0.5, cd: 6 },
