@@ -3,7 +3,7 @@
 'use strict';
 const G = globalThis.G;
 const C = G.C;
-const R = G.R = { cam: { x: 50, y: 50, z: 1.1 }, CH: 8, RES: 32, chunks: new Map(), spr: {}, t: 0 };
+const R = G.R = { UNDER: [], MID: [], OVER: [], cam: { x: 50, y: 50, z: 1.1 }, CH: 8, RES: 32, chunks: new Map(), spr: {}, t: 0 };
 const U = 64; // 그림 단위: 한 칸 = 64
 
 /* ───────────── 도우미 ───────────── */
@@ -427,7 +427,7 @@ R.draw = function (ui) {
     const [ox, oy] = scr(0, 0); x.fillStyle = `rgba(240,244,250,${Math.min(0.8, S.snow * 0.75)})`; x.fillRect(ox, oy, W * ts, S.H * ts);
   } else if (S.snow > 0.02) {
     for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
-      const i = tx + ty * W; if (S.rock[i] || S.floor[i] || G.indoors(i)) continue;
+      const i = tx + ty * W; if (S.rock[i] || S.floor[i] || (G.roofed ? G.roofed(i) : G.indoors(i))) continue;
       const wat = G.TERRAIN[S.terrain[i]].water;
       x.fillStyle = wat ? `rgba(200,225,240,${Math.min(0.75, S.snow * 0.9)})` : `rgba(240,244,250,${Math.min(0.88, S.snow * (0.75 + hash(i, 7) * 0.25))})`;
       const [sx, sy] = scr(tx, ty); x.fillRect(sx, sy, ts + 0.5, ts + 0.5);
@@ -448,6 +448,7 @@ R.draw = function (ui) {
     if (tx === W - 1 || S.zone[i + 1] !== z) { x.beginPath(); x.moveTo(sx + ts, sy); x.lineTo(sx + ts, sy + ts); x.stroke(); }
   }
   const lights = [];
+  for (const f of R.UNDER) f(x, S, scr, ts, x0, y0, x1, y1, lights, ui);
   // 바닥 공사 청사진
   for (const b of S.blds.values()) {
     const d = G.BLD[b.t]; const tx = b.i % W, ty = (b.i / W) | 0;
@@ -468,6 +469,7 @@ R.draw = function (ui) {
     if (it.n > 1 && ts >= 22) { x.font = `600 ${Math.round(ts * 0.3)}px sans-serif`; x.textAlign = 'right'; x.fillStyle = 'rgba(0,0,0,0.7)'; x.fillText(it.n, sx + ts - 1, sy + ts - 1); x.fillStyle = '#fff'; x.fillText(it.n, sx + ts - 2, sy + ts - 2); }
     if (it.rot > 0.6 && ts >= 16) { x.fillStyle = 'rgba(120,160,60,0.35)'; x.fillRect(sx, sy + ts * 0.8, ts * Math.min(1, it.rot), ts * 0.08); }
   }
+  for (const f of R.MID) f(x, S, scr, ts, x0, y0, x1, y1, lights, ui);
   // 식물·건물·인물을 y 순서로
   const draws = [];
   for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
@@ -545,6 +547,7 @@ R.draw = function (ui) {
     else if (f.k === 'bolt') { const [ax, ay] = scr(f.x1 + 0.5, f.y1 + 0.5), [bx, by] = scr(f.x2 + 0.5, f.y2 + 0.5); x.globalAlpha = Math.max(0, a); x.strokeStyle = f.col; x.lineWidth = ts * 0.07; x.beginPath(); x.moveTo(ax, ay); for (let k = 1; k < 6; k++) { const t = k / 6; x.lineTo(ax + (bx - ax) * t + (Math.random() - 0.5) * ts * 0.4, ay + (by - ay) * t + (Math.random() - 0.5) * ts * 0.4); } x.lineTo(bx, by); x.stroke(); x.globalAlpha = 1; lights.push([(f.x1 + f.x2) / 2 + 0.5, (f.y1 + f.y2) / 2 + 0.5, 3 * a]); }
   }
   C.fx = C.fx.filter(f => f.t < f.life);
+  for (const f of R.OVER) f(x, S, scr, ts, x0, y0, x1, y1, lights, ui);
   // 밤·불빛
   drawNight(x, S, lights, scr, ts, cw, ch);
   drawWeather(x, S, cw, ch, ts);
@@ -680,7 +683,8 @@ const drops = [];
 function drawWeather(x, S, cw, ch, ts) {
   const k = S.weather.k;
   if (k === 'fog') { x.fillStyle = 'rgba(200,205,210,0.22)'; x.fillRect(0, 0, cw, ch); return; }
-  if (k !== 'rain' && k !== 'storm' && k !== 'snow') { drops.length = 0; return; }
+  if (k === 'drystorm' && Math.random() < 0.006) R.flash = 6;
+  if (k !== 'rain' && k !== 'storm' && k !== 'snow') { drops.length = 0; if (R.flash > 0) { x.fillStyle = `rgba(230,235,255,${R.flash * 0.05})`; x.fillRect(0, 0, cw, ch); R.flash--; } return; }
   const n = k === 'storm' ? 260 : k === 'rain' ? 150 : 140;
   while (drops.length < n) drops.push({ x: Math.random() * cw, y: Math.random() * ch, v: 0.6 + Math.random() * 0.6 });
   drops.length = n;

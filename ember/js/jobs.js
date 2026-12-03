@@ -46,10 +46,12 @@ function nearestOf(p, cands, adj) {
   for (const c of cands) {
     if (c.key && (G.isRes(c.key, p) || bad(p, c.key))) continue;
     if (!G.reachable(from, c.i, adj)) continue;
+    if (G.allowedTile && !G.allowedTile(p, c.i)) continue;
     return c;
   }
   return null;
 }
+G.nearestOf = nearestOf;
 G.findItem = function (p, pred, maxD) {
   const S = G.S, W = S.W, from = G.ptile(p), cands = [];
   for (const [i, it] of S.items) {

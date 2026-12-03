@@ -112,6 +112,7 @@ G.tickProjectiles = function () {
       }
       else if (pr.bld) { const b = S.blds.get(pr.bld); if (b) G.hurtBld(b, pr.dmg, src); }
     } else G.fxText(pr.tx, pr.ty - 0.5, '빗나감', '#cfcfcf');
+    if (G.onProjHit) G.onProjHit(pr, t, src);
     if (pr.splash) {
       G.fxBurst(pr.tx, pr.ty, pr.kind === 'breath' ? '#ff6a2a' : '#ffae4a');
       for (const o of S.pawns) {

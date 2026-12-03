@@ -4,7 +4,7 @@
 const G = globalThis.G;
 const $ = s => document.querySelector(s);
 const esc = G.esc;
-const UI = G.UI = { sel: [], tool: null, sub: null, speed: 1, paused: false, zoneView: false, ptab: 'state', hover: -1, drag: null, letterQ: [], autoPause: true, msgs: [] };
+const UI = G.UI = { TOOLS: {}, TILE_INFO: [], ALERTS: [], overlay: null, sel: [], tool: null, sub: null, speed: 1, paused: false, zoneView: false, ptab: 'state', hover: -1, drag: null, letterQ: [], autoPause: true, msgs: [] };
 
 /* ───────────── DOM 조각 고치기(바뀐 곳만) ───────────── */
 function patch(el, html) {
@@ -174,6 +174,7 @@ function alertsPanel() {
     if (st) out.push({ cls: 'bad', t: `${first(p.name)} 굶주림`, pid: p.id });
     if (!p.mental && !p.down && p.mood < G.breakAt(p)[0]) out.push({ cls: 'warn', t: `${first(p.name)} 정신 붕괴 위험`, pid: p.id });
   }
+  for (const f of UI.ALERTS) f(out, S, cs);
   const hasStudy = [...S.blds.values()].some(b => !b.bp && G.BLD[b.t].research);
   if (hasStudy && !S.research.cur) out.push({ cls: 'info', t: '연구 주제를 고르세요', act: 'tab', v: 'research' });
   if (!hasStudy && G.day() >= 2 && ![...S.blds.values()].some(b => G.BLD[b.t].research)) out.push({ cls: 'info', t: '서재를 지어 연구를 시작하세요', tip: '건축 → 생산 → 서재' });
@@ -221,10 +222,10 @@ function subPanel() {
     }).join('') + '</div>';
   } else if (UI.sub === 'orders') {
     const os = [['chop', '🪓 벌목', '나무를 벤다'], ['harvest', '✋ 수확', '익은 열매·작물을 거둔다'], ['cutplant', '✂ 식물 베기', '모든 식물을 베어 낸다'], ['mine', '⛏ 채굴', '바위를 캔다'], ['hunt', '🎯 사냥', '야생동물을 사냥한다'], ['tame', '🐾 길들이기', '야생동물을 길들인다(사육)'], ['decon', '✖ 해체', '건물을 해체한다(재료 절반 회수)'], ['cancel', '↺ 취소', '지정·청사진을 취소한다']];
-    h += '<div class="blist">' + os.map(([k, n, d]) => `<button class="bi wide ${tool.d === k ? 'on' : ''}" data-a="dtool" data-v="${k}"><b>${n}</b><small>${d}</small></button>`).join('') + '</div>';
+    h += '<div class="blist">' + os.map(([k, n, d]) => `<button class="bi wide ${tool.d === k ? 'on' : ''}" data-a="dtool" data-v="${k}"><b>${n}</b><small>${d}</small></button>`).join('') + xtools('orders') + '</div>';
   } else if (UI.sub === 'zones') {
     const zs = [['stock', '▦ 비축소', '물자를 모아 두는 곳'], ['grow', '🌱 경작지', '작물을 심는 밭'], ['zdel', '⌫ 구역 지우기', '구역을 지운다'], ['view', '👁 구역 보기', '구역 경계를 진하게 표시']];
-    h += '<div class="blist">' + zs.map(([k, n, d]) => `<button class="bi wide ${(tool.zone === k || tool.k === k) || (k === 'view' && UI.zoneView) ? 'on' : ''}" data-a="ztool" data-v="${k}"><b>${n}</b><small>${d}</small></button>`).join('') + '</div>';
+    h += '<div class="blist">' + zs.map(([k, n, d]) => `<button class="bi wide ${(tool.zone === k || tool.k === k) || (k === 'view' && UI.zoneView) ? 'on' : ''}" data-a="ztool" data-v="${k}"><b>${n}</b><small>${d}</small></button>`).join('') + xtools('zones') + '</div>';
   }
   patch(el, h);
   for (const cv of el.querySelectorAll('canvas[data-bs]')) {
@@ -234,8 +235,17 @@ function subPanel() {
     if (spr) x.drawImage(spr, 0, 0, 40, 40);
   }
 }
+/* 다른 모듈이 UI.TOOLS 에 등록한 도구(그룹: orders·zones·view) */
+function xtools(grp) {
+  const t = UI.tool || {};
+  return Object.entries(UI.TOOLS).filter(([k, T]) => T.group === grp && (!T.show || T.show())).map(([k, T]) => {
+    const on = T.toggle ? T.toggle() : t.k === k;
+    return `<button class="bi wide ${on ? 'on' : ''}" data-a="xtool" data-v="${k}" title="${esc(T.desc || '')}"><b>${T.label}</b><small>${esc(T.desc || '')}</small></button>`;
+  }).join('');
+}
 function hintText() {
   const t = UI.tool; let s = '';
+  if (UI.TOOLS[t.k]) return UI.TOOLS[t.k].hint || UI.TOOLS[t.k].desc || '';
   if (t.k === 'build') { const d = G.BLD[t.b]; s = `${d.name} — ${d.wall ? '드래그하면 네모 테두리로 벽을 세웁니다' : '누르거나 드래그해서 배치'}`; }
   else if (t.k === 'desig') s = { chop: '나무가 있는 곳을 드래그', harvest: '익은 식물을 드래그', cutplant: '식물을 드래그', mine: '바위를 드래그', hunt: '동물을 드래그', tame: '길들일 동물을 드래그(먹이가 필요)', decon: '건물을 드래그', cancel: '취소할 곳을 드래그' }[t.d];
   else if (t.k === 'zone') s = t.zone === 'stock' ? '비축소: 드래그해서 칠하기(기존 비축소에서 시작하면 넓힘)' : '경작지: 비옥한 땅을 드래그(기존 경작지에서 시작하면 넓힘)';
@@ -395,6 +405,7 @@ function tilePanel(i) {
   if (S.plant[i]) { const p = G.PLANT[S.plant[i]]; h += `<p class="small">${p.name} — 자람 ${Math.round(S.growth[i] * 100)}%${G.harvestable(i) ? ' <span class="good">수확 가능</span>' : ''}${p.tree ? ` · 목재 약 ${Math.round(p.yield.wood * S.growth[i])}` : ''}</p>`; }
   const r = G.roomAt(i);
   h += `<p class="small">온도 ${Math.round(G.tileTemp(i))}°C${r ? ` · 방 ${r.size}칸${r.cave > 0.6 ? '(동굴)' : ''}${r.heat ? ' · 난방' : ''}` : ' · 바깥'}</p>`;
+  for (const f of UI.TILE_INFO) { const t = f(i); if (t) h += t; }
   return h;
 }
 UI.selDrafted = () => UI.sel.some(s => s.pawn && G.pawn(s.pawn) && G.pawn(s.pawn).drafted);
@@ -577,6 +588,7 @@ const ACT = {
   bcat: v => { UI.bcat = v; UI.refresh(true); },
   btool: v => { if (!G.unlocked(v)) { G.msg(`${G.BLD[v].name}: ${G.RESEARCH[G.BLD[v].req].name} 연구가 필요합니다.`, 'warn'); return; } UI.tool = UI.tool && UI.tool.b === v ? null : { k: 'build', b: v }; UI.subExp = innerWidth > 760; UI.refresh(true); },
   dtool: v => { UI.tool = UI.tool && UI.tool.d === v ? null : { k: 'desig', d: v }; UI.subExp = innerWidth > 760; UI.refresh(true); },
+  xtool: v => { const T = UI.TOOLS[v]; if (!T) return; if (T.toggle) T.click(); else UI.tool = UI.tool && UI.tool.k === v ? null : Object.assign({ k: v }, T.params || {}); UI.subExp = innerWidth > 760; UI.refresh(true); },
   ztool: v => { if (v === 'view') UI.zoneView = !UI.zoneView; else if (v === 'zdel') UI.tool = { k: 'zdel' }; else UI.tool = UI.tool && UI.tool.zone === v ? null : { k: 'zone', zone: v }; UI.subExp = innerWidth > 760; UI.refresh(true); },
   notool: () => { UI.tool = null; UI.subExp = innerWidth > 760; UI.refresh(true); },
   subexp: () => { UI.subExp = !UI.subExp; UI.refresh(true); },
