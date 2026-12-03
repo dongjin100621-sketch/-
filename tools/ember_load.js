@@ -1,6 +1,6 @@
 /* 변경의 불씨 — 화면 없는 시험용 적재기: index.html 의 스크립트 순서대로, 화면 모듈을 뺀 나머지를 vm 에 읽는다. */
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const UI_FILES = new Set(['render.js', 'render2.js', 'pawnart.js', 'ui.js', 'ui2.js', 'ui3.js', 'ui4.js', 'ui5.js', 'ui6.js', 'ui7.js', 'ui8.js', 'input.js', 'main.js']);
+const UI_FILES = new Set(['render.js', 'render2.js', 'pawnart.js', 'ui.js', 'ui2.js', 'ui3.js', 'ui4.js', 'ui5.js', 'ui6.js', 'ui7.js', 'ui8.js', 'ui9.js', 'input.js', 'main.js']);
 module.exports = function load() {
   const root = path.join(__dirname, '..', 'ember');
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');

@@ -48,7 +48,7 @@
 | 초능력(작위 DLC) | 마법: 마력 회로 1~6단계(마력 샘 곁 명상 수련, 비전 기술 상한, 단계마다 마력 결정 공물), 주문 12종(마비·바람걸음·치유·마음 달래기·화염구·수호 결계·순간 이동·광란의 저주·하늘의 벼락·풍요의 축복·소생·성역), 마력 집중(명상으로 채움)·열기(과부하 시 의식 저하·머리 화상), 일과 「명상」, 명상 방석, 주문서(제본·교역·사건), 적 부족 주술사·흑마법사(치유·결계·범위 주문) | 완료 (magic.js, ui6.js) |
 | 이념(이념 DLC) | 신앙: 다섯 신(루나리아·솔반·베르다·모르그·숲의 정령 — 신마다 은총·기적 3종·기본 계율), 계율 4종(시신·처형·술·나무), 신앙심(기도·사제·의식으로 깊어지고 옅어짐, 기분 ±4), 신앙의 힘과 기적 14종, 사제, 제단·성유물함, 의식(축일·장례·결혼 축복 — 사제 사교·방 인상·참석자로 질 결정), 순례자·계시·믿음의 흔들림 사건, 새 게임에서 신 선택 | 완료 (faith.js, ui7.js) |
 | 작위(작위 DLC) | 가장 가까운 왕국에 한 사람을 천거해 명예를 쌓음(공물 금화 25당 1·왕실 의뢰·전공), 작위 6단계(평민·종자·기사·남작·백작·공작), 특권(왕실 기사단 소환·왕실 상단·칙허장 청원·계절 봉록), 귀족의 요구(침실·왕좌의 방 인상, 귀족 예복/판금, 요리한 음식, 운반·청소 거부) 못 채우면 기분 하락, 왕좌에서 정무(여가), 왕실 의뢰 3종(공물·귀빈 지키기·괴수 처치), 「문장학」 연구 → 왕좌·문장 깃발·귀족 예복 | 완료 (realm.js, ui8.js) |
-| 대상(캐러밴) | 원정대: 행성 위 이동, 정착지 교역·임무·공격(추상 전투) | 예정 |
+| 대상(캐러밴) | 원정대 꾸리기(정착민·짐 동물·짐 선택, 마을 가장자리로 모여 떠남), 행성 위 대원 이동(낮에만, 지형·언덕·강·눈·짐 무게로 속도), 식량 소비·채집·굶주림, 길 위 매복·습득, 정착지 방문(교역·선물·용병 고용·의뢰 묻기, 손님 대접), 임무 지역 6종(산적 야영지·잊힌 유적·괴수의 굴·버려진 수레·붙잡힌 사람·옛 성소, 기한), 능력치 기반 추상 전투(부상·전사·포로 → 구출 임무), 적 거점 함락, 귀환, 모두 떠나도 게임 계속, 지구본 표시 | 완료 (caravan.js, ui9.js) |
 
 ## 확장 지점(모듈끼리 엮는 곳)
 
@@ -65,6 +65,7 @@
 - 마법: `G.SPELLS`(주문 표 `{lv,focus,heat,range,tgt,r}`), `G.castSpell(p,주문,칸)`(실패 시 이유 문자열), `G.castBlock`/`G.spellTargetErr`, `G.magOf(p)`·`G.heatMax`·`G.spellPow`, `KINDS[k].caster{lv,pw,spells}`(적 시전자), `G.SLOT.m`(명상 일과), `UI.HELP_X`(도움말 덧붙임), `UI.SC`(일과 색).
 - 신앙: `G.GODS`, `G.PRECEPTS`, `G.faith()`(S.faith), `G.devOf(p)`, `G.MIRACLES`/`G.castMiracle(k)`, `G.startRitual(k,칸)`, `G.altarOf()`, `G.SETUP_X`(새 게임 설정 칸 `{html(st),read(st,$)}` → `st.x`가 `G.newGame` 옵션에 합쳐짐), `UI.BAR_X`(아래 막대 창 `{k,icon,name,fn,wide,show}`).
 - 작위: `G.TITLES`(명예 문턱·요구·특권), `G.realm()`(S.realm: 천거·의뢰·쿨다운), `G.kingdom()`, `G.titleOf(p)`, `G.addHonor(p,n,why)`, `G.titleReqs(p)`(→ `[{k,name,ok,cur}]`), `G.realmBlock(k)`/`G.usePrivilege(k)`, `G.tribute(금화)`, `G.deliverQuest()`.
+- 원정: `S.cars`(원정 중인 폰은 S.pawns 밖 `car.pawns`), `S.sites`, `S.setlInfo`, `G.formCaravan(pids,items,dest)`, `G.carSend(car,dest)`(dest `{k:'home'|'setl'|'site',t,sid}`), `G.carBattle(car,점수,적 이름)`, `G.pawnPts(p)`, `G.addSite(k,opt)`, `G.SITE_T`, `G.carTrade/carGift/carHire/carAsk/carAttack`, `G.CARRY`(짐 동물).
 - 위협: `G.THREATS`(큰 위협 표, story.js가 내보냄 — `{k,w,day,...}`), `G.THREAT_FN[k](점수)`(표에 넣은 위협의 실제 실행), `G.TELLERS`/`G.teller()`(이야기꾼 `gap·pts·minor·random`), 정지형 적 `KINDS[k].static`(움직이지 않음, 쓰러지면 부서짐, `wreck` 잔해), 포병 `artillery`, 둥지 `nest{kind,every,max,guard}`와 lord `type:'nest'`(`L.core`).
 - 전투 배율: `G.meleeMul/rangedMul/accMul/meleeHitAdd`, `G.dtOf/penOf`(피해 유형·관통), `G.qMul(표,품질)`.
 
