@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>자본의 대륙</title>
+<meta name="description" content="1836~2026년 미국 지도 위에서 기업을 키우는 기업 경영 전략 게임">
+<meta name="theme-color" content="#0c121a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="자본의 대륙">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="titleBox" hidden></div>
+<div id="game" hidden>
+  <header id="top"></header>
+  <main id="main">
+    <section id="mapWrap" aria-label="지도">
+      <nav id="modes" aria-label="지도 보기"></nav>
+      <div id="map"></div>
+      <div id="world" hidden><div id="worldMap"></div><div class="map-zoom w-zoom"><button onclick="WorldView.zoomAt(1/1.4)" aria-label="확대">+</button><button onclick="WorldView.zoomAt(1.4)" aria-label="축소">−</button><button onclick="WorldView.reset()">전체</button></div></div>
+      <div id="mapLegend"></div>
+      <div class="map-zoom"><button onclick="MapView.zoomAt(1/1.4)" aria-label="확대">+</button><button onclick="MapView.zoomAt(1.4)" aria-label="축소">−</button><button onclick="MapView.reset()" aria-label="전체">전체</button><button onclick="MapView.focus('pa', 300)" title="동북부 공업 지대">동북부</button></div>
+    </section>
+    <section id="side">
+      <nav id="tabs" role="tablist"></nav>
+      <div id="panel"></div>
+    </section>
+  </main>
+  <footer id="ticker" aria-live="polite"></footer>
+</div>
+<div id="modal"></div>
+<div id="toast" aria-live="polite"></div>
+
+<script src="js/mapdata.js"></script>
+<script src="js/data.js"></script>
+<script src="js/data2.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/fin.js"></script>
+<script src="js/trade.js"></script>
+<script src="js/pop.js"></script>
+<script src="js/events.js"></script>
+<script src="js/biz.js"></script>
+<script src="js/mgmt.js"></script>
+<script src="js/content.js"></script>
+<script src="js/history.js"></script>
+<script src="js/regions.js"></script>
+<script src="js/national.js"></script>
+<script src="js/map.js"></script>
+<script src="js/worlddata.js"></script>
+<script src="js/worldmap.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/popui.js"></script>
+<script src="js/main.js"></script>
+<script>
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+}
+</script>
+</body>
+</html>

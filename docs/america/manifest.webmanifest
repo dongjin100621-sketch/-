@@ -1,0 +1,30 @@
+{
+  "name": "자본의 대륙 — 1836~2026 미국 기업 경영 시뮬레이션",
+  "short_name": "자본의 대륙",
+  "description": "1836~2026년 미국 지도 위에서 기업을 키우는 기업 경영 전략 게임",
+  "lang": "ko",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f1419",
+  "theme_color": "#0f1419",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
