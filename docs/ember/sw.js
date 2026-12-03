@@ -1,7 +1,7 @@
 'use strict';
 /* 오프라인에서도 열리도록 앱 파일을 보관한다. tools/build_pwa.py ember 가 VERSION과 목록을 갱신한다. */
-const VERSION = 'ember-5762985f';
-const SHELL = ["./", "index.html", "manifest.webmanifest", "css/style.css", "js/animals.js", "js/combat.js", "js/core.js", "js/data.js", "js/data2.js", "js/env.js", "js/faith.js", "js/health.js", "js/input.js", "js/jobs.js", "js/magic.js", "js/main.js", "js/manage.js", "js/pawnart.js", "js/pawns.js", "js/planet.js", "js/production.js", "js/render.js", "js/render2.js", "js/social.js", "js/story.js", "js/story2.js", "js/ui.js", "js/ui2.js", "js/ui3.js", "js/ui4.js", "js/ui5.js", "js/ui6.js", "js/ui7.js", "js/world.js", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png"];
+const VERSION = 'ember-8235f79b';
+const SHELL = ["./", "index.html", "manifest.webmanifest", "css/style.css", "js/animals.js", "js/combat.js", "js/core.js", "js/data.js", "js/data2.js", "js/env.js", "js/faith.js", "js/health.js", "js/input.js", "js/jobs.js", "js/magic.js", "js/main.js", "js/manage.js", "js/pawnart.js", "js/pawns.js", "js/planet.js", "js/production.js", "js/realm.js", "js/render.js", "js/render2.js", "js/social.js", "js/story.js", "js/story2.js", "js/ui.js", "js/ui2.js", "js/ui3.js", "js/ui4.js", "js/ui5.js", "js/ui6.js", "js/ui7.js", "js/ui8.js", "js/world.js", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png"];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
