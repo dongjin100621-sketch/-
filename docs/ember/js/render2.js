@@ -63,13 +63,13 @@ R.OVER.push(function bubbles(x, S, scr, ts) {
   const C = G.C; if (!C.bubbles || !C.bubbles.length) return;
   C.bubbles = C.bubbles.filter(b => S.tick - b.t < 70 && G.pawn(b.pid));
   if (ts < 14) return;
-  x.textAlign = 'center'; x.font = `${Math.round(ts * 0.34)}px sans-serif`;
+  x.textAlign = 'center'; x.font = `${Math.round(ts * 0.34)}px EmberGlyph, sans-serif`;
   for (const b of C.bubbles) {
     const p = G.pawn(b.pid); const [sx, sy] = scr(p.x + 0.5, p.y + 0.5);
     const bx = sx + ts * 0.35, by = sy - ts * 1.05, w = ts * 0.55, h = ts * 0.45;
     x.fillStyle = 'rgba(250,246,232,0.92)'; rr(x, bx - w / 2, by - h / 2, w, h, h * 0.4); x.fill();
     x.beginPath(); x.moveTo(bx - w * 0.2, by + h / 2 - 1); x.lineTo(bx - w * 0.4, by + h * 0.85); x.lineTo(bx, by + h / 2 - 1); x.fill();
-    x.fillText(b.icon, bx, by + ts * 0.12);
+    x.fillStyle = '#16120c'; x.fillText(b.icon, bx, by + ts * 0.12);
   }
 });
 
@@ -158,7 +158,7 @@ R.OVER.push(function overlays(x, S, scr, ts, x0, y0, x1, y1, lights, ui) {
     const [sx, sy] = scr(tx, ty); x.fillStyle = c; x.fillRect(sx, sy, ts + 0.5, ts + 0.5);
   }
   if (kind === 'roof' && ts >= 14) {
-    x.font = `${Math.round(ts * 0.34)}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = `${Math.round(ts * 0.34)}px EmberGlyph, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
     for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
       const i = tx + ty * W, d = S.rdes && S.rdes[i]; if (!d) continue;
       const [sx, sy] = scr(tx, ty); x.fillStyle = '#fff'; x.fillText(d === 1 ? '⌂' : '✕', sx + ts / 2, sy + ts / 2);

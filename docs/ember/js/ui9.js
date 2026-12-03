@@ -21,14 +21,14 @@ function destOptions(cur, from) {
   const key = cur ? (cur.k === 'setl' ? 'setl:' + cur.t : cur.k === 'site' ? 'site:' + cur.sid : 'home') : '';
   return `<option value="">(목적지)</option>` +
     sites.map(({ s, dd }) => { const T = G.SITE_T[s.k]; return `<option value="site:${s.id}" ${key === 'site:' + s.id ? 'selected' : ''}>${T.icon} ${esc(T.name)}${s.f ? ' (의뢰)' : ''} — ${dd.toFixed(0)}칸${T.foe ? ' · 위험 ' + s.pts : ''}</option>`; }).join('') +
-    ss.map(({ s, f, dd }) => `<option value="setl:${s.t}" ${key === 'setl:' + s.t ? 'selected' : ''}>${f && G.facRel(f) === 'hostile' ? '⚔ ' : '🏘 '}${esc(s.name)} (${f ? esc(f.name) + ', ' + G.REL[G.facRel(f)] : '?'}) — ${dd.toFixed(0)}칸</option>`).join('');
+    ss.map(({ s, f, dd }) => `<option value="setl:${s.t}" ${key === 'setl:' + s.t ? 'selected' : ''}>${f && G.facRel(f) === 'hostile' ? '⚔ ' : '♜ '}${esc(s.name)} (${f ? esc(f.name) + ', ' + G.REL[G.facRel(f)] : '?'}) — ${dd.toFixed(0)}칸</option>`).join('');
 }
 const parseDest = v => !v ? null : v === 'home' ? { k: 'home' } : v.startsWith('setl:') ? { k: 'setl', t: +v.slice(5) } : { k: 'site', sid: +v.slice(5) };
 
 function carCard(car) {
   const S = G.S, hum = G.carHumans(car), pets = G.carPets(car), pw = car.pawns.reduce((s, p) => s + G.pawnPts(p), 0);
   const load = G.carLoad(car), cap = G.carCap(car), fd = G.carFoodDays(car);
-  let h = `<div class="fac"><div><b>🐎 ${esc(car.name)}</b> <span class="small dim">${stateText(car)}</span></div>`;
+  let h = `<div class="fac"><div><b>♞ ${esc(car.name)}</b> <span class="small dim">${stateText(car)}</span></div>`;
   h += `<p class="small">${hum.map(p => `${esc(first(p.name))}${injPct(p) > 5 ? ` <span class="${injPct(p) > 40 ? 'bad' : 'warn'}">(부상 ${injPct(p)}%)</span>` : ''}`).join(', ')}${pets.length ? ' · ' + pets.map(p => esc(p.pname || G.KINDS[p.kind].name)).join(', ') : ''} · 전력 <b>${Math.round(pw)}</b></p>`;
   h += `<div class="need"><span>짐</span>${barH(Math.min(1, load / Math.max(1, cap)), load > cap ? 'bad' : '')}<b>${Math.round(load)}/${cap}</b></div>`;
   h += `<div class="need"><span>식량</span>${barH(Math.min(1, fd / 8), fd < 1.5 ? 'bad' : 'good')}<b>${fd >= 99 ? '-' : fd.toFixed(1) + '일'}</b></div>`;
@@ -38,14 +38,14 @@ function carCard(car) {
     const here = G.carHere(car);
     if (here) {
       const f = G.fac(here.f), rel = f ? G.facRel(f) : 'neutral', I = G.setlInfo(here);
-      h += `<p class="small">🏘 <b>${esc(here.name)}</b> — <span class="${relCls(rel)}">${f ? esc(f.name) + ' · ' + G.REL[rel] + ' ' + Math.round(f.gw) : ''}</span> · 수비 약 ${I.def}점</p><div class="row" style="flex-wrap:wrap;gap:6px">`;
+      h += `<p class="small">♜ <b>${esc(here.name)}</b> — <span class="${relCls(rel)}">${f ? esc(f.name) + ' · ' + G.REL[rel] + ' ' + Math.round(f.gw) : ''}</span> · 수비 약 ${I.def}점</p><div class="row" style="flex-wrap:wrap;gap:6px">`;
       if (rel !== 'hostile' && f && G.FTYPES[f.type].trader) h += `<button class="btn sm primary" data-a="ctrade" data-v="${car.id}">⚖ 교역</button>`;
-      if (f && !G.FTYPES[f.type].perm) h += `<button class="btn sm ${(car.items.gold || 0) >= 100 ? '' : 'dis'}" data-a="cgift" data-v="${car.id}">🎁 금화 100 선물</button>`;
+      if (f && !G.FTYPES[f.type].perm) h += `<button class="btn sm ${(car.items.gold || 0) >= 100 ? '' : 'dis'}" data-a="cgift" data-v="${car.id}">❖ 금화 100 선물</button>`;
       const hb = G.carHireBlock(car), ab = G.carAskBlock(car);
-      if (rel !== 'hostile' && f && !G.FTYPES[f.type].perm) h += `<button class="btn sm ${hb ? 'dis' : ''}" data-a="chire" data-v="${car.id}" title="${esc(hb || '쓸 만한 용병 한 명을 고용한다')}">🗡 용병 고용 (${G.HIRE_COST})</button><button class="btn sm ${ab ? 'dis' : ''}" data-a="cask" data-v="${car.id}" title="${esc(ab || '근처의 골칫거리를 치워 달라는 의뢰를 받는다')}">📜 의뢰 묻기</button>`;
+      if (rel !== 'hostile' && f && !G.FTYPES[f.type].perm) h += `<button class="btn sm ${hb ? 'dis' : ''}" data-a="chire" data-v="${car.id}" title="${esc(hb || '쓸 만한 용병 한 명을 고용한다')}">† 용병 고용 (${G.HIRE_COST})</button><button class="btn sm ${ab ? 'dis' : ''}" data-a="cask" data-v="${car.id}" title="${esc(ab || '근처의 골칫거리를 치워 달라는 의뢰를 받는다')}">✉ 의뢰 묻기</button>`;
       h += `<button class="btn sm danger" data-a="cattack" data-v="${car.id}" title="${rel === 'hostile' ? '정착지를 공격한다' : '기습하면 이 세력과 적이 된다'}">⚔ 공격${rel === 'hostile' ? '' : ' (적대하게 됨)'}</button></div>`;
     }
-    h += `<div class="row" style="margin-top:4px"><select data-a="csend" data-v="${car.id}">${destOptions(car.dest, car.v || car.at)}<option value="home" ${car.dest.k === 'home' ? 'selected' : ''}>🏠 마을로 돌아가기</option></select>${car.dest.k !== 'home' || car.state === 'at' ? `<button class="btn sm" data-a="chome" data-v="${car.id}">🏠 돌아오기</button>` : ''}</div>`;
+    h += `<div class="row" style="margin-top:4px"><select data-a="csend" data-v="${car.id}">${destOptions(car.dest, car.v || car.at)}<option value="home" ${car.dest.k === 'home' ? 'selected' : ''}>⌂ 마을로 돌아가기</option></select>${car.dest.k !== 'home' || car.state === 'at' ? `<button class="btn sm" data-a="chome" data-v="${car.id}">⌂ 돌아오기</button>` : ''}</div>`;
   }
   if (car.log.length) h += `<p class="small dim">${car.log.slice(-4).map(esc).join('<br>')}</p>`;
   return h + '</div>';
@@ -74,31 +74,31 @@ function formView() {
   const sel = F.pids.map(G.pawn).filter(Boolean), fake = { pawns: sel, items: F.items };
   const hum = sel.filter(p => p.fac === 'col').length, pw = sel.reduce((s, p) => s + G.pawnPts(p), 0), cap = G.carCap(fake), load = G.carLoad(fake), fd = hum ? G.carFood(fake) / (hum * 1.6) : 0;
   let h = '<h4>새 원정대 꾸리기</h4><p class="small dim">떠난 사람은 돌아올 때까지 마을 일을 하지 않습니다. 오가는 길의 식량을 넉넉히 챙기세요(한 사람이 하루 행군 식량 2개꼴).</p>';
-  h += '<p class="small"><b>사람·동물</b></p><div class="row" style="flex-wrap:wrap;gap:4px">' + cs.map(p => `<button class="btn sm ${F.pids.includes(p.id) ? 'primary' : ''} ${p.down || p.mental ? 'dis' : ''}" data-a="cfm" data-v="${p.id}">${esc(first(p.name))}${injPct(p) > 5 ? ' 🩸' : ''}</button>`).join('') +
-    pets.map(p => `<button class="btn sm ${F.pids.includes(p.id) ? 'primary' : ''}" data-a="cfm" data-v="${p.id}">🐾 ${esc(p.pname || G.KINDS[p.kind].name)}${G.CARRY[p.kind] ? ' (짐 ' + G.CARRY[p.kind] + ')' : ''}</button>`).join('') + '</div>';
+  h += '<p class="small"><b>사람·동물</b></p><div class="row" style="flex-wrap:wrap;gap:4px">' + cs.map(p => `<button class="btn sm ${F.pids.includes(p.id) ? 'primary' : ''} ${p.down || p.mental ? 'dis' : ''}" data-a="cfm" data-v="${p.id}">${esc(first(p.name))}${injPct(p) > 5 ? ' ♦' : ''}</button>`).join('') +
+    pets.map(p => `<button class="btn sm ${F.pids.includes(p.id) ? 'primary' : ''}" data-a="cfm" data-v="${p.id}">♉ ${esc(p.pname || G.KINDS[p.kind].name)}${G.CARRY[p.kind] ? ' (짐 ' + G.CARRY[p.kind] + ')' : ''}</button>`).join('') + '</div>';
   const keys = Object.keys(stock).filter(k => G.ITEM[k] && CATS.includes(G.ITEM[k].cat) && stock[k] > 0).sort((a, b) => CATS.indexOf(G.ITEM[a].cat) - CATS.indexOf(G.ITEM[b].cat) || G.ITEM[a].name.localeCompare(G.ITEM[b].name));
   h += '<p class="small"><b>짐</b></p><div class="trade" style="max-height:220px;overflow-y:auto"><table>' + keys.map(k => { const n = F.items[k] || 0; return `<tr><td><canvas class="ri" width="20" height="20" data-ic="${k}"></canvas> ${esc(G.ITEM[k].name)} <span class="dim">(${stock[k]})</span></td><td class="tq"><button class="btn sm" data-a="cfq" data-v="${k}:-10">«</button><button class="btn sm" data-a="cfq" data-v="${k}:-1">‹</button><b class="${n ? 'good' : 'dim'}">${n}</b><button class="btn sm" data-a="cfq" data-v="${k}:1">›</button><button class="btn sm" data-a="cfq" data-v="${k}:10">»</button><button class="btn sm" data-a="cfq" data-v="${k}:all">전부</button></td></tr>`; }).join('') + '</table></div>';
   const dest = F.dest, dt = dest ? (dest.k === 'setl' ? dest.t : (G.siteOf(dest.sid) || {}).t) : null;
   const eta = dt != null ? G.carDist(S.planet.site, dt) / (G.carSpeed(fake) * 0.82) * 1.5 : 0;
   h += `<p class="small"><b>목적지</b></p><div class="row"><select data-a="cfd">${destOptions(dest, S.planet.site)}</select></div>`;
   if (dest && dest.k === 'site') { const s = G.siteOf(dest.sid); if (s) { const T = G.SITE_T[s.k]; h += `<p class="small">${T.icon} ${esc(T.desc)}${T.foe ? ` <span class="${pw >= s.pts ? 'good' : 'bad'}">위험 ${s.pts}점 (우리 ${Math.round(pw)})</span>` : ''} · ${G.durText(s.until - S.tick)} 뒤 사라짐</p>`; } }
-  if (dest && dest.k === 'setl') { const s = G.setlAt(dest.t), f = s && G.fac(s.f); if (s) h += `<p class="small">🏘 ${esc(s.name)} — <span class="${relCls(f ? G.facRel(f) : '')}">${f ? esc(f.name) + ' (' + G.REL[G.facRel(f)] + ')' : ''}</span>${f && G.facRel(f) === 'hostile' ? ` · 수비 약 ${G.setlInfo(s).def}점` : ''}</p>`; }
+  if (dest && dest.k === 'setl') { const s = G.setlAt(dest.t), f = s && G.fac(s.f); if (s) h += `<p class="small">♜ ${esc(s.name)} — <span class="${relCls(f ? G.facRel(f) : '')}">${f ? esc(f.name) + ' (' + G.REL[G.facRel(f)] + ')' : ''}</span>${f && G.facRel(f) === 'hostile' ? ` · 수비 약 ${G.setlInfo(s).def}점` : ''}</p>`; }
   h += `<p class="small">사람 ${hum} · 전력 <b>${Math.round(pw)}</b> · 짐 <b class="${load > cap ? 'bad' : ''}">${Math.round(load)}/${cap}</b>${load > cap ? ' (짐이 무거워 느려짐)' : ''} · 식량 <b class="${fd < eta * 2 ? 'bad' : 'good'}">${fd.toFixed(1)}일분</b>${dest ? ` · 가는 데 약 <b>${eta.toFixed(1)}일</b>${fd < eta * 2 ? ' — 오갈 식량이 모자랍니다!' : ''}` : ''}</p>`;
   const why = G.carFormBlock(F.pids, F.items, dest);
-  h += `<div class="row end"><button class="btn" data-a="cf-reset">초기화</button><button class="btn ${why ? 'dis' : 'primary'}" data-a="cf-go" title="${esc(why || '')}">🐎 출발</button></div>${why ? `<p class="small dim">${esc(why)}</p>` : ''}`;
+  h += `<div class="row end"><button class="btn" data-a="cf-reset">초기화</button><button class="btn ${why ? 'dis' : 'primary'}" data-a="cf-go" title="${esc(why || '')}">♞ 출발</button></div>${why ? `<p class="small dim">${esc(why)}</p>` : ''}`;
   return h;
 }
 
 function caravanModal() {
   const S = G.S;
-  if (!G.planetOn()) return '<h2>🐎 원정</h2><p class="dim">행성이 없는 판에서는 원정을 떠날 수 없습니다.</p>';
+  if (!G.planetOn()) return '<h2>♞ 원정</h2><p class="dim">행성이 없는 판에서는 원정을 떠날 수 없습니다.</p>';
   if (UI.ctrade) { const car = S.cars.find(c => c.id === UI.ctrade); if (car) { const v = tradeView(car); if (v) return v; } UI.ctrade = null; }
-  let h = '<h2>🐎 원정</h2><p class="small">원정대를 꾸려 행성 위의 다른 정착지와 교역하고, 의뢰를 받고, 임무 지역을 치고, 적의 거점을 무너뜨립니다. 🌍 세계 창의 지구본에서 원정대(🐎)와 임무 지역의 위치를 볼 수 있습니다.</p>';
+  let h = '<h2>♞ 원정</h2><p class="small">원정대를 꾸려 행성 위의 다른 정착지와 교역하고, 의뢰를 받고, 임무 지역을 치고, 적의 거점을 무너뜨립니다. ♁ 세계 창의 지구본에서 원정대(♞)와 임무 지역의 위치를 볼 수 있습니다.</p>';
   if (S.cars.length) h += '<h4>떠나 있는 원정대</h4>' + S.cars.map(carCard).join('');
   if (S.sites.length) h += '<h4>알려진 임무 지역</h4><ul class="lst small">' + S.sites.map(s => { const T = G.SITE_T[s.k]; return `<li>${T.icon} <b>${esc(T.name)}</b>${s.f ? ` <span class="good">(${esc((G.fac(s.f) || {}).name || '')}의 의뢰${s.gold ? ', 보수 ' + s.gold : ''})</span>` : ''}${s.captive ? ` — ${esc(first(s.captive.name))}이(가) 붙잡혀 있음` : ''} · 걸어서 약 ${G.etaFromHome(s.t).toFixed(1)}일${T.foe ? ' · 위험 ' + s.pts : ''} · ${G.durText(Math.max(0, s.until - S.tick))} 남음</li>`; }).join('') + '</ul>';
   return h + formView();
 }
-UI.BAR_X.push({ k: 'caravan', icon: '🐎', name: '원정', fn: caravanModal, wide: true, show: () => G.planetOn() });
+UI.BAR_X.push({ k: 'caravan', icon: '♞', name: '원정', fn: caravanModal, wide: true, show: () => G.planetOn() });
 
 const carOf = v => G.S.cars.find(c => c.id === +v);
 const done = why => { if (why) G.msg(why, 'warn'); UI.refreshModal(); UI.refresh(true); };
@@ -127,11 +127,11 @@ G.globe.draw = function (cv, pl, o) {
   _draw.call(this, cv, pl, o);
   const S = G.S; if (!S || !o || o.site == null || !S.planet) return;
   const P = this._p, x = cv.getContext('2d'), fs = Math.max(12, Math.min(cv.width, cv.height) / 40);
-  x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `${fs}px sans-serif`;
-  for (const s of S.sites || []) if (P.vis[s.t]) { x.fillStyle = 'rgba(0,0,0,0.55)'; x.beginPath(); x.arc(P.sx[s.t], P.sy[s.t], fs * 0.75, 0, 7); x.fill(); x.fillText(G.SITE_T[s.k].icon, P.sx[s.t], P.sy[s.t] + 1); }
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `${fs}px EmberGlyph, sans-serif`;
+  for (const s of S.sites || []) if (P.vis[s.t]) { x.fillStyle = 'rgba(0,0,0,0.55)'; x.beginPath(); x.arc(P.sx[s.t], P.sy[s.t], fs * 0.75, 0, 7); x.fill(); x.fillStyle = '#fff'; x.fillText(G.SITE_T[s.k].icon, P.sx[s.t], P.sy[s.t] + 1); }
   for (const c of S.cars || []) if (c.state !== 'form' && P.vis[c.at]) {
     const px = P.sx[c.at], py = P.sy[c.at];
-    x.strokeStyle = '#ffd860'; x.lineWidth = 2; x.fillStyle = 'rgba(30,20,10,0.8)'; x.beginPath(); x.arc(px, py, fs * 0.8, 0, 7); x.fill(); x.stroke(); x.fillText('🐎', px, py + 1);
+    x.strokeStyle = '#ffd860'; x.lineWidth = 2; x.fillStyle = 'rgba(30,20,10,0.8)'; x.beginPath(); x.arc(px, py, fs * 0.8, 0, 7); x.fill(); x.stroke(); x.fillStyle = '#fff'; x.fillText('♞', px, py + 1);
   }
 };
 UI.ALERTS.push(function (out, S) {
@@ -141,8 +141,8 @@ UI.ALERTS.push(function (out, S) {
   const hungry = S.cars.filter(c => c.hunger > 1 || (c.state === 'go' && G.carFoodDays(c) < 1));
   if (hungry.length) out.push({ cls: 'danger', t: '원정대 식량 부족', tip: hungry.map(c => c.name).join(', ') });
   const waiting = S.cars.filter(c => c.state === 'at');
-  if (waiting.length) out.push({ cls: 'warn', t: `원정대 대기 ${waiting.length}`, tip: '정착지에 도착했습니다 — 🐎 원정 창에서 할 일을 고르세요' });
+  if (waiting.length) out.push({ cls: 'warn', t: `원정대 대기 ${waiting.length}`, tip: '정착지에 도착했습니다 — ♞ 원정 창에서 할 일을 고르세요' });
 });
 
-G.UI.HELP_X.push(`<h4>원정</h4><p>🐎 원정 창에서 정착민·짐 동물·짐(식량·금화·교역품)을 골라 원정대를 꾸립니다. 원정대는 낮에만 행성 위를 걷고(지형·눈·짐 무게에 따라 속도가 다름) 하루에 한 사람이 행군 식량 2개꼴을 먹습니다. 우호 정착지에서는 교역·선물·용병 고용·의뢰 묻기를, 적대 정착지는 공격(능력치 기반 추상 전투)할 수 있습니다. 소문으로 알려지는 임무 지역(산적 야영지·유적·괴수의 굴·버려진 수레·붙잡힌 사람·옛 성소)은 기한 안에 가야 합니다. 싸움에서 지면 쓰러진 사람이 붙잡혀 갈 수 있고, 구출 임무가 생깁니다.</p>`);
+G.UI.HELP_X.push(`<h4>원정</h4><p>♞ 원정 창에서 정착민·짐 동물·짐(식량·금화·교역품)을 골라 원정대를 꾸립니다. 원정대는 낮에만 행성 위를 걷고(지형·눈·짐 무게에 따라 속도가 다름) 하루에 한 사람이 행군 식량 2개꼴을 먹습니다. 우호 정착지에서는 교역·선물·용병 고용·의뢰 묻기를, 적대 정착지는 공격(능력치 기반 추상 전투)할 수 있습니다. 소문으로 알려지는 임무 지역(산적 야영지·유적·괴수의 굴·버려진 수레·붙잡힌 사람·옛 성소)은 기한 안에 가야 합니다. 싸움에서 지면 쓰러진 사람이 붙잡혀 갈 수 있고, 구출 임무가 생깁니다.</p>`);
 })();

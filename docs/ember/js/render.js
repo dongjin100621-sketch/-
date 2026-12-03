@@ -12,6 +12,9 @@ function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, 
 function shade(h, f) { const [r, g, b] = hexRgb(h); const s = v => Math.max(0, Math.min(255, Math.round(f >= 0 ? v + (255 - v) * f : v * (1 + f)))); return `rgb(${s(r)},${s(g)},${s(b)})`; }
 function mk(w, h, fn) { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); fn(x, w, h); return c; }
 function rr(x, X, Y, W, H, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + W, Y, X + W, Y + H, r); x.arcTo(X + W, Y + H, X, Y + H, r); x.arcTo(X, Y + H, X, Y, r); x.arcTo(X, Y, X + W, Y, r); x.closePath(); }
+// 흑백 문양: 흰 글자에 검은 테두리 (EmberGlyph 글꼴로 그려 색 이모지가 나오지 않는다)
+function glyph(x, ch, X, Y, ts) { x.lineJoin = 'round'; x.lineWidth = Math.max(2, ts / 12); x.strokeStyle = 'rgba(0,0,0,0.85)'; x.strokeText(ch, X, Y); x.fillStyle = '#fff'; x.fillText(ch, X, Y); }
+R.glyph = glyph;
 function circ(x, X, Y, r, f) { x.beginPath(); x.arc(X, Y, r, 0, Math.PI * 2); x.fillStyle = f; x.fill(); }
 function ell(x, X, Y, rx, ry, f) { x.beginPath(); x.ellipse(X, Y, rx, ry, 0, 0, Math.PI * 2); x.fillStyle = f; x.fill(); }
 /* 다른 모듈이 그림을 더하는 곳: R.ITEM_ART[k](x) · R.BLD_ART[k](x, d) — 64×64 캔버스에 그린다 */
@@ -472,7 +475,7 @@ R.draw = function (ui) {
   for (const [i, it] of S.items) {
     const tx = i % W, ty = (i / W) | 0; if (tx < x0 || tx > x1 || ty < y0 || ty > y1) continue;
     const [sx, sy] = scr(tx, ty); const s = R.spr['i_' + it.t]; if (s) x.drawImage(s, sx, sy, ts, ts);
-    if (it.n > 1 && ts >= 22) { x.font = `600 ${Math.round(ts * 0.3)}px sans-serif`; x.textAlign = 'right'; x.fillStyle = 'rgba(0,0,0,0.7)'; x.fillText(it.n, sx + ts - 1, sy + ts - 1); x.fillStyle = '#fff'; x.fillText(it.n, sx + ts - 2, sy + ts - 2); }
+    if (it.n > 1 && ts >= 22) { x.font = `600 ${Math.round(ts * 0.3)}px EmberGlyph, sans-serif`; x.textAlign = 'right'; x.fillStyle = 'rgba(0,0,0,0.7)'; x.fillText(it.n, sx + ts - 1, sy + ts - 1); x.fillStyle = '#fff'; x.fillText(it.n, sx + ts - 2, sy + ts - 2); }
     if (it.rot > 0.6 && ts >= 16) { x.fillStyle = 'rgba(120,160,60,0.35)'; x.fillRect(sx, sy + ts * 0.8, ts * Math.min(1, it.rot), ts * 0.08); }
   }
   for (const f of R.MID) f(x, S, scr, ts, x0, y0, x1, y1, lights, ui);
@@ -510,8 +513,8 @@ R.draw = function (ui) {
   if (ts >= 10) for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
     const i = tx + ty * W, dg = S.desig[i]; if (!dg) continue;
     const [sx, sy] = scr(tx, ty);
-    const ic = dg & 2 ? '⛏' : dg & 8 ? '✖' : dg & 4 ? '✋' : '🪓';
-    x.font = `${Math.round(ts * 0.42)}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+    const ic = dg & 2 ? '◆' : dg & 8 ? '✖' : dg & 4 ? '✋' : '♣';
+    x.font = `${Math.round(ts * 0.42)}px EmberGlyph, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
     x.fillStyle = 'rgba(0,0,0,0.45)'; x.beginPath(); x.arc(sx + ts / 2, sy + ts / 2, ts * 0.27, 0, 7); x.fill();
     x.fillStyle = '#fff'; x.fillText(ic, sx + ts / 2, sy + ts / 2 + 1);
   }
@@ -528,27 +531,27 @@ R.draw = function (ui) {
     }
     const dmg = G.dmgSum(p);
     if (dmg > 0 && (p.fac !== 'col' || dmg > 1)) bar(x, sx - ts * 0.4, sy - ts * (0.85 * sz + 0.1), ts * 0.8, Math.max(2, ts * 0.07), 1 - dmg / G.maxHP(p), p.fac === 'col' ? '#7ad88a' : '#e86a5a');
-    if (p.job && p.job.lying && !p.down && R.t % 90 < 60) { x.font = `600 ${Math.round(ts * 0.35)}px sans-serif`; x.fillStyle = 'rgba(230,240,255,0.85)'; x.fillText('z', sx + ts * 0.3, sy - ts * 0.5 - (R.t % 90) / 90 * ts * 0.3); }
+    if (p.job && p.job.lying && !p.down && R.t % 90 < 60) { x.font = `600 ${Math.round(ts * 0.35)}px EmberGlyph, sans-serif`; x.fillStyle = 'rgba(230,240,255,0.85)'; x.fillText('z', sx + ts * 0.3, sy - ts * 0.5 - (R.t % 90) / 90 * ts * 0.3); }
     if (p.fac === 'col' && ts >= 20) {
       const nm = p.name.split(' ')[0];
-      x.font = `600 ${Math.max(10, Math.round(ts * 0.3))}px "IBM Plex Sans KR", sans-serif`; x.textAlign = 'center';
+      x.font = `600 ${Math.max(10, Math.round(ts * 0.3))}px EmberGlyph, "IBM Plex Sans KR", sans-serif`; x.textAlign = 'center';
       const tw = x.measureText(nm).width + 8, ty = sy + ts * 0.62;
       x.fillStyle = p.drafted ? 'rgba(150,30,30,0.8)' : p.mental ? 'rgba(120,60,140,0.85)' : 'rgba(10,12,16,0.62)';
       rr(x, sx - tw / 2, ty - ts * 0.27, tw, ts * 0.36, 4); x.fill();
       x.fillStyle = p.down ? '#ff9a8a' : '#f2ecd8'; x.fillText(nm, sx, ty);
     }
-    if (p.mental && R.t % 60 < 40) { x.font = `${Math.round(ts * 0.4)}px sans-serif`; x.textAlign = 'center'; x.fillText((G.MENTAL[p.mental.k] || {}).icon || '💫', sx, sy - ts * 0.95); }
+    if (p.mental && R.t % 60 < 40) { x.font = `${Math.round(ts * 0.4)}px EmberGlyph, sans-serif`; x.textAlign = 'center'; glyph(x, (G.MENTAL[p.mental.k] || {}).icon || '✺', sx, sy - ts * 0.95, ts); }
     if (S.tameSet && S.tameSet[p.id]) { x.strokeStyle = '#8af08a'; x.lineWidth = Math.max(1.5, ts / 16); x.setLineDash([ts / 10, ts / 12]); x.beginPath(); x.arc(sx, sy - ts * 0.1, ts * 0.45, 0, 7); x.stroke(); x.setLineDash([]); }
-    if (S.capSet && S.capSet[p.id]) { x.font = `${Math.round(ts * 0.36)}px sans-serif`; x.textAlign = 'center'; x.fillText('⛓', sx, sy - ts * 0.75); }
-    if (p.fac === 'prisoner' && ts >= 20) { x.font = `600 ${Math.max(10, Math.round(ts * 0.28))}px "IBM Plex Sans KR", sans-serif`; x.textAlign = 'center'; x.fillStyle = 'rgba(10,12,16,0.62)'; const tw = x.measureText('죄수').width + 8; rr(x, sx - tw / 2, sy + ts * 0.62 - ts * 0.27, tw, ts * 0.36, 4); x.fill(); x.fillStyle = '#ffb060'; x.fillText('죄수', sx, sy + ts * 0.62); }
-    if (p.fac === 'pet' && p.pname && ts >= 22) { x.font = `${Math.max(9, Math.round(ts * 0.26))}px "IBM Plex Sans KR", sans-serif`; x.textAlign = 'center'; x.fillStyle = 'rgba(10,12,16,0.55)'; const tw = x.measureText(p.pname).width + 8; rr(x, sx - tw / 2, sy + ts * 0.5 - ts * 0.24, tw, ts * 0.32, 4); x.fill(); x.fillStyle = '#b8f0b0'; x.fillText(p.pname, sx, sy + ts * 0.5); }
+    if (S.capSet && S.capSet[p.id]) { x.font = `${Math.round(ts * 0.36)}px EmberGlyph, sans-serif`; x.textAlign = 'center'; glyph(x, '⚯', sx, sy - ts * 0.75, ts); }
+    if (p.fac === 'prisoner' && ts >= 20) { x.font = `600 ${Math.max(10, Math.round(ts * 0.28))}px EmberGlyph, "IBM Plex Sans KR", sans-serif`; x.textAlign = 'center'; x.fillStyle = 'rgba(10,12,16,0.62)'; const tw = x.measureText('죄수').width + 8; rr(x, sx - tw / 2, sy + ts * 0.62 - ts * 0.27, tw, ts * 0.36, 4); x.fill(); x.fillStyle = '#ffb060'; x.fillText('죄수', sx, sy + ts * 0.62); }
+    if (p.fac === 'pet' && p.pname && ts >= 22) { x.font = `${Math.max(9, Math.round(ts * 0.26))}px EmberGlyph, "IBM Plex Sans KR", sans-serif`; x.textAlign = 'center'; x.fillStyle = 'rgba(10,12,16,0.55)'; const tw = x.measureText(p.pname).width + 8; rr(x, sx - tw / 2, sy + ts * 0.5 - ts * 0.24, tw, ts * 0.32, 4); x.fill(); x.fillStyle = '#b8f0b0'; x.fillText(p.pname, sx, sy + ts * 0.5); }
     if (S.huntSet && S.huntSet[p.id]) { x.strokeStyle = '#ff7a5a'; x.lineWidth = Math.max(1.5, ts / 16); x.beginPath(); x.arc(sx, sy - ts * 0.1, ts * 0.42, 0, 7); x.moveTo(sx - ts * 0.55, sy - ts * 0.1); x.lineTo(sx - ts * 0.25, sy - ts * 0.1); x.moveTo(sx + ts * 0.25, sy - ts * 0.1); x.lineTo(sx + ts * 0.55, sy - ts * 0.1); x.stroke(); }
   }
   // 효과
   for (const f of C.fx) {
     f.t++;
     const a = 1 - f.t / f.life;
-    if (f.k === 'text') { const [sx, sy] = scr(f.x + 0.5, f.y + 0.5 - f.t * 0.015); x.globalAlpha = Math.max(0, a); x.font = `700 ${Math.max(10, Math.round(ts * 0.32))}px sans-serif`; x.textAlign = 'center'; x.fillStyle = '#000'; x.fillText(f.text, sx + 1, sy + 1); x.fillStyle = f.col; x.fillText(f.text, sx, sy); x.globalAlpha = 1; }
+    if (f.k === 'text') { const [sx, sy] = scr(f.x + 0.5, f.y + 0.5 - f.t * 0.015); x.globalAlpha = Math.max(0, a); x.font = `700 ${Math.max(10, Math.round(ts * 0.32))}px EmberGlyph, sans-serif`; x.textAlign = 'center'; x.fillStyle = '#000'; x.fillText(f.text, sx + 1, sy + 1); x.fillStyle = f.col; x.fillText(f.text, sx, sy); x.globalAlpha = 1; }
     else if (f.k === 'burst') { const [sx, sy] = scr(f.x + 0.5, f.y + 0.5); x.globalAlpha = Math.max(0, a); x.strokeStyle = f.col; x.lineWidth = ts * 0.08; x.beginPath(); x.arc(sx, sy, ts * (0.2 + f.t / f.life * 0.8), 0, 7); x.stroke(); x.globalAlpha = 1; lights.push([f.x + 0.5, f.y + 0.5, 3 * a]); }
     else if (f.k === 'bolt') { const [ax, ay] = scr(f.x1 + 0.5, f.y1 + 0.5), [bx, by] = scr(f.x2 + 0.5, f.y2 + 0.5); x.globalAlpha = Math.max(0, a); x.strokeStyle = f.col; x.lineWidth = ts * 0.07; x.beginPath(); x.moveTo(ax, ay); for (let k = 1; k < 6; k++) { const t = k / 6; x.lineTo(ax + (bx - ax) * t + (Math.random() - 0.5) * ts * 0.4, ay + (by - ay) * t + (Math.random() - 0.5) * ts * 0.4); } x.lineTo(bx, by); x.stroke(); x.globalAlpha = 1; lights.push([(f.x1 + f.x2) / 2 + 0.5, (f.y1 + f.y2) / 2 + 0.5, 3 * a]); }
   }
@@ -610,7 +613,7 @@ function drawBld(x, S, b, scr, ts) {
     x.globalAlpha = 0.42; if (spr) x.drawImage(spr, sx, sy, ts, ts); x.globalAlpha = 1;
     x.fillStyle = 'rgba(80,140,255,0.28)'; x.fillRect(sx + 1, sy + 1, ts - 2, ts - 2);
     x.strokeStyle = 'rgba(140,190,255,0.8)'; x.lineWidth = Math.max(1, ts / 28); x.setLineDash([ts / 8, ts / 10]); x.strokeRect(sx + 1.5, sy + 1.5, ts - 3, ts - 3); x.setLineDash([]);
-    const need = G.bpNeeds(b); if (Object.keys(need).length && ts >= 18) { x.fillStyle = 'rgba(255,255,255,0.85)'; x.font = `${Math.round(ts * 0.28)}px sans-serif`; x.textAlign = 'center'; x.fillText('…', sx + ts / 2, sy + ts / 2); }
+    const need = G.bpNeeds(b); if (Object.keys(need).length && ts >= 18) { x.fillStyle = 'rgba(255,255,255,0.85)'; x.font = `${Math.round(ts * 0.28)}px EmberGlyph, sans-serif`; x.textAlign = 'center'; x.fillText('…', sx + ts / 2, sy + ts / 2); }
     return;
   }
   if (d.beacon) {

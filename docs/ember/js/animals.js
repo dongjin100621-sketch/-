@@ -129,7 +129,7 @@ J.mate = function (p, j) {
   const o = G.pawn(j.pid); if (!o || o.dead || o.down || o.preg || o.fac !== 'pet') return true;
   const r = G.goTo(p, G.ptile(o), { adj: true, lazy: true }); if (r === -1) return false; if (r !== 1) return;
   j.w = (j.w || 0) + 1; if (j.w < 40) return;
-  p.mateAt = G.S.tick + G.DAY * 0.5; if (G.bubble) G.bubble(p, '💗');
+  p.mateAt = G.S.tick + G.DAY * 0.5; if (G.bubble) G.bubble(p, '♥');
   if (G.chance(0.5)) G.impregnate(o, p);
   return true;
 };
@@ -142,7 +142,7 @@ J.nuzzle = function (p, j) {
   const o = G.pawn(j.pid); if (!o || o.dead || o.down || o.drafted) return true;
   const r = G.goTo(p, G.ptile(o), { adj: true, lazy: true }); if (r === -1) return false; if (r !== 1) return;
   j.w = (j.w || 0) + 1; if (j.w < 40) return;
-  G.addMem(o, 'nuzzled'); if (G.bubble) G.bubble(p, '💕');
+  G.addMem(o, 'nuzzled'); if (G.bubble) G.bubble(p, '♥');
   return true;
 };
 function petJob(p) {

@@ -1,4 +1,4 @@
-/* 변경의 불씨 — 마법: 마력 회로(1~6단계), 주문 12종, 마력 집중·과부하, 명상(일과 「명상」), 마력 샘 수련, 주문서, 소생, 적 주술사
+/* 변경의 불씨 — 마법: 마력 회로(1~9서클 — 서클·마나 수치는 martial.js), 주문 12종(+7~9서클 주문은 martial.js), 마력 집중·과부하, 명상(일과 「명상」), 마력 샘 수련, 주문서, 소생, 적 주술사
    p.mag = { lv, focus, heat, known:[주문], att(수련 진행), train(수련 켜짐) } */
 (function () {
 'use strict';
@@ -32,19 +32,19 @@ Object.assign(G.THOUGHT, {
 // tgt: pawn(아무나) · foe(적) · ally(아군) · tile(땅) · self · corpse
 G.SPELLS = {
   stun:    { name: '마비의 손짓', lv: 1, focus: 0.01, heat: 8, range: 24, tgt: 'pawn', icon: '✋', desc: '대상을 잠깐 꼼짝 못 하게 한다.' },
-  haste:   { name: '바람걸음', lv: 1, focus: 0.02, heat: 10, range: 20, tgt: 'ally', icon: '💨', desc: '아군의 걸음이 30초 동안 빨라진다.' },
+  haste:   { name: '바람걸음', lv: 1, focus: 0.02, heat: 10, range: 20, tgt: 'ally', icon: '≈', desc: '아군의 걸음이 30초 동안 빨라진다.' },
   heal:    { name: '치유의 손길', lv: 2, focus: 0.04, heat: 14, range: 3, tgt: 'ally', icon: '✚', desc: '손을 얹어 피를 멎게 하고 상처를 돌본다.' },
   calm:    { name: '마음 달래기', lv: 2, focus: 0.03, heat: 10, range: 20, tgt: 'ally', icon: '☮', desc: '정신 붕괴를 멈추거나 성난 짐승을 달랜다.' },
   fireball:{ name: '화염구', lv: 3, focus: 0.05, heat: 22, range: 22, tgt: 'tile', r: 1.6, icon: '🔥', desc: '불덩이가 터져 주변을 태운다. 아군도 다친다.' },
-  ward:    { name: '수호 결계', lv: 3, focus: 0.04, heat: 16, range: 20, tgt: 'ally', icon: '🛡', desc: '1분 동안 피해를 대신 받아 내는 빛의 막.' },
+  ward:    { name: '수호 결계', lv: 3, focus: 0.04, heat: 16, range: 20, tgt: 'ally', icon: '⛨', desc: '1분 동안 피해를 대신 받아 내는 빛의 막.' },
   blink:   { name: '순간 이동', lv: 4, focus: 0.06, heat: 18, range: 24, tgt: 'tile', icon: '✦', desc: '시전자가 보이는 곳으로 단숨에 옮겨 간다.' },
   frenzy:  { name: '광란의 저주', lv: 4, focus: 0.08, heat: 26, range: 24, tgt: 'foe', icon: '😡', desc: '적이 미쳐 날뛰며 가까운 누구든 공격한다.' },
   storm:   { name: '하늘의 벼락', lv: 5, focus: 0.10, heat: 34, range: 28, tgt: 'tile', r: 2.5, icon: '⚡', desc: '벼락 세 줄기가 떨어진다.' },
-  bless:   { name: '풍요의 축복', lv: 5, focus: 0.18, heat: 12, range: 20, tgt: 'tile', r: 5, icon: '🌾', desc: '둘레 5칸의 작물이 훌쩍 자란다.' },
-  rebirth: { name: '소생', lv: 6, focus: 0.45, heat: 45, range: 3, tgt: 'corpse', icon: '✨', desc: '썩지 않은 동료의 시신을 되살린다. 한동안 쇠약하다.' },
-  sanct:   { name: '성역', lv: 6, focus: 0.20, heat: 30, range: 20, tgt: 'tile', r: 6, icon: '🌟', desc: '둘레 6칸의 아군 모두에게 수호 결계.' },
+  bless:   { name: '풍요의 축복', lv: 5, focus: 0.18, heat: 12, range: 20, tgt: 'tile', r: 5, icon: '⚘', desc: '둘레 5칸의 작물이 훌쩍 자란다.' },
+  rebirth: { name: '소생', lv: 6, focus: 0.45, heat: 45, range: 3, tgt: 'corpse', icon: '✧', desc: '썩지 않은 동료의 시신을 되살린다. 한동안 쇠약하다.' },
+  sanct:   { name: '성역', lv: 6, focus: 0.20, heat: 30, range: 20, tgt: 'tile', r: 6, icon: '✶', desc: '둘레 6칸의 아군 모두에게 수호 결계.' },
 };
-G.MAG_LV = ['', '희미한 회로', '깨어난 회로', '이어진 회로', '넓은 회로', '타오르는 회로', '대마법사의 회로'];
+G.MAG_LV = ['', '1서클 · 입문', '2서클 · 견습 마법사', '3서클 · 정식 마법사', '4서클 · 숙련 마법사', '5서클 · 상급 마법사', '6서클 · 대마법사', '7서클 · 마탑의 주인', '8서클 · 현자', '9서클 · 대현자'];
 
 /* ───────────── 기본 계산 ───────────── */
 G.magOf = function (p) {
@@ -52,8 +52,8 @@ G.magOf = function (p) {
   return p.mag;
 };
 const arc = p => (p.sk && p.sk.arcane ? p.sk.arcane.lv : 0);
-G.magMaxLv = p => Math.min(6, 1 + Math.floor(arc(p) / 3));
-G.heatMax = p => 20 + 6 * ((p.mag && p.mag.lv) || 1) + arc(p) * 0.5;
+G.magMaxLv = p => Math.min(9, 1 + Math.floor(arc(p) / 2)); // martial.js가 재능 상한을 더한다
+G.heatMax = p => 20 + 6 * ((p.mag && p.mag.lv) || 1) + arc(p) * 0.5 + ((p.mag && p.mag.mana) || 0) * 0.006;
 G.spellPow = p => { const K = G.KINDS[p.kind]; if (K.caster) return K.caster.pw || 1; return (0.65 + 0.035 * arc(p)) * G.traitVal(p, 'arcane', 1); };
 G.isMage = p => !!(p && p.mag && p.mag.lv > 0);
 const over = p => { const m = p.mag; if (!m) return 0; const mx = G.heatMax(p); return Math.max(0, m.heat - mx) / mx; };
@@ -166,18 +166,22 @@ G.castSpell = function (p, k, i) {
       for (const q of pawnsNear(i, sp.r)) if (friendly(p, q) && !G.KINDS[q.kind].static) { q.ward = Math.max(q.ward || 0, Math.round(30 * pw)); q.wardT = S.tick + 1800; G.fxBurst(q.x + 0.5, q.y + 0.5, col); }
       break;
   }
-  // 과부하
-  const mx = G.heatMax(p);
+  afterCast(p);
+  return null;
+};
+/* 과부하: 열기가 한계를 넘으면 정신이 흐려지고, 크게 넘으면 머리에 화상(「과부하 저항」 노드가 막는다) */
+function afterCast(p) {
+  const m = p.mag, mx = G.heatMax(p);
   if (m.heat > mx) {
     if (p.fac === 'col') { G.addMem(p, 'overload'); G.msg(`${first(p.name)}의 마력 회로가 과부하되었습니다! 열기가 식을 때까지 정신이 흐려집니다.`, 'warn', G.ptile(p)); }
-    if (m.heat > mx * 1.45 && G.chance(0.25) && G.bodyOf(p).head) {
+    if (m.heat > mx * 1.45 && G.chance(0.25) && G.bodyOf(p).head && !(G.artVal && G.artVal(p, 'overres'))) {
       p.inj.push({ d: 2, bl: 0, tq: 1, part: 'head', dt: 'burn', perm: 1 });
       if (p.fac === 'col') G.msg(`${first(p.name)}의 머릿속에 마력 화상이 남았습니다.`, 'bad', G.ptile(p));
     }
     G.checkHealth(p);
   }
-  return null;
-};
+}
+G.magAfterCast = afterCast;
 
 /* ───────────── 효과: 마비·가속·결계·광란·과부하 ───────────── */
 const _ms = G.moveSpeed;
@@ -245,11 +249,12 @@ G.HOUR_HOOKS.push(function () {
 });
 
 /* ───────────── 명상과 수련 ───────────── */
-G.SLOT.m = '명상';
+G.SLOT.m = '마법 수련';
 const medRate = b => b ? (G.BLD[b.t].med || 1) : 1;
 function nearWell(i) { for (const b of G.S.blds.values()) if (!b.bp && G.BLD[b.t].well && G.cheb(b.i, i) <= 3) return b; return null; }
 G.nearWell = nearWell;
-const wantsAttune = p => { const m = p.mag; return !!(m && m.train && m.lv < 6 && G.S.research.done.awaken); };
+const wantsAttune = p => { const m = p.mag; return !!(m && m.train && G.S.research.done.awaken); };
+G.wantsAttune = wantsAttune;
 function medSpot(p) {
   const S = G.S, from = G.ptile(p), attune = wantsAttune(p);
   let best = null, bs = -1e9;
@@ -287,23 +292,13 @@ J.meditate = function (p, j) {
   if (m.lv) m.focus = Math.min(1, m.focus + rate / (G.TPH * 12));
   p.joy = Math.min(1, p.joy + 0.35 / (1.5 * G.TPH));
   if (j.t % 30 === 0) G.learn(p, 'arcane', 6);
-  // 마력 샘 수련
-  if (well && wantsAttune(p)) {
-    const need = G.DAY * 0.4 * (m.lv + 1);
-    if (m.lv >= G.magMaxLv(p)) { if (!j.capMsg) { j.capMsg = 1; if (!m.capT || S.tick - m.capT > G.DAY * 2) { m.capT = S.tick; G.msg(`${first(p.name)}: 비전 기술이 더 높아야 회로를 넓힐 수 있습니다(비전 ${m.lv * 3}).`, 'info', G.ptile(p)); } } }
-    else {
-      m.att = (m.att || 0) + 1 / need;
-      if (m.att >= 1) {
-        const cost = m.lv * 6;
-        if (cost && G.countItem('mana') < cost) { m.att = 1; if (!j.manaMsg) { j.manaMsg = 1; G.msg(`${first(p.name)}의 회로를 넓히려면 마력 결정 ${cost}개를 공물로 바쳐야 합니다.`, 'warn', G.ptile(p)); } }
-        else { if (cost) payMana(cost); levelUp(p); m.att = 0; }
-      }
-    }
-  }
+  // 마나 수련·서클 돌파(martial.js)
+  if (G.magTrainTick) G.magTrainTick(p, j, well, rate);
   const done = m.lv ? (m.focus >= 0.99 && !wantsAttune(p)) : false;
   const slotM = G.slotOf && G.slotOf(p) === 'm';
   if (done || (!slotM && j.t > G.TPH * 2.5) || j.t > G.TPH * 6) { if (j.t > G.TPH) G.addMem(p, 'meditated'); return true; }
 };
+G.payMana = payMana;
 function payMana(n) {
   const S = G.S;
   for (const [i, it] of [...S.items]) { if (n <= 0) break; if (it.t !== 'mana' || it.forb) continue; const k = Math.min(n, it.n); G.takeItem(i, k); n -= k; }
@@ -312,7 +307,8 @@ function levelUp(p) {
   const m = G.magOf(p); m.lv++;
   const k = G.learnSpell(p, m.lv, m.lv) || G.learnSpell(p, m.lv);
   if (m.lv === 1) { m.focus = Math.max(m.focus, 0.5); G.addMem(p, 'awakened'); }
-  if (p.fac === 'col') G.letter({ title: m.lv === 1 ? '마력 각성' : '마력 회로 확장', kind: 'good', at: G.ptile(p), text: `${p.name}의 마력 회로가 ${m.lv}단계(${G.MAG_LV[m.lv]})에 이르렀습니다.${k ? `\n새 주문 「${G.SPELLS[k].name}」을(를) 깨우쳤습니다 — ${G.SPELLS[k].desc}` : ''}\n\n인물 창의 「마법」 탭에서 주문을 쓸 수 있습니다. 마력 집중은 명상으로 채웁니다.` });
+  if (G.onCircleUp) G.onCircleUp(p);
+  if (p.fac === 'col') G.letter({ title: m.lv === 1 ? '마력 각성' : `${m.lv}서클 돌파`, kind: 'good', at: G.ptile(p), text: `${p.name}이(가) ${G.MAG_LV[m.lv]}에 이르렀습니다.${k ? `\n새 주문 「${G.SPELLS[k].name}」을(를) 깨우쳤습니다 — ${G.SPELLS[k].desc}` : ''}\n\n인물 창의 「마법」 탭에서 주문을 쓰고 마법 스킬트리를 찍을 수 있습니다. 마력 집중은 명상으로 채웁니다.` });
 }
 G.magLevelUp = levelUp;
 G.THINK_MOD.push(function (p, tries, F) {

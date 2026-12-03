@@ -31,7 +31,7 @@ function petPanel(p) {
   h += `<div class="row">주인 ${masterSel(p)}<label class="chk"><input type="checkbox" data-a="pfollow" data-v="${p.id}" ${p.follow !== false ? 'checked' : ''}>소집 시 따라감</label></div>`;
   h += `<div class="row"><label class="chk"><input type="checkbox" data-a="pbreed" data-v="${p.id}" ${!p.noBreed ? 'checked' : ''}>번식</label>
     <select data-a="parea" data-v="${p.id}"><option value="0" ${!p.area ? 'selected' : ''}>어디든</option><option value="-1" ${p.area === -1 ? 'selected' : ''}>집 구역</option>${S.areas.map(a => `<option value="${a.id}" ${p.area === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
-    <button class="btn sm ${S.huntSet[p.id] ? 'danger' : ''}" data-a="slaughter" data-v="${p.id}">${S.huntSet[p.id] ? '도살 취소' : '🔪 도살'}</button></div>`;
+    <button class="btn sm ${S.huntSet[p.id] ? 'danger' : ''}" data-a="slaughter" data-v="${p.id}">${S.huntSet[p.id] ? '도살 취소' : '† 도살'}</button></div>`;
   h += `<p class="small dim">${K.guard ? '타고난 경비 짐승입니다. ' : ''}${K.eats === 'meat' ? '고기·달걀·사체를 먹습니다.' : '풀을 뜯고, 겨울에는 건초·곡물·채소를 먹습니다.'}</p>`;
   return h;
 }
@@ -44,7 +44,7 @@ UI.extraPawn = function (p) {
   if (p.fac === 'wild' && K.animal) h += `<p class="small dim">${SEX[p.asex] || ''}${K.trn ? ' · 훈련 ' + ['', '복종', '복종·경비·구조', '모든 기술'][K.trn] : ''}</p>`;
   if (p.fac === 'prisoner') {
     const F = p.fid && G.fac(p.fid);
-    h += `<div class="row"><button class="btn sm ${p.pmode === 'execute' ? 'danger' : ''}" data-a="pmode" data-v="${p.id}:execute">⚔ 처형</button>${F && K.humanoid ? `<button class="btn sm" data-a="ransom-ask" data-v="${p.id}">💰 몸값 요구 (약 ${G.ransomOf(p)})</button>` : ''}</div>`;
+    h += `<div class="row"><button class="btn sm ${p.pmode === 'execute' ? 'danger' : ''}" data-a="pmode" data-v="${p.id}:execute">⚔ 처형</button>${F && K.humanoid ? `<button class="btn sm" data-a="ransom-ask" data-v="${p.id}">¤ 몸값 요구 (약 ${G.ransomOf(p)})</button>` : ''}</div>`;
     if (p.pmode === 'execute') h += '<p class="small bad">교도 담당이 처형합니다. 모두의 기분이 나빠지고, 소속 세력의 호의가 크게 떨어집니다.</p>';
     if (F && p.ransomAt && p.ransomAt > S.tick) h += `<p class="small dim">다음 몸값 제안까지 약 ${((p.ransomAt - S.tick) / G.DAY).toFixed(1)}일</p>`;
     h += '<p class="small dim">기분이 나쁘고 저항이 남은 죄수는 탈옥을 꾀합니다.</p>';
@@ -64,7 +64,7 @@ UI.WTABS.push({
     pets.sort((a, b) => a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : a.id - b.id);
     for (const p of pets) {
       const K = G.KINDS[p.kind];
-      h += `<tr><th class="pn" title="${esc(K.name)}"><a data-a="selpawn" data-v="${p.id}">${esc(p.pname || K.name)}</a> <small class="dim">${SEX[p.asex] || ''}${p.grow != null ? '새끼' : ''}${p.preg ? '🤰' : ''}${p.bond ? '❤' : ''}</small></th><td class="${p.food < 0.2 ? 'bad' : 'dim'}">${Math.round((p.food || 0) * 100)}</td>`;
+      h += `<tr><th class="pn" title="${esc(K.name)}"><a data-a="selpawn" data-v="${p.id}">${esc(p.pname || K.name)}</a> <small class="dim">${SEX[p.asex] || ''}${p.grow != null ? '새끼' : ''}${p.preg ? '◐' : ''}${p.bond ? '❤' : ''}</small></th><td class="${p.food < 0.2 ? 'bad' : 'dim'}">${Math.round((p.food || 0) * 100)}</td>`;
       for (const t of G.TRAIN) {
         if (!G.canTrain(K, t.k)) { h += '<td class="dim">–</td>'; continue; }
         const n = (p.tr && p.tr[t.k]) || 0, on = p.trW && p.trW[t.k];

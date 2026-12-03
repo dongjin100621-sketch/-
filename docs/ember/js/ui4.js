@@ -18,7 +18,7 @@ G.jobText = function (p) {
 UI.NEEDS.push(function (p, needRow) {
   if (p.cmf == null) return '';
   let h = needRow('편안함', p.cmf, p.cmf < 0.1 ? 'warn' : '') + needRow('바깥 공기', p.outd, p.outd < 0.2 ? 'warn' : '');
-  if (p.inspire && (!p.inspire.until || p.inspire.until > G.S.tick)) { const d = G.INSP[p.inspire.k]; h += `<p class="small good">✨ ${d.name} — ${d.desc}${p.inspire.until ? ` <span class="dim">(${G.durText(p.inspire.until - G.S.tick)})</span>` : ''}</p>`; }
+  if (p.inspire && (!p.inspire.until || p.inspire.until > G.S.tick)) { const d = G.INSP[p.inspire.k]; h += `<p class="small good">✧ ${d.name} — ${d.desc}${p.inspire.until ? ` <span class="dim">(${G.durText(p.inspire.until - G.S.tick)})</span>` : ''}</p>`; }
   return h;
 });
 
@@ -60,7 +60,7 @@ UI.PTABS.push({
 UI.TILE_INFO.push(function (i) {
   const r = G.roomAt(i); if (!r) return '';
   const im = G.impress(r);
-  return `<p class="small">🏛 ${G.ROLE[G.roomRole(r)]} · 인상 ${im} (${G.impName(im)}) · ${r.size}칸</p>`;
+  return `<p class="small">⚜ ${G.ROLE[G.roomRole(r)]} · 인상 ${im} (${G.impName(im)}) · ${r.size}칸</p>`;
 });
 
 /* 경고 */
@@ -70,7 +70,7 @@ UI.ALERTS.push(function (out, S, cs) {
     for (const c in p.addict || {}) if (p.addict[c].need < 0.3) out.push({ cls: 'warn', t: `${first(p.name)} 금단 증상(${G.CHEM[c].name})`, pid: p.id, tip: '중독된 약이 창고에 있으면 스스로 찾아 먹습니다.' });
   }
   const ins = cs.filter(p => p.inspire && (!p.inspire.until || p.inspire.until > S.tick));
-  if (ins.length) out.push({ cls: 'info', t: `✨ 영감 ${ins.map(p => first(p.name)).join(', ')}`, pid: ins[0].id, tip: ins.map(p => `${first(p.name)}: ${G.INSP[p.inspire.k].name}`).join('\n') });
+  if (ins.length) out.push({ cls: 'info', t: `✧ 영감 ${ins.map(p => first(p.name)).join(', ')}`, pid: ins[0].id, tip: ins.map(p => `${first(p.name)}: ${G.INSP[p.inspire.k].name}`).join('\n') });
 });
 })();
 
@@ -117,7 +117,7 @@ UI.WTABS.push({
     return h;
   },
 });
-UI.NEEDS.push(p => { const inv = Object.entries(p.inv || {}).filter(([, n]) => n > 0); return inv.length ? `<p class="small">🎒 ${inv.map(([k, n]) => esc(G.ITEM[k].name) + ' ' + n).join(', ')}</p>` : ''; });
+UI.NEEDS.push(p => { const inv = Object.entries(p.inv || {}).filter(([, n]) => n > 0); return inv.length ? `<p class="small">⊞ ${inv.map(([k, n]) => esc(G.ITEM[k].name) + ' ' + n).join(', ')}</p>` : ''; });
 Object.assign(UI.ACT, {
   brush: v => { UI.brush = v; UI.refreshModal(); },
   'sched-cell': v => { const [id, h] = v.split(':').map(Number); const p = G.pawn(id); if (!p) return; if (!p.sched) p.sched = G.defaultSched(p); p.sched[h] = UI.brush; UI.refreshModal(); },
@@ -135,11 +135,11 @@ Object.assign(UI.ACT, {
 });
 /* 허용 구역 칠하기 도구 */
 const curA = () => { const S = G.S; if (!S.areas.length) return null; if (!S.areas.some(a => a.id === UI.curArea)) UI.curArea = S.areas[0].id; return S.areas.find(a => a.id === UI.curArea); };
-UI.TOOLS.areaPick = { group: 'zones', get label() { const a = curA(); return a ? `🗺 ${a.name} ▸` : '🗺 허용 구역 만들기'; }, desc: '칠할 허용 구역을 고른다(누를 때마다 다음 구역, 없으면 새로 만든다)', toggle: () => false,
+UI.TOOLS.areaPick = { group: 'zones', get label() { const a = curA(); return a ? `⚐ ${a.name} ▸` : '⚐ 허용 구역 만들기'; }, desc: '칠할 허용 구역을 고른다(누를 때마다 다음 구역, 없으면 새로 만든다)', toggle: () => false,
   click() { const S = G.S; if (!S.areas.length) { const a = G.addArea(); UI.curArea = a.id; } else { const k = S.areas.findIndex(a => a.id === UI.curArea); UI.curArea = S.areas[(k + 1) % S.areas.length].id; } UI.refresh(true); } };
-UI.TOOLS.areaAdd = { group: 'zones', label: '🖌 허용 구역 칠하기', desc: '고른 허용 구역에 칸을 더한다', overlay: 'area', show: () => G.S.areas.length > 0,
+UI.TOOLS.areaAdd = { group: 'zones', label: '✎ 허용 구역 칠하기', desc: '고른 허용 구역에 칸을 더한다', overlay: 'area', show: () => G.S.areas.length > 0,
   can: i => { const a = curA(); return !!a && !(G.S.areaMap[i] & (1 << (a.id - 1))); }, apply: i => { const a = curA(); G.S.areaMap[i] |= 1 << (a.id - 1); } };
-UI.TOOLS.areaDel = { group: 'zones', label: '🧽 허용 구역 지우기', desc: '고른 허용 구역에서 칸을 뺀다', overlay: 'area', show: () => G.S.areas.length > 0,
+UI.TOOLS.areaDel = { group: 'zones', label: '⌧ 허용 구역 지우기', desc: '고른 허용 구역에서 칸을 뺀다', overlay: 'area', show: () => G.S.areas.length > 0,
   can: i => { const a = curA(); return !!a && !!(G.S.areaMap[i] & (1 << (a.id - 1))); }, apply: i => { const a = curA(); G.S.areaMap[i] &= ~(1 << (a.id - 1)) & 255; } };
 if (G.R && G.R.OVL) G.R.OVL.area = (S, i) => { const a = curA(); if (!a || !(S.areaMap[i] & (1 << (a.id - 1)))) return null; return a.col + '55'; };
 /* 비축소: 우선순위·품목 */

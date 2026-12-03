@@ -7,11 +7,11 @@ const first = n => String(n || '').split(' ')[0];
 
 /* ───────────── 신과 계율 ───────────── */
 G.GODS = {
-  luna:   { name: '은빛 달의 여신 루나리아', short: '루나리아', icon: '🌙', col: '#b8c8f0', desc: '자비와 치유, 밤길의 수호자.', bonus: '치료가 더 잘 듣고, 밤에 기분 +2.', miracles: ['moonheal', 'stillnight', 'silverrain'], pre: { corpse: 'bury', exec: 'abhor', drink: 'free', tree: 'none' } },
+  luna:   { name: '은빛 달의 여신 루나리아', short: '루나리아', icon: '☽', col: '#b8c8f0', desc: '자비와 치유, 밤길의 수호자.', bonus: '치료가 더 잘 듣고, 밤에 기분 +2.', miracles: ['moonheal', 'stillnight', 'silverrain'], pre: { corpse: 'bury', exec: 'abhor', drink: 'free', tree: 'none' } },
   sol:    { name: '정오의 태양왕 솔반', short: '솔반', icon: '☀', col: '#f0d070', desc: '정의와 전쟁, 맹세의 신.', bonus: '근접·사격 +5%, 낮의 작업 속도 +5%.', miracles: ['smite', 'noonbless', 'lightshield'], pre: { corpse: 'burn', exec: 'justice', drink: 'free', tree: 'none' } },
-  verda:  { name: '대지의 어머니 베르다', short: '베르다', icon: '🌾', col: '#a8d070', desc: '풍요와 수확, 어머니의 품.', bonus: '작물이 10% 빨리 자란다.', miracles: ['harvest', 'gentlerain', 'beastbless'], pre: { corpse: 'bury', exec: 'abhor', drink: 'free', tree: 'none' } },
-  morg:   { name: '저승 문지기 모르그', short: '모르그', icon: '💀', col: '#a89ab8', desc: '죽음과 망자의 질서를 지키는 자.', bonus: '죽음의 슬픔이 절반으로 줄어든다.', miracles: ['deathward', 'bonelegion', 'reaper'], pre: { corpse: 'bury', exec: 'justice', drink: 'free', tree: 'none' } },
-  wild:   { name: '오래된 숲의 정령들', short: '숲의 정령', icon: '🌳', col: '#6ab070', desc: '짐승과 나무에 깃든 옛 정령.', bonus: '바깥에 있으면 기분 +3.', miracles: ['wildcall', 'mistveil', 'gentlerain'], pre: { corpse: 'any', exec: 'abhor', drink: 'forbidden', tree: 'sacred' } },
+  verda:  { name: '대지의 어머니 베르다', short: '베르다', icon: '⚘', col: '#a8d070', desc: '풍요와 수확, 어머니의 품.', bonus: '작물이 10% 빨리 자란다.', miracles: ['harvest', 'gentlerain', 'beastbless'], pre: { corpse: 'bury', exec: 'abhor', drink: 'free', tree: 'none' } },
+  morg:   { name: '저승 문지기 모르그', short: '모르그', icon: '☠', col: '#a89ab8', desc: '죽음과 망자의 질서를 지키는 자.', bonus: '죽음의 슬픔이 절반으로 줄어든다.', miracles: ['deathward', 'bonelegion', 'reaper'], pre: { corpse: 'bury', exec: 'justice', drink: 'free', tree: 'none' } },
+  wild:   { name: '오래된 숲의 정령들', short: '숲의 정령', icon: '♣', col: '#6ab070', desc: '짐승과 나무에 깃든 옛 정령.', bonus: '바깥에 있으면 기분 +3.', miracles: ['wildcall', 'mistveil', 'gentlerain'], pre: { corpse: 'any', exec: 'abhor', drink: 'forbidden', tree: 'sacred' } },
 };
 G.PRECEPTS = {
   corpse: { name: '시신', opts: { bury: '땅에 묻어야 한다', burn: '불로 보내야 한다', any: '상관없다' } },
@@ -162,20 +162,20 @@ J.cut = function (p, j) {
 /* ───────────── 기적 ───────────── */
 const allCols = () => G.colonists().filter(p => !p.dead);
 G.MIRACLES = {
-  moonheal:   { name: '달빛 치유', cost: 140, icon: '🌙', desc: '모든 정착민의 상처가 아물기 시작하고 피가 멎는다.' },
-  stillnight: { name: '고요한 밤', cost: 110, icon: '🌌', desc: '모든 정신 붕괴가 가라앉고 마음이 편해진다.' },
-  silverrain: { name: '은빛 비', cost: 90, icon: '🌧', desc: '불이 모두 꺼지고 반나절 비가 내린다.' },
+  moonheal:   { name: '달빛 치유', cost: 140, icon: '☽', desc: '모든 정착민의 상처가 아물기 시작하고 피가 멎는다.' },
+  stillnight: { name: '고요한 밤', cost: 110, icon: '✧', desc: '모든 정신 붕괴가 가라앉고 마음이 편해진다.' },
+  silverrain: { name: '은빛 비', cost: 90, icon: '☂', desc: '불이 모두 꺼지고 반나절 비가 내린다.' },
   smite:      { name: '태양의 심판', cost: 220, icon: '☀', desc: '지도 위 모든 적에게 하늘의 불이 떨어진다.' },
-  noonbless:  { name: '정오의 축복', cost: 150, icon: '🔆', desc: '하루 동안 모두의 작업 속도 +25%.' },
-  lightshield:{ name: '빛의 방패', cost: 160, icon: '🛡', desc: '모든 정착민에게 1분 동안 피해를 막는 빛의 막.' },
-  harvest:    { name: '풍작', cost: 170, icon: '🌾', desc: '모든 작물이 훌쩍 자란다.' },
+  noonbless:  { name: '정오의 축복', cost: 150, icon: '☼', desc: '하루 동안 모두의 작업 속도 +25%.' },
+  lightshield:{ name: '빛의 방패', cost: 160, icon: '⛨', desc: '모든 정착민에게 1분 동안 피해를 막는 빛의 막.' },
+  harvest:    { name: '풍작', cost: 170, icon: '⚘', desc: '모든 작물이 훌쩍 자란다.' },
   gentlerain: { name: '단비', cost: 70, icon: '💧', desc: '하루 동안 비가 내린다(불을 끄고 땅을 적신다).' },
-  beastbless: { name: '짐승의 축복', cost: 130, icon: '🐾', desc: '길들인 짐승이 모두 낫고 배부르며, 훈련이 한 단계씩 오른다.' },
-  deathward:  { name: '죽음 유예', cost: 150, icon: '⏳', desc: '쓰러진 정착민의 피가 멎고 피가 돌아온다.' },
-  bonelegion: { name: '망자의 군대', cost: 240, icon: '💀', desc: '해골 전사 다섯이 무덤에서 일어나 하루 동안 마을을 지킨다.' },
+  beastbless: { name: '짐승의 축복', cost: 130, icon: '♉', desc: '길들인 짐승이 모두 낫고 배부르며, 훈련이 한 단계씩 오른다.' },
+  deathward:  { name: '죽음 유예', cost: 150, icon: '⌛', desc: '쓰러진 정착민의 피가 멎고 피가 돌아온다.' },
+  bonelegion: { name: '망자의 군대', cost: 240, icon: '☠', desc: '해골 전사 다섯이 무덤에서 일어나 하루 동안 마을을 지킨다.' },
   reaper:     { name: '저승사자의 낫', cost: 280, icon: '⚰', desc: '쓰러진 적이 모두 숨을 거두고, 남은 적은 겁에 질려 달아난다.' },
-  wildcall:   { name: '야생의 부름', cost: 190, icon: '🐺', desc: '늑대 무리가 숲에서 나와 하루 동안 함께 싸운다.' },
-  mistveil:   { name: '안개 장막', cost: 120, icon: '🌫', desc: '반나절 짙은 안개 — 적의 화살이 잘 맞지 않는다.' },
+  wildcall:   { name: '야생의 부름', cost: 190, icon: '♘', desc: '늑대 무리가 숲에서 나와 하루 동안 함께 싸운다.' },
+  mistveil:   { name: '안개 장막', cost: 120, icon: '≋', desc: '반나절 짙은 안개 — 적의 화살이 잘 맞지 않는다.' },
 };
 G.miracleBlock = function (k) {
   const S = G.S, F = G.faith(), M = G.MIRACLES[k]; if (!M) return '없는 기적';

@@ -54,9 +54,9 @@ G.newGame = function (opt) {
   G.msg(`${S.name}의 개척이 시작되었습니다.`, 'good');
   G.letter({
     title: '변경에 도착', kind: 'info',
-    text: `${B.name}${S.hill ? '(' + G.HILLS[S.hill] + ')' : ''} — 연평균 ${Math.round(clim.t)}°C.\n왕국의 끝, 지도에도 없는 변경 땅에 ${G.colonists().map(p => p.name.split(' ')[0]).join(', ')}이(가) 수레 한 대를 끌고 도착했습니다.\n\n` +
+    text: `${B.name}${S.hill ? '(' + G.HILLS[S.hill] + ')' : ''} — 연평균 ${Math.round(clim.t)}°C.\n제국의 끝, 지도에도 없는 변경 땅에 ${G.colonists().map(p => p.name.split(' ')[0]).join(', ')}이(가) 수레 한 대를 끌고 도착했습니다.\n\n` +
       `먼저 할 일:\n• 구역 → 비축소를 만들어 물자를 모으세요.\n• 건축 → 모닥불(요리), 나무 침대, 벽과 문으로 잠잘 곳을 지으세요.\n• 명령 → 벌목으로 목재를, 구역 → 경작지로 감자를 심으세요.\n• 서재를 지어 연구를 시작하세요.\n\n` +
-      `겨울은 혹독하고, 숲에는 고블린이 삽니다. 대봉화탑을 세워 10일을 버티면 왕국이 이 땅을 영지로 인정합니다.`,
+      `겨울은 혹독하고, 숲에는 고블린이 삽니다. 대봉화탑을 세워 10일을 버티면 제국이 이 땅을 영지로 인정합니다.`,
   });
   return S;
 };
@@ -246,7 +246,7 @@ G.factionRaid = function (pts, siege) {
 };
 const RAID_POOL = {
   goblin: { name: '고블린 약탈대', kinds: [['goblin', 1]], text: '숲에서 고블린 무리가 나타났습니다. 마을의 식량과 쇠붙이를 노립니다.' },
-  bandit: { name: '산적 떼', kinds: [['bandit', 3], ['goblin', 1]], text: '왕국에서 쫓겨난 산적들이 변경으로 흘러들었습니다. 무장한 그들은 자비가 없습니다.' },
+  bandit: { name: '산적 떼', kinds: [['bandit', 3], ['goblin', 1]], text: '제국에서 쫓겨난 산적들이 변경으로 흘러들었습니다. 무장한 그들은 자비가 없습니다.' },
   orc: { name: '오크 전투대', kinds: [['orc', 3], ['goblin', 2]], text: '북쪽 고원의 오크 전투대가 북을 울리며 다가옵니다. 도끼와 쇠뇌로 무장했습니다.' },
   dwarf: { name: '난쟁이 전사단', kinds: [['dwarf', 1]], text: '원한을 품은 난쟁이 씨족이 도끼와 석궁을 들고 내려왔습니다. 단단한 갑옷을 입었습니다.' },
   elf: { name: '엘프 궁수대', kinds: [['elf', 1]], text: '숲엘프 궁수들이 소리 없이 다가옵니다. 멀리서 정확하게 쏩니다.' },
@@ -611,11 +611,11 @@ G.doTrade = function (deal) {
 G.lightBeacon = function (b) {
   const S = G.S; if (S.beacon && S.beacon.lit) return;
   S.beacon = { lit: true, b: b.id, start: S.tick, end: S.tick + G.DAY * 10, wave: 0, next: S.tick + G.DAY * 1.2 };
-  G.letter({ title: '대봉화가 타오른다', kind: 'warn', danger: true, text: '봉화가 하늘을 찌릅니다. 왕국의 기사단이 열흘 뒤 도착할 것입니다.\n하지만 불빛은 변경의 모든 적도 불러들입니다. 탑이 무너지면 실패합니다. 버티세요!' });
+  G.letter({ title: '대봉화가 타오른다', kind: 'warn', danger: true, text: '봉화가 하늘을 찌릅니다. 제국의 기사단이 열흘 뒤 도착할 것입니다.\n하지만 불빛은 변경의 모든 적도 불러들입니다. 탑이 무너지면 실패합니다. 버티세요!' });
 };
 G.beaconLost = function () {
   const S = G.S; S.beacon = null;
-  G.letter({ title: '봉화가 꺼졌다', kind: 'bad', text: '대봉화탑이 무너졌습니다. 왕국의 기사단은 오지 않습니다. 다시 세워 불을 붙여야 합니다.' });
+  G.letter({ title: '봉화가 꺼졌다', kind: 'bad', text: '대봉화탑이 무너졌습니다. 제국의 기사단은 오지 않습니다. 다시 세워 불을 붙여야 합니다.' });
 };
 G.tickBeacon = function () {
   const S = G.S, B = S.beacon;
@@ -628,7 +628,7 @@ G.tickBeacon = function () {
   if (S.tick >= B.end && !S.over) {
     S.over = 'won'; B.lit = false;
     const cs = G.colonists();
-    G.letter({ title: '왕국의 깃발', kind: 'good', end: true, text: `열흘 밤낮을 버텨 낸 끝에, 왕국 기사단의 깃발이 언덕 너머로 나타났습니다.\n\n${S.name}은(는) 이제 왕국이 인정한 영지입니다. ${cs.map(p => p.name.split(' ')[0]).join(', ')} — 변경의 불씨를 지켜 낸 이름들입니다.\n\n개척 ${G.day()}일, 물리친 적 ${S.stats.kills}, 잃은 동료 ${S.stats.dead}.\n(계속 마을을 가꿀 수 있습니다.)` });
+    G.letter({ title: '제국의 깃발', kind: 'good', end: true, text: `열흘 밤낮을 버텨 낸 끝에, 제국 기사단의 깃발이 언덕 너머로 나타났습니다.\n\n${S.name}은(는) 이제 제국이 인정한 영지입니다. ${cs.map(p => p.name.split(' ')[0]).join(', ')} — 변경의 불씨를 지켜 낸 이름들입니다.\n\n개척 ${G.day()}일, 물리친 적 ${S.stats.kills}, 잃은 동료 ${S.stats.dead}.\n(계속 마을을 가꿀 수 있습니다.)` });
   }
 };
 })();

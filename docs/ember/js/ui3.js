@@ -8,9 +8,9 @@ const first = n => n.split(' ')[0];
 
 /* ───────────── 환경 도구 ───────────── */
 const T = UI.TOOLS;
-T.homeAdd = { group: 'zones', label: '🏠 집 구역 +', desc: '청소·소방·자동 지붕이 미치는 범위를 넓힌다', overlay: 'home',
+T.homeAdd = { group: 'zones', label: '⌂ 집 구역 +', desc: '청소·소방·자동 지붕이 미치는 범위를 넓힌다', overlay: 'home',
   can: i => !G.S.home[i] && !G.S.rock[i], apply: i => { G.S.home[i] = 1; } };
-T.homeDel = { group: 'zones', label: '🏚 집 구역 −', desc: '집 구역에서 뺀다', overlay: 'home',
+T.homeDel = { group: 'zones', label: '⌂ 집 구역 −', desc: '집 구역에서 뺀다', overlay: 'home',
   can: i => !!G.S.home[i], apply: i => { G.S.home[i] = 0; } };
 T.roofBuild = { group: 'zones', label: '⌂ 지붕 짓기', desc: '벽·바위 6칸 안에서만 받칠 수 있다', overlay: 'roof',
   can: i => !G.S.roof[i] && !G.S.rock[i] && G.S.rdes[i] !== 1, apply: i => { G.S.rdes[i] = 1; } };
@@ -20,7 +20,7 @@ T.roofCancel = { group: 'zones', label: '↺ 지붕 지정 취소', desc: '지�
   can: i => !!G.S.rdes[i], apply: i => { G.S.rdes[i] = 0; } };
 
 /* 겹쳐 보기 단추(누를 때마다 켜고 끔) */
-const OV = [['roof', '🏠 지붕 보기', '지은 지붕·얇은/두꺼운 바위 지붕'], ['home', '🔵 집 구역 보기', '집 구역 범위'], ['beauty', '🌸 아름다움 보기', '칸별 아름다움(초록 좋음/빨강 나쁨)'], ['light', '💡 빛 보기', '어두운 곳은 작업이 느려지고 기분이 나빠진다'], ['temp', '🌡 온도 보기', '파랑 추움 · 빨강 더움']];
+const OV = [['roof', '⌂ 지붕 보기', '지은 지붕·얇은/두꺼운 바위 지붕'], ['home', '● 집 구역 보기', '집 구역 범위'], ['beauty', '✿ 아름다움 보기', '칸별 아름다움(초록 좋음/빨강 나쁨)'], ['light', '💡 빛 보기', '어두운 곳은 작업이 느려지고 기분이 나빠진다'], ['temp', '℃ 온도 보기', '파랑 추움 · 빨강 더움']];
 for (const [k, label, desc] of OV) T['ov_' + k] = { group: 'zones', label, desc, toggle: () => UI.overlay === k, click: () => { UI.overlay = UI.overlay === k ? null : k; } };
 
 /* ───────────── 칸 살펴보기 ───────────── */

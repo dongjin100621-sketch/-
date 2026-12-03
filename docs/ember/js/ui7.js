@@ -28,7 +28,7 @@ function faithModal() {
   h += '<p class="small dim">성소·제단에서 기도하면(여가) 깊어지고, 시간이 지나면 조금씩 옅어집니다. 80 이상이면 기분 +4, 15 밑이면 −4.</p>';
   return h;
 }
-UI.BAR_X.push({ k: 'faith', icon: '⛪', name: '신앙', fn: faithModal });
+UI.BAR_X.push({ k: 'faith', icon: '✝', name: '신앙', fn: faithModal });
 
 Object.assign(UI.ACT, {
   fpriest: (v, e, el) => { G.faith().priest = +el.value || null; UI.refreshModal(); },
@@ -80,5 +80,5 @@ R.BLD_ART.reliquary = x => {
   circ(x, 32, 34, 5, '#c83a4a'); circ(x, 22, 38, 2.5, '#5ab8f0'); circ(x, 42, 38, 2.5, '#5ab8f0'); x.fillStyle = '#fff0b0'; x.fillRect(31, 2, 2, 8); x.fillRect(28, 4, 8, 2);
 };
 
-G.UI.HELP_X.push(`<h4>신앙</h4><p>새 게임에서 섬길 신을 고릅니다(아래 ⛪ 신앙 창에서 계율·사제·기적 관리). 신마다 은총과 기적, 기본 계율이 다릅니다. 성소·제단에서 기도하면 신앙심과 「신앙의 힘」이 쌓이고, 그 힘으로 기적을 청합니다. 사제가 제단 앞에서 축일을 열면 모두의 기분이 크게 오르고, 동료를 계율대로 보내면 장례를 치를 수 있습니다.</p>`);
+G.UI.HELP_X.push(`<h4>신앙</h4><p>새 게임에서 섬길 신을 고릅니다(아래 ✝ 신앙 창에서 계율·사제·기적 관리). 신마다 은총과 기적, 기본 계율이 다릅니다. 성소·제단에서 기도하면 신앙심과 「신앙의 힘」이 쌓이고, 그 힘으로 기적을 청합니다. 사제가 제단 앞에서 축일을 열면 모두의 기분이 크게 오르고, 동료를 계율대로 보내면 장례를 치를 수 있습니다.</p>`);
 })();

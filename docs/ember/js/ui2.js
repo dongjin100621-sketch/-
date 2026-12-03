@@ -52,7 +52,7 @@ UI.title = function () {
   const st = UI.setup, has = !!G.loadRaw();
   el.classList.toggle('wide', st.step === 'site');
   if (st.step === 'title') {
-    el.innerHTML = `<div class="tbox"><h1>변경의 불씨</h1><p class="sub">거대한 행성 어딘가, 왕국의 끝자락에 마을을 일구는 중세 판타지 개척 시뮬레이션</p>
+    el.innerHTML = `<div class="tbox"><h1>변경의 불씨</h1><p class="sub">거대한 행성 어딘가, 제국의 끝자락에 마을을 일구는 중세 판타지 개척 시뮬레이션</p>
       <div class="row c">${has ? '<button class="btn primary big" data-a="continue">이어하기</button>' : ''}<button class="btn ${has ? '' : 'primary'} big" data-a="ts" data-v="planet">새 개척</button></div>
       <p class="small dim c" style="margin-top:28px">콜로니 시뮬레이션(림월드류) 장르의 구조를 바탕으로 한 창작물입니다. 이름·그림·설정은 모두 새로 만들었습니다.</p></div>`;
     return;
@@ -80,8 +80,8 @@ UI.title = function () {
     return;
   }
   // 개척민
-  const card = (c, k) => `<div class="ccard"><div class="ch"><b>${esc(c.name)}</b> <span class="dim">${c.age}세</span><button class="btn sm" data-a="reroll" data-v="${k}">🎲 다시</button></div>
-    <p class="small">${esc(c.story.c)} → <b>${esc(c.story.a)}</b></p><p class="small">${c.traits.map(t => `<span class="tag" title="${esc(G.TRAITS[t].desc)}">${G.TRAITS[t].name}</span>`).join(' ')}</p>
+  const card = (c, k) => `<div class="ccard"><div class="ch"><b>${esc(c.name)}</b> <span class="dim">${c.age}세</span><button class="btn sm" data-a="reroll" data-v="${k}">⚄ 다시</button></div>
+    <p class="small">${esc(c.story.c)} → <b>${esc(c.story.a)}</b></p><p class="small">${c.traits.map(t => `<span class="tag" title="${esc(G.TRAITS[t].desc)}">${G.TRAITS[t].name}</span>`).join(' ')}</p>${UI.talLine ? UI.talLine(c) : ''}
     <div class="skills mini">${G.SKILLS.map(s => `<div class="sk"><span>${s.name}${c.sk[s.k].pas ? '🔥'.repeat(c.sk[s.k].pas) : ''}</span>${UI.barH(c.sk[s.k].lv / 20, 'sk')}<b>${c.sk[s.k].lv}</b></div>`).join('')}</div>
     ${c.no.length ? `<p class="small warn">못 하는 일: ${c.no.map(k => G.WORKS.find(w => w.k === k).name).join(', ')}</p>` : ''}</div>`;
   const pl = planetOf(st), { B, c } = climText(pl, st.site);
@@ -132,7 +132,7 @@ function worldSide() {
     const T = G.FTYPES[f.type], rel = G.facRel(f), n = S.setl.filter(s => s.f === f.id).length;
     h += `<div class="fac"><div><span style="color:${f.col}">●</span> <b>${esc(f.name)}</b> <span class="dim small">${T.name}${n ? ' · 정착지 ' + n : ''}</span></div>
       <div class="need"><span class="${rel === 'hostile' ? 'bad' : rel === 'ally' ? 'good' : ''}">${G.REL[rel]}</span>${UI.barH((f.gw + 100) / 200, rel === 'hostile' ? 'bad' : rel === 'ally' ? 'good' : '')}<b>${f.gw > 0 ? '+' : ''}${Math.round(f.gw)}</b></div>
-      ${T.perm ? '<p class="small dim">늘 적대하는 무리입니다.</p>' : `<div class="row"><button class="btn sm" data-a="gift" data-v="${f.id}:100">금화 100 선물</button><button class="btn sm" data-a="gift" data-v="${f.id}:300">금화 300 선물</button>${rel === 'ally' ? `<button class="btn sm primary" data-a="aid" data-v="${f.id}">⚔️ 지원군 요청</button>` : ''}</div>`}</div>`;
+      ${T.perm ? '<p class="small dim">늘 적대하는 무리입니다.</p>' : `<div class="row"><button class="btn sm" data-a="gift" data-v="${f.id}:100">금화 100 선물</button><button class="btn sm" data-a="gift" data-v="${f.id}:300">금화 300 선물</button>${rel === 'ally' ? `<button class="btn sm primary" data-a="aid" data-v="${f.id}">⚔ 지원군 요청</button>` : ''}</div>`}</div>`;
   }
   h += `<h4>의뢰</h4>`;
   if (!S.quests.length) h += '<p class="dim small">들어온 의뢰가 없습니다. 우호 세력이 가끔 도움을 청합니다.</p>';
@@ -177,7 +177,7 @@ UI.extraPawn = function (p) {
   let h = '';
   if (p.fac === 'enemy' && p.down && K.humanoid) {
     const beds = [...S.blds.values()].some(b => !b.bp && b.prison && G.BLD[b.t].bed);
-    h += `<div class="row"><button class="btn ${S.capSet[p.id] ? 'danger' : 'primary'}" data-a="cap" data-v="${p.id}">${S.capSet[p.id] ? '포획 취소' : '⛓ 포획 지정'}</button></div>${beds ? '' : '<p class="small warn">죄수용 침대가 있어야 데려옵니다(침대를 선택해 지정).</p>'}`;
+    h += `<div class="row"><button class="btn ${S.capSet[p.id] ? 'danger' : 'primary'}" data-a="cap" data-v="${p.id}">${S.capSet[p.id] ? '포획 취소' : '⚯ 포획 지정'}</button></div>${beds ? '' : '<p class="small warn">죄수용 침대가 있어야 데려옵니다(침대를 선택해 지정).</p>'}`;
   }
   if (p.fac === 'prisoner') {
     h += `${UI.barH(Math.max(0, 1 - (p.resist || 0) / 60), 'good')}<p class="small">저항 ${Math.round(p.resist || 0)}${p.resist <= 0 ? ' — 설득하면 합류할 수 있습니다' : ''} · 배부름 ${Math.round(p.food * 100)}%</p>
@@ -187,11 +187,11 @@ UI.extraPawn = function (p) {
   if (p.fac === 'pet') {
     h += `<p class="small">${p.pname ? '이름: <b>' + esc(p.pname) + '</b> · ' : ''}${K.guard ? '적이 오면 함께 싸웁니다.' : '마을 근처를 돌아다닙니다.'}</p>`;
     if (K.prod) h += `<div class="need"><span>${G.ITEM[K.prod.t].name}</span>${UI.barH((p.prodT || 0) / (K.prod.days * G.DAY), 'good')}<b></b></div>`;
-    h += `<div class="row"><button class="btn sm ${S.huntSet[p.id] ? 'danger' : ''}" data-a="slaughter" data-v="${p.id}">${S.huntSet[p.id] ? '도살 취소' : '🔪 도살 지정'}</button></div>`;
+    h += `<div class="row"><button class="btn sm ${S.huntSet[p.id] ? 'danger' : ''}" data-a="slaughter" data-v="${p.id}">${S.huntSet[p.id] ? '도살 취소' : '† 도살 지정'}</button></div>`;
   }
   if (p.fac === 'wild' && K.tame != null) {
     const food = K.eats === 'meat' ? '고기·달걀' : '채소·곡물';
-    h += `<div class="row"><button class="btn sm ${S.tameSet[p.id] ? 'danger' : ''}" data-a="tame1" data-v="${p.id}">${S.tameSet[p.id] ? '길들이기 취소' : '🐾 길들이기 지정'}</button></div><p class="small dim">난이도 ${Math.round(K.tame * 100)}% · 먹이: ${food}${K.prod ? ' · 산물: ' + G.ITEM[K.prod.t].name : ''}${K.guard ? ' · 경비 동물' : ''}</p>`;
+    h += `<div class="row"><button class="btn sm ${S.tameSet[p.id] ? 'danger' : ''}" data-a="tame1" data-v="${p.id}">${S.tameSet[p.id] ? '길들이기 취소' : '♉ 길들이기 지정'}</button></div><p class="small dim">난이도 ${Math.round(K.tame * 100)}% · 먹이: ${food}${K.prod ? ' · 산물: ' + G.ITEM[K.prod.t].name : ''}${K.guard ? ' · 경비 동물' : ''}</p>`;
   }
   return h;
 };
