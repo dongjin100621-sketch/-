@@ -4,7 +4,7 @@
 const G = globalThis.G;
 const $ = s => document.querySelector(s);
 const esc = G.esc;
-const UI = G.UI = { TOOLS: {}, TILE_INFO: [], ALERTS: [], PTABS: [], NEEDS: [], BLD_INFO: [], ITEM_INFO: [], overlay: null, sel: [], tool: null, sub: null, speed: 1, paused: false, zoneView: false, ptab: 'state', hover: -1, drag: null, letterQ: [], autoPause: true, msgs: [] };
+const UI = G.UI = { TOOLS: {}, TILE_INFO: [], ALERTS: [], PTABS: [], NEEDS: [], WTABS: [], ZONE_X: [], BILL_X: [], BLD_INFO: [], ITEM_INFO: [], overlay: null, sel: [], tool: null, sub: null, speed: 1, paused: false, zoneView: false, ptab: 'state', hover: -1, drag: null, letterQ: [], autoPause: true, msgs: [] };
 
 /* ───────────── DOM 조각 고치기(바뀐 곳만) ───────────── */
 function patch(el, html) {
@@ -369,7 +369,7 @@ function billsUI(b) {
     const mode = bill.mode === 'n' ? `${bill.left}개 더` : bill.mode === 'until' ? `${bill.n}개가 될 때까지` : '계속';
     const ok = G.ingAvail(b, r);
     h += `<div class="bill ${bill.sus ? 'sus' : ''}"><div><b>${esc(r.name)}</b> <span class="dim small">${r.ing.map(sp => sp.any.map(k => G.ITEM[k].name).join('/') + ' ' + sp.n).join(' + ')}</span>${!ok ? ' <span class="warn small">재료 부족</span>' : ''}${locked ? ' <span class="bad small">연구 필요</span>' : ''}</div>
-      <div class="bctl"><button class="btn sm" data-a="bill-mode" data-v="${b.id}:${bill.id}">${mode}</button>${bill.mode !== 'forever' ? `<button class="btn sm" data-a="bill-n" data-v="${b.id}:${bill.id}:-1">−</button><button class="btn sm" data-a="bill-n" data-v="${b.id}:${bill.id}:1">＋</button>` : ''}<button class="btn sm" data-a="bill-sus" data-v="${b.id}:${bill.id}">${bill.sus ? '재개' : '멈춤'}</button><button class="btn sm danger" data-a="bill-del" data-v="${b.id}:${bill.id}">✕</button></div></div>`;
+      <div class="bctl"><button class="btn sm" data-a="bill-mode" data-v="${b.id}:${bill.id}">${mode}</button>${bill.mode !== 'forever' ? `<button class="btn sm" data-a="bill-n" data-v="${b.id}:${bill.id}:-1">−</button><button class="btn sm" data-a="bill-n" data-v="${b.id}:${bill.id}:1">＋</button>` : ''}<button class="btn sm" data-a="bill-sus" data-v="${b.id}:${bill.id}">${bill.sus ? '재개' : '멈춤'}</button><button class="btn sm danger" data-a="bill-del" data-v="${b.id}:${bill.id}">✕</button></div>${UI.BILL_X.map(f => f(b, bill, r)).join('')}</div>`;
   }
   const avail = d.recipes.filter(k => { const r = G.RECIPE[k]; return !r.req || S.research.done[r.req]; });
   h += `<div class="radd">${avail.map(k => `<button class="btn sm" data-a="bill-add" data-v="${b.id}:${k}">＋ ${esc(G.RECIPE[k].name)}</button>`).join('')}</div>`;
@@ -394,6 +394,7 @@ function zonePanel(z) {
   if (!z) return '';
   const S = G.S, cells = G.zoneCells(z.id);
   let h = `<div class="ih"><h3>${esc(z.name)} <small class="dim">${cells.length}칸</small></h3><button class="mx" data-a="desel">✕</button></div>`;
+  for (const f of UI.ZONE_X) h += f(z) || '';
   if (z.type === 'stock') h += '<div class="filters">' + Object.entries(G.CATS).map(([k, n]) => `<label class="chk"><input type="checkbox" data-a="zf" data-v="${z.id}:${k}" ${z.filter[k] ? 'checked' : ''}> ${n}</label>`).join('') + '</div>';
   else {
     h += '<div class="crops">' + G.CROPS.map(k => { const p = G.PLANT[G.PL[k]]; const ok = !p.req || S.research.done[p.req]; return `<button class="btn sm ${z.crop === k ? 'primary' : ''} ${ok ? '' : 'locked'}" data-a="crop" data-v="${z.id}:${k}" title="${esc(p.desc || '')}">${p.name}${ok ? '' : ' 🔒'}</button>`; }).join('') + '</div>';
@@ -419,7 +420,10 @@ UI.selDrafted = () => UI.sel.some(s => s.pawn && G.pawn(s.pawn) && G.pawn(s.pawn
 /* ───────────── 창: 작업 ───────────── */
 function workModal() {
   const cs = G.colonists();
-  let h = `<h2>작업 우선순위</h2><p class="small dim">숫자를 누르면 1→2→3→4→끔 순서로 바뀝니다(1이 가장 먼저). 같은 숫자면 왼쪽 일을 먼저 합니다. 🔥는 열정(빨리 배움).</p><div class="wtab"><table><tr><th></th>${G.WORKS.map(w => `<th title="${esc(w.desc)}">${w.name}</th>`).join('')}</tr>`;
+  const tabs = [['prio', '작업 우선순위']].concat(UI.WTABS.map(t => [t.k, t.name]));
+  const bar = `<div class="tabs wt">${tabs.map(([k, n]) => `<button class="${(UI.wtab || 'prio') === k ? 'on' : ''}" data-a="wtab" data-v="${k}">${n}</button>`).join('')}</div>`;
+  const xt = UI.WTABS.find(t => t.k === UI.wtab); if (xt) return bar + xt.fn();
+  let h = bar + `<h2>작업 우선순위</h2><p class="small dim">숫자를 누르면 1→2→3→4→끔 순서로 바뀝니다(1이 가장 먼저). 같은 숫자면 왼쪽 일을 먼저 합니다. 🔥는 열정(빨리 배움).</p><div class="wtab"><table><tr><th></th>${G.WORKS.map(w => `<th title="${esc(w.desc)}">${w.name}</th>`).join('')}</tr>`;
   for (const p of cs) {
     h += `<tr><th class="pn">${esc(first(p.name))}</th>` + G.WORKS.map(w => {
       if (!G.canDo(p, w.k)) return '<td class="no">✕</td>';
@@ -579,6 +583,7 @@ UI.selectPawn = function (id, add) {
 };
 const ACT = {
   speed: v => UI.setSpeed(+v),
+  wtab: v => { UI.wtab = v === 'prio' ? null : v; refreshModal(); },
   menu: () => openKind('menu', menuModal()),
   help: () => openKind('help', helpModal(), 'wide'),
   close: () => closeModal(),

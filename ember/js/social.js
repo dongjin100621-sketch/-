@@ -160,6 +160,7 @@ J.chat = function (p, j) {
   if (j.t % 100 === 1) G.interact(p, o, G.chance(0.25) ? 'deep' : 'chat');
   if (p.joy >= 0.98 || j.t > 1.2 * G.TPH) return true;
 };
+G.jobJoy2 = jobJoy2;
 G.THINK_MOD.push(function (p, tries, F) { for (let k = 0; k < tries.length; k++) if (tries[k] === F.joy) tries[k] = jobJoy2; });
 
 /* ───────────── 6. 방 역할과 인상 ───────────── */
@@ -412,7 +413,7 @@ Object.assign(G.ITEM, {
   ragedraught: { name: '광전사의 물약', cat: 'joy', stack: 10, val: 45 },
 });
 G.PLANT.push({ k: 'pipeleaf', name: '파이프잎', crop: true, grow: 11, yield: { pipeleaf: 6 }, work: 90, col: '#8a9a44', req: 'pipecraft', desc: '말려 파이프에 채운다' });
-G.PL.pipeleaf = G.PLANT.length - 1;
+G.PL.pipeleaf = G.PLANT.length - 1; G.CROPS.push('pipeleaf');
 G.RESEARCH.pipecraft = { name: '파이프잎 재배', cost: 900, req: ['herbal'], desc: '파이프잎 작물, 약제대에서 파이프잎 담배' };
 Object.assign(G.RECIPE, {
   pipeweed: { name: '파이프잎 담배', ing: [{ any: ['pipeleaf'], n: 4 }], out: { pipeweed: 2 }, work: 160, skill: 'plant', wt: 'craft', req: 'pipecraft' },
