@@ -5,6 +5,15 @@
 const G = globalThis.G, R = G.R;
 const hash = (i, s) => { let h = (i * 374761393 + s * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
+/* ───────────── 새 물건 그림 ───────────── */
+const A = R.ITEM_ART, { circ, ell, rr } = R;
+function rune(x, X, Y, s, col) { x.strokeStyle = col || '#8fe3ff'; x.lineWidth = 1.6; x.beginPath(); x.moveTo(X, Y - s); x.lineTo(X - s * 0.6, Y); x.lineTo(X + s * 0.6, Y + s * 0.3); x.lineTo(X, Y + s); x.stroke(); }
+A.pegleg = x => { x.fillStyle = '#8a6238'; x.beginPath(); x.moveTo(22, 14); x.lineTo(42, 14); x.lineTo(36, 30); x.lineTo(28, 30); x.fill(); x.fillStyle = '#7a5430'; x.fillRect(29, 30, 6, 20); x.fillStyle = '#4a3a2a'; x.fillRect(27, 48, 10, 4); x.fillStyle = '#5a3d22'; x.fillRect(22, 18, 20, 3); };
+A.hookhand = x => { x.fillStyle = '#7a5030'; rr(x, 18, 34, 22, 14, 4); x.fill(); x.strokeStyle = '#b8bcc4'; x.lineWidth = 4; x.lineCap = 'round'; x.beginPath(); x.moveTo(40, 40); x.lineTo(46, 30); x.arc(40, 24, 7, 0.2, -2.6, true); x.stroke(); };
+A.silverleg = x => { x.fillStyle = '#d4d8e0'; x.beginPath(); x.moveTo(22, 12); x.lineTo(42, 12); x.lineTo(38, 30); x.lineTo(26, 30); x.fill(); x.fillStyle = '#c4c8d2'; x.fillRect(27, 30, 10, 18); x.fillStyle = '#a8acb6'; x.beginPath(); x.moveTo(24, 48); x.lineTo(44, 48); x.lineTo(44, 53); x.lineTo(24, 53); x.fill(); rune(x, 32, 22, 5); rune(x, 32, 39, 4); };
+A.silverarm = x => { x.save(); x.translate(32, 32); x.rotate(-0.6); x.fillStyle = '#d4d8e0'; rr(x, -6, -24, 12, 30, 5); x.fill(); x.fillStyle = '#c4c8d2'; rr(x, -7, 4, 14, 12, 4); x.fill(); for (let a = 0; a < 4; a++) { x.fillRect(-7 + a * 3.8, 15, 2.6, 8); } rune(x, 0, -10, 6); x.restore(); };
+A.runeeye = x => { circ(x, 32, 34, 13, '#f2f0ea'); circ(x, 32, 34, 7, '#3a7ad8'); circ(x, 32, 34, 3, '#0a1020'); x.strokeStyle = 'rgba(140,220,255,0.8)'; x.lineWidth = 1.5; x.beginPath(); x.arc(32, 34, 16, 0, 7); x.stroke(); circ(x, 29, 31, 2, 'rgba(255,255,255,0.8)'); };
+
 /* 오물: 칸마다 정해진 무늬로 얼룩 몇 개 */
 R.UNDER.push(function filth(x, S, scr, ts, x0, y0, x1, y1) {
   const C = G.C; if (!S.filth || !C.filthSet || !C.filthSet.size) return;

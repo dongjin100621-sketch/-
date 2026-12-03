@@ -140,7 +140,10 @@ G.ingAvail = function (b, r, haveTypes) {
 };
 
 /* ───────────── 생각 ───────────── */
+/* G.THINK_MOD: 다른 모듈이 할 일 후보 목록(tries)을 고치는 함수 (p, tries, THINK_F) */
+const THINK_F = {};
 G.think = function (p) {
+  if (!THINK_F.work) Object.assign(THINK_F, { eat: jobEat, warm: jobWarm, bedrest: jobBedRest, sleep: jobSleep, joy: jobJoy, gear: jobGear, work: jobWork, idle: jobIdle });
   const S = G.S;
   if (S.tick < (p.thinkAt || 0)) return;
   const tries = [];
@@ -156,6 +159,7 @@ G.think = function (p) {
   tries.push(jobWork);
   if (p.joy < 0.8) tries.push(jobJoy);
   tries.push(jobIdle);
+  for (const f of G.THINK_MOD) f(p, tries, THINK_F);
   for (const f of tries) {
     const j = f(p);
     if (j && G.setJob(p, j)) return;
@@ -276,7 +280,8 @@ function jobWork(p) {
 }
 
 /* ───────────── 작업 종류별 일감 ───────────── */
-function otherDoctor(p) { return G.colonists().some(o => o !== p && !o.down && !o.mental && o.prio.doctor > 0 && !o.drafted); }
+// 병상에 누운 사람은 남을 치료하러 가지 않으므로 '다른 의사'로 치지 않는다(모두 누우면 아무도 치료하지 않던 문제)
+function otherDoctor(p) { return G.colonists().some(o => o !== p && !o.down && !o.mental && o.prio.doctor > 0 && !o.drafted && !(o.job && o.job.type === 'bedrest' && G.needsBedRest(o))); }
 const GIVERS = {
   doctor(p) {
     const S = G.S, from = G.ptile(p);
@@ -491,6 +496,7 @@ J.eat = function (p, j) {
   if (d.thought) G.addMem(p, d.thought);
   if (j.seat == null && !G.trait(p, 'ascetic') && !p.mental) G.addMem(p, 'notable');
   else if (j.seat != null) { const r = G.roomAt(j.seat); if (r && G.impress(r) >= 35) G.addMem(p, 'nice_dining'); }
+  for (const f of G.ON_EAT) f(p, p.carry, j);
   p.carry = null; return true;
 };
 function lieDown(p, j) {

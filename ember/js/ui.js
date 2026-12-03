@@ -4,7 +4,7 @@
 const G = globalThis.G;
 const $ = s => document.querySelector(s);
 const esc = G.esc;
-const UI = G.UI = { TOOLS: {}, TILE_INFO: [], ALERTS: [], overlay: null, sel: [], tool: null, sub: null, speed: 1, paused: false, zoneView: false, ptab: 'state', hover: -1, drag: null, letterQ: [], autoPause: true, msgs: [] };
+const UI = G.UI = { TOOLS: {}, TILE_INFO: [], ALERTS: [], PTABS: [], overlay: null, sel: [], tool: null, sub: null, speed: 1, paused: false, zoneView: false, ptab: 'state', hover: -1, drag: null, letterQ: [], autoPause: true, msgs: [] };
 
 /* ───────────── DOM 조각 고치기(바뀐 곳만) ───────────── */
 function patch(el, html) {
@@ -292,10 +292,13 @@ function pawnPanel(p) {
       ${UI.extraPawn ? UI.extraPawn(p) : ''}`;
   }
   const [mn] = G.breakAt(p);
-  const tabs = [['state', '상태'], ['health', '건강'], ['skills', '기술'], ['mood', '생각'], ['bio', '내력']];
+  const tabs = [['state', '상태'], ['health', '건강'], ['skills', '기술'], ['mood', '생각'], ['bio', '내력']].concat(UI.PTABS.filter(t => !t.show || t.show(p)).map(t => [t.k, t.name]));
+  const xt = UI.PTABS.find(t => t.k === UI.ptab);
   let h = `<div class="ih"><h3>${esc(p.name)} <small class="dim">${p.age}세</small></h3><button class="mx" data-a="desel">✕</button></div>
     <div class="tabs">${tabs.map(([k, n]) => `<button class="${UI.ptab === k ? 'on' : ''}" data-a="ptab" data-v="${k}">${n}</button>`).join('')}</div>`;
-  if (UI.ptab === 'state') {
+  if (xt) h += xt.fn(p);
+  else if (UI.ptab === 'health' && UI.healthTab) h += UI.healthTab(p);
+  else if (UI.ptab === 'state') {
     h += `<p class="job">${esc(G.jobText(p))}</p>
       <div class="need"><span>기분</span>${barH(p.mood / 100, p.mood < mn ? 'bad' : p.mood < 45 ? 'warn' : 'good')}<b>${Math.round(p.mood)}</b></div>
       ${needRow('배부름', p.food, p.food < 0.25 ? 'bad' : '')}${needRow('휴식', p.rest, p.rest < 0.2 ? 'bad' : '')}${needRow('여가', p.joy, p.joy < 0.2 ? 'warn' : '')}
@@ -650,11 +653,11 @@ UI.toggleDraft = function () {
 };
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]'); if (!el) return;
-  if (el.tagName === 'INPUT' && el.type === 'checkbox') return;
+  if ((el.tagName === 'INPUT' && el.type === 'checkbox') || el.tagName === 'SELECT') return;
   const f = ACT[el.dataset.a]; if (f) { e.preventDefault(); f(el.dataset.v, e, el); }
 });
 document.addEventListener('change', e => {
-  const el = e.target.closest('input[type=checkbox][data-a]'); if (!el) return;
+  const el = e.target.closest('input[type=checkbox][data-a], select[data-a]'); if (!el) return;
   const f = ACT[el.dataset.a]; if (f) f(el.dataset.v, e, el);
 });
 document.addEventListener('contextmenu', e => { if (e.target.closest('.pr')) { e.preventDefault(); const el = e.target.closest('.pr'); const [id, w] = el.dataset.v.split(':'); const p = G.pawn(+id); if (p) { const c = p.prio[w]; p.prio[w] = c === 0 ? 4 : c - 1; refreshModal(); } } });

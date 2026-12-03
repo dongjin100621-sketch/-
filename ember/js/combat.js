@@ -58,7 +58,7 @@ G.tryAttack = function (p, t) {
   if (tx > p.x + 0.05) p.dir = 1; else if (tx < p.x - 0.05) p.dir = -1;
   const ti = tp ? G.ptile(tp) : t.i;
   if (K.breath && tp && d > 1.6 && d <= K.breath.range && (p.bcd || 0) <= 0 && G.los(G.ptile(p), ti)) {
-    S.proj.push({ x: p.x, y: p.y - 0.4, tx, ty, src: p.id, tgt: tp.id, dmg: K.breath.dmg, hit: G.chance(0.8), kind: 'breath', splash: K.breath.splash, sfac: p.fac });
+    S.proj.push({ x: p.x, y: p.y - 0.4, tx, ty, src: p.id, tgt: tp.id, dmg: K.breath.dmg, hit: G.chance(0.8), kind: 'breath', splash: K.breath.splash, sfac: p.fac, dt: 'burn', pen: 0.4 });
     p.bcd = K.breath.cd; p.cd = 30; return true;
   }
   const w = G.weaponOf(p);
@@ -67,10 +67,10 @@ G.tryAttack = function (p, t) {
     const mw = w.melee ? w : G.WEAPON.fists;
     p.cd = mw.cd; p.swing = 10;
     if (tp) {
-      const hit = 0.56 + 0.025 * G.lv(p, 'melee') + (G.trait(p, 'brawler') ? 0.2 : 0) - 0.01 * G.lv(tp, 'melee');
+      const hit = (G.meleeHitAdd ? G.meleeHitAdd(p) : 0) + 0.56 + 0.025 * G.lv(p, 'melee') + (G.trait(p, 'brawler') ? 0.2 : 0) - 0.01 * G.lv(tp, 'melee');
       if (G.chance(G.clamp(hit, 0.15, 0.97))) {
         const dmg = mw.dmg * G.rf(0.8, 1.2) * (mw.undead && G.KINDS[tp.kind].undead ? mw.undead : 1);
-        G.hurt(tp, dmg, p, { pierce: mw.pierce || 0 }); G.learn(p, 'melee', 14);
+        G.hurt(tp, dmg * (G.meleeMul ? G.meleeMul(p) : 1), p, { pierce: mw.pierce || 0, dtype: G.dtOf ? G.dtOf(mw, p) : null, pen: G.penOf ? G.penOf(mw) : 0 }); G.learn(p, 'melee', 14);
       } else G.fxText(tp.x, tp.y - 0.6, '빗나감', '#cfcfcf');
     } else G.hurtBld(t, mw.dmg * G.rf(0.8, 1.2) * (K.golem ? 1.2 : K.beast ? 2.5 : 1), p);
     return true;
@@ -81,10 +81,11 @@ G.tryAttack = function (p, t) {
   let acc = 0.58 + 0.028 * G.lv(p, sk) + (w.acc || 0) - 0.012 * d;
   if (tp) acc -= G.coverOf(tp, p);
   if (G.S.weather.k === 'fog' || G.S.weather.k === 'storm') acc -= 0.08;
+  if (G.accMul) acc *= G.accMul(p, w);
   const hit = G.chance(G.clamp(acc, 0.08, 0.95));
   let dmg = w.dmg * G.rf(0.85, 1.15);
   if (w.magic) dmg *= G.traitVal(p, 'arcane', 1) * (p.armor && G.APPAREL[p.armor].arcane ? 1.15 : 1) * (p.helm && G.HELM[p.helm].arcane ? G.HELM[p.helm].arcane : 1);
-  S.proj.push({ x: p.x, y: p.y - 0.25, tx, ty: ty - 0.1, src: p.id, tgt: tp ? tp.id : null, bld: tp ? null : t.id, dmg, hit, kind: w.frost ? 'frost' : w.chain ? 'storm' : w.magic ? 'fire' : p.weapon === 'sling' ? 'stone' : (p.weapon === 'crossbow' ? 'bolt' : 'arrow'), splash: w.splash || 0, frost: !!w.frost, chain: w.chain || 0, sfac: p.fac });
+  S.proj.push({ x: p.x, y: p.y - 0.25, tx, ty: ty - 0.1, src: p.id, tgt: tp ? tp.id : null, bld: tp ? null : t.id, dmg, hit, kind: w.frost ? 'frost' : w.chain ? 'storm' : w.magic ? 'fire' : p.weapon === 'sling' ? 'stone' : (p.weapon === 'crossbow' ? 'bolt' : 'arrow'), splash: w.splash || 0, frost: !!w.frost, chain: w.chain || 0, sfac: p.fac, dt: G.dtOf ? G.dtOf(w, p) : null, pen: G.penOf ? G.penOf(w) : 0 });
   p.cd = w.cd; G.learn(p, sk, 10);
   return true;
 };
@@ -98,7 +99,7 @@ G.tickProjectiles = function () {
     const src = G.pawn(pr.src) || { id: pr.src, name: '', fac: pr.sfac, kind: 'human' };
     if (pr.hit) {
       if (t) {
-        G.hurt(t, pr.dmg, src);
+        G.hurt(t, pr.dmg, src, { dtype: pr.dt, pen: pr.pen });
         if (pr.frost && !t.dead) { t.slowUntil = S.tick + G.TPH * 2; G.fxBurst(t.x, t.y, '#9ad8ff'); }
         if (pr.chain) {
           let last = t; const hitSet = new Set([t.id]);
@@ -106,7 +107,7 @@ G.tickProjectiles = function () {
             let nb = null, bd = 3.5;
             for (const o of S.pawns) { if (o.dead || o.down || hitSet.has(o.id) || !G.hostile(src, o)) continue; const d = Math.hypot(o.x - last.x, o.y - last.y); if (d < bd) { bd = d; nb = o; } }
             if (!nb) break;
-            G.fxBolt(last.x, last.y - 0.3, nb.x, nb.y - 0.3, '#f8f0a0'); G.hurt(nb, pr.dmg * 0.6, src); hitSet.add(nb.id); last = nb;
+            G.fxBolt(last.x, last.y - 0.3, nb.x, nb.y - 0.3, '#f8f0a0'); G.hurt(nb, pr.dmg * 0.6, src, { dtype: 'burn', pen: 0.3 }); hitSet.add(nb.id); last = nb;
           }
         }
       }
@@ -117,7 +118,7 @@ G.tickProjectiles = function () {
       G.fxBurst(pr.tx, pr.ty, pr.kind === 'breath' ? '#ff6a2a' : '#ffae4a');
       for (const o of S.pawns) {
         if (o.dead || o === t || o.down) continue;
-        if (Math.hypot(o.x - pr.tx, o.y - pr.ty) <= pr.splash + 0.3 && G.hostile(src, o)) G.hurt(o, pr.dmg * 0.5, src);
+        if (Math.hypot(o.x - pr.tx, o.y - pr.ty) <= pr.splash + 0.3 && G.hostile(src, o)) G.hurt(o, pr.dmg * 0.5, src, { dtype: pr.kind === 'frost' ? 'frost' : 'burn', pen: 0.2 });
       }
     }
   }
@@ -362,7 +363,7 @@ G.tickTurrets = function () {
       if (!best) { b.cd = 15; continue; }
       const dmg = d.turret.dmg * G.rf(0.8, 1.2) * (G.KINDS[best.kind].undead ? d.turret.undead : 1);
       if (d.turret.proj) S.proj.push({ x: bx, y: by - 0.6, tx: best.x, ty: best.y, src: -1, tgt: best.id, dmg, hit: G.chance(0.75 - bd * 0.01), kind: 'bolt', sfac: 'col' });
-      else { G.fxBolt(bx, by - 0.5, best.x, best.y - 0.2, '#9fe0ff'); G.hurt(best, dmg, fake, { noArmor: true }); }
+      else { G.fxBolt(bx, by - 0.5, best.x, best.y - 0.2, '#9fe0ff'); G.hurt(best, dmg, fake, { noArmor: true, dtype: 'burn' }); }
       b.cd = d.turret.cd;
     } else if (d.trap && !b.armed && S.tick >= (b.rearm || 0)) b.armed = true;
   }
@@ -372,7 +373,7 @@ G.onEnter = function (p, i) {
   const b = G.bldAt(i);
   if (b && !b.bp && G.BLD[b.t].trap && b.armed && !G.KINDS[p.kind].fly) {
     b.armed = false; b.rearm = G.S.tick + G.DAY;
-    G.hurt(p, G.BLD[b.t].trap.dmg * G.rf(0.8, 1.2), { id: -1, name: '가시 덫', fac: 'col', kind: 'human' }, { noArmor: true });
+    G.hurt(p, G.BLD[b.t].trap.dmg * G.rf(0.8, 1.2), { id: -1, name: '가시 덫', fac: 'col', kind: 'human' }, { noArmor: true, dtype: 'stab', legs: true });
     G.fxBurst(p.x, p.y, '#c8a070');
   }
 };

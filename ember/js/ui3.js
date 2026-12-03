@@ -45,3 +45,47 @@ UI.ALERTS.push(function (out, S, cs) {
   if (dark.length) out.push({ cls: 'dim', t: `어둠 속 작업 ${dark.length}명(느림)`, pid: dark[0].id, tip: '횃불·마력등을 세우세요.' });
 });
 })();
+
+/* ───────────── 건강 탭: 능력치·부위·상처·수술 ───────────── */
+(function () {
+'use strict';
+const G = globalThis.G, UI = G.UI, esc = G.esc, barH = UI.barH;
+const sevName = (j, hp) => j.perm ? '흉터' : j.stump ? '절단면' : (j.d >= hp * 0.5 ? '깊은 ' : j.d >= hp * 0.2 ? '' : '가벼운 ') + (G.DT[j.dt] || '상처');
+UI.healthTab = function (p) {
+  const B = G.bodyOf(p), c = G.caps(p), dmg = G.dmgSum(p);
+  let h = `<p class="small">상처 ${Math.round(dmg)} / ${G.maxHP(p)} · 통증 ${G.pct(G.pain(p))} · 피 ${G.pct(p.blood)}${p.down ? ' · <span class="bad">쓰러짐</span>' : ''}</p>`;
+  h += '<div class="caps">' + Object.keys(G.CAPN).filter(k => B.larm || k === 'con' || k === 'move').map(k => `<div class="need"><span>${G.CAPN[k]}</span>${barH(Math.min(1, c[k]), c[k] < 0.5 ? 'bad' : c[k] < 0.85 ? 'warn' : 'good')}<b>${Math.round(c[k] * 100)}%</b></div>`).join('') + '</div>';
+  for (const hd of p.hed) h += `<div class="need"><span>${G.HEDIFF[hd.k].name}${hd.part ? '(' + B[hd.part].name + ')' : ''}</span>${barH(hd.sev, 'bad')}<b>${Math.round(hd.sev * 100)}%</b></div>` + (hd.imm != null && (hd.k === 'plague' || hd.k === 'infect' || hd.k === 'flu') ? `<div class="need"><span>면역</span>${barH(hd.imm, 'good')}<b>${Math.round(hd.imm * 100)}%</b></div>` : '');
+  h += '<ul class="lst body">';
+  for (const k in B) {
+    const d = B[k], miss = p.miss && p.miss[k], pr = p.prost && p.prost[k];
+    const js = p.inj.filter(j => j.part === k);
+    const coveredByArm = d.of && p.prost && p.prost[d.of] && G.PROST[p.prost[d.of]].arm;
+    if (!js.length && !miss && !pr && !(p.ops && p.ops.some(o => o.part === k))) continue;
+    const e = G.partEff(p, k);
+    h += `<li><b>${d.name}</b> ${coveredByArm ? '<span class="info">의수의 일부</span>' : pr ? `<span class="info">${G.PROST[pr].name}</span>` : miss ? '<span class="bad">잃음</span>' : ''} <span class="dim">${Math.round(e * 100)}%</span>`;
+    for (const j of js) h += `<br><small>· ${sevName(j, G.partHP(p, k))} ${Math.round(j.d)}${j.perm ? '' : j.tq ? ` <span class="good">치료 ${Math.round(j.tq * 100)}%</span>` : ' <span class="warn">치료 필요</span>'}${j.bl > 0 ? ' <span class="bad">출혈</span>' : ''}</small>`;
+    h += '</li>';
+  }
+  const loose = p.inj.filter(j => !j.part);
+  for (const j of loose) h += `<li>${j.d >= 15 ? '깊은 상처' : '상처'} <b>${Math.round(j.d)}</b> ${j.tq ? `<span class="good">치료됨</span>` : '<span class="warn">치료 필요</span>'}</li>`;
+  h += '</ul>';
+  if (!p.inj.length && !p.miss) h += '<p class="dim small">다친 곳 없음</p>';
+  // 수술
+  if (G.KINDS[p.kind].humanoid && (p.fac === 'col' || p.fac === 'prisoner')) {
+    h += '<h4>수술</h4>';
+    if (p.ops && p.ops.length) h += '<ul class="lst">' + p.ops.map(o => `<li>${B[o.part].name} ${G.OPS[o.op]}${o.item ? ': ' + G.PROST[o.item].name + (G.countItem(o.item) ? '' : ' <span class="warn">(재료 없음)</span>') : ''} <button class="btn sm" data-a="op-del" data-v="${p.id}:${o.id}">취소</button></li>`).join('') + '</ul>';
+    const opts = [];
+    for (const k in B) for (const o of G.opOptions(p, k)) opts.push(`<option value="${p.id}:${o.op}:${k}:${o.item || ''}">${B[k].name} ${G.OPS[o.op]}${o.item ? ' — ' + G.PROST[o.item].name + ' (' + G.countItem(o.item) + ')' : ''}</option>`);
+    h += `<select data-a="op-add"><option value="">＋ 수술 예약…</option>${opts.join('')}</select><p class="small dim">의료 일을 맡은 정착민이 환자가 침대에 누우면 수술합니다. 성공률은 의술·의료용 침대·빛·청결에 달려 있습니다.</p>`;
+  }
+  return h;
+};
+Object.assign(UI.ACT, {
+  'op-add': (v, e, el) => { const [id, op, part, item] = (el.value || '').split(':'); el.value = ''; const p = G.pawn(+id); if (!p) return; if (!G.addOp(p, op, part, item || null)) G.msg('그 부위에는 이미 수술이 예약되어 있습니다.', 'warn'); UI.refresh(true); },
+  'op-del': v => { const [id, oid] = v.split(':'); const p = G.pawn(+id); if (p && p.ops) p.ops = p.ops.filter(o => o.id !== +oid); UI.refresh(true); },
+});
+UI.ALERTS.push(function (out, S, cs) {
+  for (const p of cs) { const h = G.hed(p, 'infect'); if (h && h.sev > 0.3) out.push({ cls: 'bad', t: `${p.name.split(' ')[0]} 상처 감염 ${Math.round(h.sev * 100)}%`, pid: p.id, tip: '치료를 계속 받아야 면역이 이깁니다. 팔다리라면 절단으로 살릴 수도 있습니다.' }); }
+});
+})();

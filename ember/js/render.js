@@ -14,6 +14,8 @@ function mk(w, h, fn) { const c = document.createElement('canvas'); c.width = w;
 function rr(x, X, Y, W, H, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + W, Y, X + W, Y + H, r); x.arcTo(X + W, Y + H, X, Y + H, r); x.arcTo(X, Y + H, X, Y, r); x.arcTo(X, Y, X + W, Y, r); x.closePath(); }
 function circ(x, X, Y, r, f) { x.beginPath(); x.arc(X, Y, r, 0, Math.PI * 2); x.fillStyle = f; x.fill(); }
 function ell(x, X, Y, rx, ry, f) { x.beginPath(); x.ellipse(X, Y, rx, ry, 0, 0, Math.PI * 2); x.fillStyle = f; x.fill(); }
+/* 다른 모듈이 그림을 더하는 곳: R.ITEM_ART[k](x) · R.BLD_ART[k](x, d) — 64×64 캔버스에 그린다 */
+Object.assign(R, { mk, rr, circ, ell, ITEM_ART: {}, BLD_ART: {} });
 R.shade = shade;
 
 /* ───────────── 그림 만들기 ───────────── */
@@ -59,6 +61,7 @@ function berryDots(x) { for (const [bx, by] of [[20, 32], [36, 28], [44, 42], [2
 function itemSprite(k) {
   return mk(U, U, (x) => {
     ell(x, 32, 50, 20, 6, 'rgba(0,0,0,0.25)');
+    if (R.ITEM_ART[k]) { R.ITEM_ART[k](x); return; }
     const W = G.WEAPON[k], A = G.APPAREL[k];
     if (W) {
       x.save(); x.translate(32, 32); x.rotate(-0.7); x.lineCap = 'round';
@@ -117,6 +120,7 @@ function bldSprite(k) {
   const d = G.BLD[k];
   return mk(U, U, (x) => {
     const wood = '#8a6238', dk = '#5a3d22';
+    if (R.BLD_ART[k]) { R.BLD_ART[k](x, d); return; }
     switch (k) {
       case 'bed': rr(x, 10, 4, 44, 56, 5); x.fillStyle = dk; x.fill(); rr(x, 13, 7, 38, 50, 4); x.fillStyle = '#e8e0cc'; x.fill(); rr(x, 16, 10, 32, 12, 4); x.fillStyle = '#fff8e8'; x.fill(); rr(x, 13, 24, 38, 33, 3); x.fillStyle = '#7a8aa8'; x.fill(); x.fillStyle = 'rgba(255,255,255,0.15)'; x.fillRect(13, 24, 38, 4); break;
       case 'table': ell(x, 32, 54, 24, 6, 'rgba(0,0,0,0.25)'); rr(x, 8, 12, 48, 36, 4); x.fillStyle = '#9a6e44'; x.fill(); x.fillStyle = '#7a5430'; for (let a = 0; a < 4; a++) x.fillRect(8, 20 + a * 8, 48, 1.5); x.fillStyle = dk; x.fillRect(10, 46, 6, 10); x.fillRect(48, 46, 6, 10); break;
