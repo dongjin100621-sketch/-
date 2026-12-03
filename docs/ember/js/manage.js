@@ -7,7 +7,7 @@ const G = globalThis.G, C = G.C;
 // p.sched[시] = 'a'(아무거나) 'w'(일) 'j'(여가) 's'(잠)
 G.SLOT = { a: '아무거나', w: '일', j: '여가', s: '잠' };
 G.defaultSched = p => Array.from({ length: 24 }, (_, h) => G.trait(p, 'nightowl') ? (h >= 10 && h < 18 ? 's' : 'a') : (h >= 22 || h < 6 ? 's' : 'a'));
-const slot = p => (p.sched || (p.sched = G.defaultSched(p)))[G.hour()];
+const slot = p => (p.sched || (p.sched = G.defaultSched(p)))[Math.floor(G.hour())];
 G.slotOf = slot;
 G.sleepWindow = p => p.fac === 'col' ? slot(p) === 's' : (G.trait(p, 'nightowl') ? G.hour() >= 10 && G.hour() < 18 : G.hour() >= 22 || G.hour() < 6);
 G.THINK_MOD.push(function (p, tries, F) {

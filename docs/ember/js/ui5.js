@@ -100,3 +100,4 @@ UI.ALERTS.push(function (out, S) {
   if (runs.length) out.push({ cls: 'danger', t: `탈옥수 ${runs.length}`, tip: runs.map(p => p.name).join(', '), pid: runs[0].id });
 });
 })();
+G.UI.HELP_X.push(`<h4>동물·죄수</h4><p>길들인 짐승은 일 창의 「동물」 탭에서 훈련(복종·경비·구조·운반), 주인, 번식, 허용 구역을 정합니다. 겨울엔 풀이 없으니 건초나 곡물을 비축하세요. 그리핀·일각수 같은 환수는 「환수 조련」 연구가 있어야 길들일 수 있습니다.<br>죄수는 영입·석방 외에 처형하거나 몸값을 받을 수 있습니다. 기분이 나쁜 죄수는 탈옥을 꾀합니다.</p>`);

@@ -4,7 +4,7 @@
 const G = globalThis.G;
 const $ = s => document.querySelector(s);
 const esc = G.esc;
-const UI = G.UI = { TOOLS: {}, TILE_INFO: [], ALERTS: [], PTABS: [], NEEDS: [], WTABS: [], ZONE_X: [], BILL_X: [], BLD_INFO: [], ITEM_INFO: [], overlay: null, sel: [], tool: null, sub: null, speed: 1, paused: false, zoneView: false, ptab: 'state', hover: -1, drag: null, letterQ: [], autoPause: true, msgs: [] };
+const UI = G.UI = { HELP_X: [], TOOLS: {}, TILE_INFO: [], ALERTS: [], PTABS: [], NEEDS: [], WTABS: [], ZONE_X: [], BILL_X: [], BLD_INFO: [], ITEM_INFO: [], overlay: null, sel: [], tool: null, sub: null, speed: 1, paused: false, zoneView: false, ptab: 'state', hover: -1, drag: null, letterQ: [], autoPause: true, msgs: [] };
 
 /* ───────────── DOM 조각 고치기(바뀐 곳만) ───────────── */
 function patch(el, html) {
@@ -519,7 +519,7 @@ function helpModal() {
   <li>벽난로가 있는 방과 모피 외투로 겨울을 납니다. 오래 추위에 있으면 저체온증으로 쓰러집니다.</li>
   <li>다친 사람은 침대로 옮겨 치료합니다(의료). 상처약이 있으면 더 잘 낫습니다.</li>
   <li>검은 달이 뜨는 밤엔 해골 병사가 몰려옵니다. 해가 뜰 때까지 버티세요.</li>
-  <li>최종 목표: 왕국 칙허장 연구 → 대봉화탑 건설 → 불을 붙이고 10일 동안 지켜 내기.</li></ul></div>`;
+  <li>최종 목표: 왕국 칙허장 연구 → 대봉화탑 건설 → 불을 붙이고 10일 동안 지켜 내기.</li></ul>${(UI.HELP_X || []).map(f => typeof f === 'function' ? f() : f).join('')}</div>`;
 }
 
 /* ───────────── 제목 화면 ───────────── */

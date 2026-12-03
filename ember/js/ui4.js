@@ -79,7 +79,7 @@ UI.ALERTS.push(function (out, S, cs) {
 'use strict';
 const G = globalThis.G, UI = G.UI, esc = G.esc;
 const first = n => String(n || '').split(' ')[0];
-const SC = { a: 'sa', w: 'sw', j: 'sj', s: 'ss' };
+const SC = UI.SC = { a: 'sa', w: 'sw', j: 'sj', s: 'ss' };
 UI.brush = UI.brush || 'w';
 UI.WTABS.push({
   k: 'sched', name: '일과표',
