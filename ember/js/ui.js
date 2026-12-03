@@ -4,7 +4,7 @@
 const G = globalThis.G;
 const $ = s => document.querySelector(s);
 const esc = G.esc;
-const UI = G.UI = { TOOLS: {}, TILE_INFO: [], ALERTS: [], PTABS: [], BLD_INFO: [], ITEM_INFO: [], overlay: null, sel: [], tool: null, sub: null, speed: 1, paused: false, zoneView: false, ptab: 'state', hover: -1, drag: null, letterQ: [], autoPause: true, msgs: [] };
+const UI = G.UI = { TOOLS: {}, TILE_INFO: [], ALERTS: [], PTABS: [], NEEDS: [], BLD_INFO: [], ITEM_INFO: [], overlay: null, sel: [], tool: null, sub: null, speed: 1, paused: false, zoneView: false, ptab: 'state', hover: -1, drag: null, letterQ: [], autoPause: true, msgs: [] };
 
 /* ───────────── DOM 조각 고치기(바뀐 곳만) ───────────── */
 function patch(el, html) {
@@ -302,7 +302,7 @@ function pawnPanel(p) {
   else if (UI.ptab === 'state') {
     h += `<p class="job">${esc(G.jobText(p))}</p>
       <div class="need"><span>기분</span>${barH(p.mood / 100, p.mood < mn ? 'bad' : p.mood < 45 ? 'warn' : 'good')}<b>${Math.round(p.mood)}</b></div>
-      ${needRow('배부름', p.food, p.food < 0.25 ? 'bad' : '')}${needRow('휴식', p.rest, p.rest < 0.2 ? 'bad' : '')}${needRow('여가', p.joy, p.joy < 0.2 ? 'warn' : '')}
+      ${needRow('배부름', p.food, p.food < 0.25 ? 'bad' : '')}${needRow('휴식', p.rest, p.rest < 0.2 ? 'bad' : '')}${needRow('여가', p.joy, p.joy < 0.2 ? 'warn' : '')}${UI.NEEDS.map(f => f(p, needRow)).join('')}
       ${needRow('체력', 1 - G.dmgSum(p) / G.maxHP(p), 'hp')}
       <p class="small">🗡 ${p.weapon ? esc(G.WEAPON[p.weapon].name) : '맨손'} · 🛡 ${p.armor ? esc(G.APPAREL[p.armor].name) : '없음'}${p.helm ? ' · ⛑ ' + esc(G.HELM[p.helm].name) : ''} · 🌡 ${Math.round(G.tileTemp(G.ptile(p)))}°C (쾌적 ${G.comfort(p).map(Math.round).join('~')}°C)</p>
       <div class="row">${p.down ? '' : `<button class="btn ${p.drafted ? 'danger' : 'primary'}" data-a="draft">${p.drafted ? '징집 해제 (R)' : '⚔️ 징집 (R)'}</button>`}
@@ -318,7 +318,7 @@ function pawnPanel(p) {
     if (p.no && p.no.length) h += `<p class="small warn">못 하는 일: ${p.no.map(k => G.WORKS.find(w => w.k === k).name).join(', ')}</p>`;
   } else if (UI.ptab === 'mood') {
     const th = G.thoughts(p).sort((a, b) => a.v - b.v);
-    h += `<p class="small">기분 ${Math.round(p.mood)} → ${Math.round(p.moodT || p.mood)} · 붕괴 기준 ${G.breakAt(p)[0]}/${G.breakAt(p)[1]}</p><ul class="lst">` + th.map(t => `<li><span class="${t.v < 0 ? 'bad' : 'good'}">${t.v > 0 ? '+' : ''}${t.v}</span> ${esc(G.THOUGHT[t.k].name)}${t.until ? ` <span class="dim">${G.durText(t.until - G.S.tick)}</span>` : ''}</li>`).join('') + (G.traitVal(p, 'mood', 0) ? `<li><span class="${G.traitVal(p, 'mood', 0) < 0 ? 'bad' : 'good'}">${G.traitVal(p, 'mood', 0) > 0 ? '+' : ''}${G.traitVal(p, 'mood', 0)}</span> 성격</li>` : '') + '</ul>';
+    h += `<p class="small">기분 ${Math.round(p.mood)} → ${Math.round(p.moodT || p.mood)} · 붕괴 기준 ${G.breakAt(p).join('/')}</p><ul class="lst">` + th.map(t => `<li><span class="${t.v < 0 ? 'bad' : 'good'}">${t.v > 0 ? '+' : ''}${t.v}</span> ${esc(t.name || G.THOUGHT[t.k].name)}${t.until ? ` <span class="dim">${G.durText(t.until - G.S.tick)}</span>` : ''}</li>`).join('') + (G.traitVal(p, 'mood', 0) ? `<li><span class="${G.traitVal(p, 'mood', 0) < 0 ? 'bad' : 'good'}">${G.traitVal(p, 'mood', 0) > 0 ? '+' : ''}${G.traitVal(p, 'mood', 0)}</span> 성격</li>` : '') + '</ul>';
   } else {
     h += `<p><b>어린 시절</b> ${esc(p.story.c)}<br><b>성인</b> ${esc(p.story.a)}</p><ul class="lst">${p.traits.map(t => `<li><b>${G.TRAITS[t].name}</b> <span class="dim">${G.TRAITS[t].desc}</span></li>`).join('')}</ul>`;
   }

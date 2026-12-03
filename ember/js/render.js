@@ -537,7 +537,7 @@ R.draw = function (ui) {
       rr(x, sx - tw / 2, ty - ts * 0.27, tw, ts * 0.36, 4); x.fill();
       x.fillStyle = p.down ? '#ff9a8a' : '#f2ecd8'; x.fillText(nm, sx, ty);
     }
-    if (p.mental && R.t % 60 < 40) { x.font = `${Math.round(ts * 0.4)}px sans-serif`; x.textAlign = 'center'; x.fillText(p.mental.k === 'tantrum' ? '💢' : p.mental.k === 'binge' ? '🍖' : '💫', sx, sy - ts * 0.95); }
+    if (p.mental && R.t % 60 < 40) { x.font = `${Math.round(ts * 0.4)}px sans-serif`; x.textAlign = 'center'; x.fillText((G.MENTAL[p.mental.k] || {}).icon || '💫', sx, sy - ts * 0.95); }
     if (S.tameSet && S.tameSet[p.id]) { x.strokeStyle = '#8af08a'; x.lineWidth = Math.max(1.5, ts / 16); x.setLineDash([ts / 10, ts / 12]); x.beginPath(); x.arc(sx, sy - ts * 0.1, ts * 0.45, 0, 7); x.stroke(); x.setLineDash([]); }
     if (S.capSet && S.capSet[p.id]) { x.font = `${Math.round(ts * 0.36)}px sans-serif`; x.textAlign = 'center'; x.fillText('⛓', sx, sy - ts * 0.75); }
     if (p.fac === 'prisoner' && ts >= 20) { x.font = `600 ${Math.max(10, Math.round(ts * 0.28))}px "IBM Plex Sans KR", sans-serif`; x.textAlign = 'center'; x.fillStyle = 'rgba(10,12,16,0.62)'; const tw = x.measureText('죄수').width + 8; rr(x, sx - tw / 2, sy + ts * 0.62 - ts * 0.27, tw, ts * 0.36, 4); x.fill(); x.fillStyle = '#ffb060'; x.fillText('죄수', sx, sy + ts * 0.62); }

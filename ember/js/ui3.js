@@ -3,6 +3,7 @@
 (function () {
 'use strict';
 const G = globalThis.G, UI = G.UI;
+UI.HEALTH_X = UI.HEALTH_X || [];
 const first = n => n.split(' ')[0];
 
 /* ───────────── 환경 도구 ───────────── */
@@ -71,6 +72,7 @@ UI.healthTab = function (p) {
   for (const j of loose) h += `<li>${j.d >= 15 ? '깊은 상처' : '상처'} <b>${Math.round(j.d)}</b> ${j.tq ? `<span class="good">치료됨</span>` : '<span class="warn">치료 필요</span>'}</li>`;
   h += '</ul>';
   if (!p.inj.length && !p.miss) h += '<p class="dim small">다친 곳 없음</p>';
+  h += UI.HEALTH_X.map(f => f(p)).join('');
   // 수술
   if (G.KINDS[p.kind].humanoid && (p.fac === 'col' || p.fac === 'prisoner')) {
     h += '<h4>수술</h4>';
