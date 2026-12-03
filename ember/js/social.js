@@ -128,7 +128,7 @@ function jobJoy2(p) {
     if (i != null) opts.push({ w: 2 * tolW(p, G.DRUG[k].jk), j: { type: 'drug', i, t: k, res: ['item:' + i], label: G.DRUG[k].verb } });
   }
   const mate = chatMate(p);
-  if (mate) opts.push({ w: 1.7 * tolW(p, 'social'), j: { type: 'chat', pid: mate.id, label: '수다: ' + first(mate.name) } });
+  if (mate) opts.push({ w: 1.7 * tolW(p, 'social'), j: { type: 'socchat', pid: mate.id, label: '수다: ' + first(mate.name) } });
   opts.push({ w: tolW(p, 'walk') + 0.08, j: { type: 'joy', walk: true, jk: 'walk' } });
   return G.wpick(opts, o => o.w).j;
 }
@@ -147,7 +147,7 @@ J.admire = function (p, j) {
   p.joy = Math.min(1, p.joy + (1 + (b.q || 0) * 0.15) / (1.6 * G.TPH)); applyTol(p, 'art', j0, p.joy - j0);
   if (p.joy >= 0.98 || j.t > 1.5 * G.TPH) { G.addMem(p, (b.q || 0) >= 4 ? 'admired_great' : 'admired'); return true; }
 };
-J.chat = function (p, j) {
+J.socchat = function (p, j) {
   const o = G.pawn(j.pid); if (!o || !awake(o)) return false;
   if (!j.s) {
     const r = G.goTo(p, G.ptile(o), { adj: true, lazy: true }); if (r === -1) return false;
