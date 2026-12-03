@@ -10,7 +10,7 @@ const cols = [0, 1, 2].map(() => G.rollColonist(rng));
 const t0 = Date.now();
 const pl = G.genPlanet(seed, 9000, {});
 let site = null; for (let i = 0; i < pl.n; i++) if (G.tileBiome(pl, i) === biome && pl.hill[i] <= 1 && !G.canSettle(pl, i)) { site = i; break; }
-G.newGame({ seed, size: msize, diff, colonists: cols, planet: { seed, n: 9000 }, site });
+G.newGame({ seed, size: msize, diff, colonists: cols, planet: { seed, n: 9000 }, site, teller: process.env.TELLER || 'steady' });
 console.log('착륙지', G.S.biome, G.HILLS[G.S.hill], '연평균', Math.round(G.S.clim.t), '진폭', Math.round(G.S.clim.a), '세력', G.S.facs.map(f => f.name + f.gw).join(' '), '유적', !!G.S.ruins);
 const S = G.S, W = S.W, sx = S.start % W, sy = (S.start / W) | 0;
 

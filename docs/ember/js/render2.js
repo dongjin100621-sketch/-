@@ -239,6 +239,43 @@ const BEAST = {
     eye(x, 21, -19 + bob, '#c03010');
     P(x, () => { x.moveTo(14, -22 + bob); x.lineTo(11, -29 + bob); x.lineTo(18, -24 + bob); x.closePath(); }, '#e8e2d6', 1.8);
   },
+
+  catapult(x, p) {
+    const wood = '#8a6238', dk = '#5a3e22', sw = (p.swing || 0) / 14;
+    for (const wx of [-16, 16]) { x.beginPath(); x.arc(wx, 14, 7, 0, 7); x.fillStyle = dk; x.fill(); x.lineWidth = 2.4; x.strokeStyle = OL; x.stroke(); x.beginPath(); x.moveTo(wx - 6, 14); x.lineTo(wx + 6, 14); x.moveTo(wx, 8); x.lineTo(wx, 20); x.strokeStyle = '#3a2814'; x.lineWidth = 1.4; x.stroke(); }
+    L(x, [[-24, 10], [24, 10]], wood, 5);
+    L(x, [[-8, 10], [0, -14], [8, 10]], wood, 4.4);
+    const a = -0.5 - sw * 1.6, ax = Math.cos(a), ay = Math.sin(a);
+    L(x, [[-ax * 14, -14 - ay * 14 + 14 * 0], [ax * 30, -14 + ay * 30]], dk, 3.6);
+    E(x, ax * 30, -14 + ay * 30 - 2, 5, 3.5, '#6a4a2a', 2);
+    if (!sw) E(x, ax * 30, -14 + ay * 30 - 5, 3.6, 3.2, '#8a8680', 1.8);
+    E(x, -ax * 14, -14 - ay * 14, 5, 5, '#77736e', 2);
+  },
+  spiderhive(x, p) {
+    const c = '#d8d2c4', d = '#9a9286';
+    for (const [bx, by, r] of [[-14, 6, 11], [12, 7, 12], [0, -4, 15], [-6, 12, 9], [9, -14, 8]]) E(x, bx, by, r, r * 0.8, c, 2.4);
+    x.fillStyle = '#2a2220'; for (const [hx, hy, r] of [[0, -2, 5], [-14, 7, 3.4], [12, 8, 3.8]]) { x.beginPath(); x.ellipse(hx, hy, r, r * 0.7, 0, 0, 7); x.fill(); }
+    x.strokeStyle = 'rgba(240,240,235,0.6)'; x.lineWidth = 1; for (let k = 0; k < 8; k++) { const a = k * 0.8; x.beginPath(); x.moveTo(0, 0); x.lineTo(Math.cos(a) * 26, Math.sin(a) * 18 + 4); x.stroke(); }
+    x.strokeStyle = d; x.lineWidth = 1; for (const r of [10, 18]) { x.beginPath(); x.ellipse(0, 4, r * 1.3, r * 0.9, 0, 0, 7); x.stroke(); }
+  },
+  obelisk(x, p) {
+    const g = 0.5 + 0.5 * Math.sin(G.R.t * 0.07 + p.id);
+    x.fillStyle = `rgba(150,60,255,${0.12 + g * 0.12})`; x.beginPath(); x.arc(0, -10, 30, 0, 7); x.fill();
+    P(x, () => { x.moveTo(-14, 18); x.lineTo(14, 18); x.lineTo(10, 10); x.lineTo(-10, 10); x.closePath(); }, '#3a3446', 2.4);
+    P(x, () => { x.moveTo(-8, 11); x.lineTo(8, 11); x.lineTo(5, -36); x.lineTo(0, -46); x.lineTo(-5, -36); x.closePath(); }, '#2a2434', 2.6);
+    x.fillStyle = `rgba(190,120,255,${0.5 + g * 0.5})`; for (const [rx, ry] of [[0, -32], [-2, -20], [2, -10], [0, 0]]) { x.fillRect(rx - 2, ry - 3, 4, 2); x.fillRect(rx - 1, ry - 1, 2, 4); }
+  },
+  wyvernrider(x, p, leg, bob) {
+    const c = '#5a7a5a', d = shade(c, -0.3), fl = Math.sin(G.R.t * 0.22 + p.id);
+    for (const s2 of [-1, 1]) P(x, () => { x.moveTo(-2, -10 + bob); x.quadraticCurveTo(-22, -48 - fl * 22, -46, -20 + s2 * 4 - fl * 14); x.lineTo(-30, -12); x.lineTo(-16, -4 + bob); x.closePath(); }, s2 < 0 ? d : shade(c, -0.15), 2.4);
+    P(x, () => { x.moveTo(-18, -2 + bob); x.quadraticCurveTo(-40, 2, -46, 14); x.lineTo(-18, 4 + bob); x.closePath(); }, c, 2.2);
+    E(x, 0, -4 + bob, 22, 11, c, 2.8); E(x, 2, 2 + bob, 15, 5, '#c8c890', 2);
+    L(x, [[16, -8 + bob], [24, -20 + bob]], c, 7); E(x, 28, -24 + bob, 9, 6.5, c, 2.4); eye(x, 31, -26 + bob, '#ffd040');
+    P(x, () => { x.moveTo(23, -28 + bob); x.lineTo(19, -36 + bob); x.lineTo(27, -30 + bob); x.closePath(); }, '#d8d0b0', 1.8);
+    // 기수
+    E(x, -2, -18 + bob, 6, 7, '#7a2a2a', 2.2); E(x, -1, -28 + bob, 5, 5, '#e0b890', 2); P(x, () => { x.moveTo(-6, -30 + bob); x.quadraticCurveTo(-1, -38 + bob, 4, -30 + bob); x.closePath(); }, '#a8acb4', 2);
+    L(x, [[-10, -10 + bob], [14, -36 + bob]], '#7a5a34', 2); P(x, () => { x.moveTo(14, -36 + bob); x.lineTo(18, -42 + bob); x.lineTo(16, -34 + bob); x.closePath(); }, '#c0c4cc', 1.6);
+  },
 };
 BEAST.unicorn = BEAST.horse;
 const _draw = G.drawPawnArt;
@@ -253,7 +290,7 @@ G.drawPawnArt = function (x, p, sx, sy, ts, sel) {
   if (sel) { x.strokeStyle = p.fac === 'pet' ? '#a8f0a8' : '#ff8a7a'; x.lineWidth = 2.4; x.beginPath(); x.ellipse(0, 20 * sz, 25 * sz, 9 * sz, 0, 0, Math.PI * 2); x.stroke(); }
   if (p.down) { x.rotate(Math.PI / 2 * (p.dir || 1)); x.translate(0, -4); }
   x.scale(sz * 0.98, sz * 0.98);
-  if (p.dir < 0) x.scale(-1, 1);
+  if (p.dir < 0 && !K.static) x.scale(-1, 1);
   art(x, p, leg, bob, p.kind);
   x.restore();
 };

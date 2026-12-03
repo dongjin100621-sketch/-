@@ -215,7 +215,7 @@ G.tickStory = function () {
     G.letter({ title: '겨울이 다가온다', kind: 'warn', text: '사흘 뒤면 겨울입니다. 작물은 서리에 죽고, 바깥은 영하로 떨어집니다.\n• 식량을 비축하세요(동굴 저장고는 음식이 덜 상합니다).\n• 벽난로가 있는 방, 모피 외투를 준비하세요.' });
   }
 };
-const THREATS = [
+const THREATS = G.THREATS = [
   { k: 'raid', w: 6, day: 0 }, { k: 'siege', w: 0.8, day: 20, pts: 260 },
   { k: 'undead', w: 1.1, day: 14 }, { k: 'wolves', w: 1, day: 6 }, { k: 'troll', w: 0.7, day: 16, pts: 170 },
   { k: 'wyrm', w: 0.5, day: 30, pts: 650 }, { k: 'plague', w: 0.5, day: 8 },
@@ -226,6 +226,7 @@ G.fireThreat = function (force) {
   const t = force ? THREATS.find(x => x.k === force) : G.wpick(cand, x => x.w);
   if (!t) return;
   S.story.threats++; S.story.last[t.k] = S.tick;
+  if (G.THREAT_FN && G.THREAT_FN[t.k]) return G.THREAT_FN[t.k](pts);
   if (t.k === 'plague') return G.evPlague();
   if (t.k === 'undead') return G.evEclipse(pts);
   if (t.k === 'wolves') return G.evPack(pts);

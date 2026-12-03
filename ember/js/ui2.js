@@ -87,7 +87,7 @@ UI.title = function () {
   const pl = planetOf(st), { B, c } = climText(pl, st.site);
   el.innerHTML = `<div class="tbox"><h1>개척민</h1><p class="sub">${B.name} · ${G.HILLS[pl.hill[st.site]]} · 연평균 ${Math.round(c.mean)}°C · 지도 ${st.size}×${st.size}</p>
     <div class="opts"><label>마을 이름 <input id="tname" value="${esc(st.name)}" maxlength="12"></label>
-    <label>난이도 <select id="tdiff"><option value="peace" ${st.diff === 'peace' ? 'selected' : ''}>평화 — 습격이 드물고 약함</option><option value="normal" ${st.diff === 'normal' ? 'selected' : ''}>보통</option><option value="harsh" ${st.diff === 'harsh' ? 'selected' : ''}>혹독 — 잦은 습격, 더 추운 겨울</option></select></label></div>
+    <label>난이도 <select id="tdiff"><option value="peace" ${st.diff === 'peace' ? 'selected' : ''}>평화 — 습격이 드물고 약함</option><option value="normal" ${st.diff === 'normal' ? 'selected' : ''}>보통</option><option value="harsh" ${st.diff === 'harsh' ? 'selected' : ''}>혹독 — 잦은 습격, 더 추운 겨울</option></select></label>${G.tellerSelect ? G.tellerSelect(st) : ''}</div>
     <div class="ccards" style="margin-top:12px">${st.cols.map(card).join('')}</div>
     <div class="row c"><button class="btn" data-a="ts" data-v="site">뒤로</button><button class="btn primary big" data-a="start">개척을 시작한다</button></div></div>`;
 };
@@ -100,6 +100,7 @@ function readPlanet() {
   if ($('#tsize')) st.size = +$('#tsize').value;
   if ($('#tname')) st.name = $('#tname').value || st.name;
   if ($('#tdiff')) st.diff = $('#tdiff').value;
+  if ($('#tteller')) st.teller = $('#tteller').value;
 }
 Object.assign(ACT, {
   ts: v => { readPlanet(); UI.setup.step = v; UI.title(); },
@@ -114,7 +115,7 @@ Object.assign(ACT, {
   start: () => {
     readPlanet(); const st = UI.setup, P = G.PLANET_SIZES.find(x => x.k === st.psize);
     const mapSeed = (Math.imul(st.pseed ^ 0x2545f491, 2654435761) ^ (st.site * 40503)) >>> 0;
-    G.newGame({ seed: mapSeed, size: st.size, diff: st.diff, name: st.name, colonists: st.cols, planet: { seed: st.pseed, n: P.n, temp: st.ptemp, ocean: st.pocean }, site: st.site });
+    G.newGame({ seed: mapSeed, size: st.size, diff: st.diff, teller: st.teller, name: st.name, colonists: st.cols, planet: { seed: st.pseed, n: P.n, temp: st.ptemp, ocean: st.pocean }, site: st.site });
     if (globeCleanup) globeCleanup();
     $('#title').classList.remove('wide');
     UI.setup = null; G.startHud();

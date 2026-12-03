@@ -538,7 +538,7 @@ function titleScreen() {
     ${has ? '<div class="row c"><button class="btn primary big" data-a="continue">이어하기</button></div>' : ''}
     <h3>새 개척</h3>
     <div class="opts"><label>마을 이름 <input id="tname" value="${esc(st.name)}" maxlength="12"></label>
-    <label>난이도 <select id="tdiff"><option value="peace" ${st.diff === 'peace' ? 'selected' : ''}>평화 — 습격이 드물고 약함</option><option value="normal" ${st.diff === 'normal' ? 'selected' : ''}>보통</option><option value="harsh" ${st.diff === 'harsh' ? 'selected' : ''}>혹독 — 잦은 습격, 더 추운 겨울</option></select></label>
+    <label>난이도 <select id="tdiff"><option value="peace" ${st.diff === 'peace' ? 'selected' : ''}>평화 — 습격이 드물고 약함</option><option value="normal" ${st.diff === 'normal' ? 'selected' : ''}>보통</option><option value="harsh" ${st.diff === 'harsh' ? 'selected' : ''}>혹독 — 잦은 습격, 더 추운 겨울</option></select></label>${G.tellerSelect ? G.tellerSelect(st) : ''}
     <label>땅 크기 <select id="tsize"><option value="80" ${st.size === 80 ? 'selected' : ''}>작게 80×80</option><option value="100" ${st.size === 100 ? 'selected' : ''}>보통 100×100</option><option value="120" ${st.size === 120 ? 'selected' : ''}>크게 120×120</option></select></label>
     <label>지도 씨앗 <input id="tseed" value="${st.seed}" inputmode="numeric"></label></div>
     <h3>개척민 셋</h3><div class="ccards">${st.cols.map(card).join('')}</div>
@@ -548,7 +548,7 @@ function titleScreen() {
 UI.title = titleScreen;
 function readSetup() {
   const st = UI.setup;
-  st.name = ($('#tname') || {}).value || st.name; st.diff = ($('#tdiff') || {}).value || st.diff;
+  st.name = ($('#tname') || {}).value || st.name; st.diff = ($('#tdiff') || {}).value || st.diff; if ($('#tteller')) st.teller = $('#tteller').value;
   st.size = +(($('#tsize') || {}).value || st.size); st.seed = (+(($('#tseed') || {}).value) >>> 0) || st.seed;
 }
 
@@ -648,7 +648,7 @@ const ACT = {
   autopause: (v, ev, el) => { UI.autoPause = el.checked; try { localStorage.setItem('ember-autopause', el.checked ? '1' : '0'); } catch (e) {} },
   newgame: () => { closeModal(); UI.setup = null; G.stopGame(); titleScreen(); },
   reroll: v => { readSetup(); UI.setup.cols[+v] = G.rollColonist(Math.random, UI.setup.cols.filter((c, k) => k !== +v).map(c => c.name)); titleScreen(); },
-  start: () => { readSetup(); const st = UI.setup; G.newGame({ seed: st.seed, size: st.size, diff: st.diff, name: st.name, colonists: st.cols }); UI.setup = null; G.startHud(); },
+  start: () => { readSetup(); const st = UI.setup; G.newGame({ seed: st.seed, size: st.size, diff: st.diff, teller: st.teller, name: st.name, colonists: st.cols }); UI.setup = null; G.startHud(); },
   continue: () => { if (G.loadGame()) G.startHud(); },
 };
 UI.ACT = ACT; UI.modal = modal; UI.openKind = openKind; UI.refreshModal = refreshModal; UI.barH = barH;
