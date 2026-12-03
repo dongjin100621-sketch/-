@@ -110,9 +110,11 @@ G.findSeat = function (p) {
   const W = S.W;
   for (const c of cands) c.d = G.tdist(c.i, from);
   cands.sort((a, b) => a.d - b.d);
-  for (const c of cands) {
+  // 의자가 놓인 자리를 먼저, 없으면 식탁 옆 빈칸
+  for (const chair of [true, false]) for (const c of cands) {
     for (const n of G.nbrs(c.i, false)) {
-      if (!G.standable(n) || G.bldAt(n) || G.isRes('seat:' + n, p) || !G.reachable(from, n)) continue;
+      const sb = G.bldAt(n), isChair = !!(sb && !sb.bp && G.BLD[sb.t].seat);
+      if (chair !== isChair || !G.standable(n) || (sb && !isChair) || G.isRes('seat:' + n, p) || !G.reachable(from, n)) continue;
       if (G.reserve(p, 'seat:' + n)) return n;
     }
   }
@@ -251,20 +253,22 @@ function jobGear(p) {
   if (p.gearLock) return null;
   const S = G.S;
   if (G.isViolent(p)) {
-    const cur = G.weaponScore(p, p.weapon);
+    const qf = q => G.qMul ? G.qMul('dmg', q) : 1;
+    const cur = G.weaponScore(p, p.weapon) * qf(p.q && p.q.weapon);
     let best = null, bs = cur * 1.12 + 0.001;
     for (const [i, it] of S.items) {
       if (G.ITEM[it.t].cat !== 'weapon' || it.forb) continue;
-      const s = G.weaponScore(p, it.t); if (s > bs && !G.isRes('item:' + i, p) && G.reachable(G.ptile(p), i)) { bs = s; best = i; }
+      const s = G.weaponScore(p, it.t) * qf(it.q); if (s > bs && !G.isRes('item:' + i, p) && G.reachable(G.ptile(p), i)) { bs = s; best = i; }
     }
     if (best != null) return { type: 'equip', i: best, slot: 'weapon', t: S.items.get(best).t, res: ['item:' + best] };
   }
   for (const slot of ['armor', 'helm']) {
-    const cur = G.armorScore(p, p[slot]);
+    const qa = q => G.qMul ? G.qMul('armor', q) : 1;
+    const cur = G.armorScore(p, p[slot]) * qa(p.q && p.q[slot]);
     let best = null, bs = cur + 3;
     for (const [i, it] of S.items) {
       const d = G.ITEM[it.t]; if (d.cat !== 'apparel' || it.forb || !!d.helm !== (slot === 'helm')) continue;
-      const s = G.armorScore(p, it.t); if (s > bs && !G.isRes('item:' + i, p) && G.reachable(G.ptile(p), i)) { bs = s; best = i; }
+      const s = G.armorScore(p, it.t) * qa(it.q); if (s > bs && !G.isRes('item:' + i, p) && G.reachable(G.ptile(p), i)) { bs = s; best = i; }
     }
     if (best != null) return { type: 'equip', i: best, slot, t: S.items.get(best).t, res: ['item:' + best] };
   }
@@ -356,6 +360,7 @@ const GIVERS = {
     for (const b of S.blds.values()) {
       const d = G.BLD[b.t];
       if (b.bp) {
+        if (d.art) continue; // 조각은 예술 일
         if (d.layer !== 'floor' && S.plant[b.i] && G.PLANT[S.plant[b.i]].tree) continue;
         if (d.layer === 'floor' && C.bld[b.i] && G.isWallLike(G.bldAt(b.i))) continue;
         const need = G.bpNeeds(b), keys = Object.keys(need);
@@ -440,8 +445,10 @@ G.billGiver = function (p, wt) {
   const S = G.S, cands = [];
   for (const b of S.blds.values()) {
     if (b.bp || !b.bills || !b.bills.length) continue;
+    if (G.bldLit && G.BLD[b.t].fuel && !G.bldLit(b)) continue; // 연료가 떨어진 작업대
     for (const bill of b.bills) {
       if (bill.sus) continue; const r = G.RECIPE[bill.r];
+      if (G.billOk && !G.billOk(p, bill, r)) continue;
       if (r.wt !== wt || (r.req && !S.research.done[r.req])) continue;
       if (!G.billWants(bill) || !G.ingAvail(b, r)) continue;
       cands.push({ i: b.i, key: 'bench:' + b.id, b, bill }); break;
@@ -603,8 +610,9 @@ J.build = function (p, j) {
   const blocking = !!(d.wall || d.block || d.door);
   const r = G.goTo(p, b.i, { adj: true, adjOnly: blocking }); if (r === -1) return false; if (r !== 1) return;
   p.working = b.i;
-  b.work += G.workSpeed(p, 'build'); G.learn(p, 'build', 0.5);
-  if (b.work >= d.work) { G.completeBld(b); return true; }
+  const bsk = d.art ? 'art' : 'build';
+  b.work += G.workSpeed(p, bsk); G.learn(p, bsk, 0.5);
+  if (b.work >= d.work * (G.workMul ? G.workMul(b) : 1)) { C.builder = p; G.completeBld(b); C.builder = null; return true; }
 };
 J.decon = function (p, j) {
   const S = G.S;
@@ -713,7 +721,7 @@ J.bill = function (p, j) {
     const f = 0.75 + G.lv(p, 'cook') * 0.02;
     if (K.meat) G.dropItem(at, 'meat', Math.round(K.meat * f));
     if (K.leather) G.dropItem(at, 'leather', Math.round(K.leather * f));
-  } else for (const k in r.out) G.dropItem(at, k, r.out[k]);
+  } else for (const k in r.out) G.dropItem(at, k, r.out[k], G.craftExtra ? G.craftExtra(p, r, k, b) : undefined);
   bill.done = (bill.done || 0) + 1; if (bill.mode === 'n') bill.left--;
   S.stats.crafted = (S.stats.crafted || 0) + 1;
   return true;
@@ -916,9 +924,10 @@ J.equip = function (p, j) {
   const S = G.S, it = S.items.get(j.i);
   if (!it || it.t !== j.t) return false;
   const r = G.goTo(p, j.i); if (r === -1) return false; if (r !== 1) return;
-  G.takeItem(j.i, 1);
-  const old = p[j.slot]; p[j.slot] = j.t;
-  if (old && old !== 'rags') G.dropItem(G.ptile(p), old, 1);
+  const nq = it.q; G.takeItem(j.i, 1);
+  const old = p[j.slot], oq = p.q && p.q[j.slot]; p[j.slot] = j.t;
+  p.q = p.q || {}; if (nq != null) p.q[j.slot] = nq; else delete p.q[j.slot];
+  if (old && old !== 'rags') G.dropItem(G.ptile(p), old, 1, oq != null ? { q: oq } : undefined);
   return true;
 };
 J.smash = function (p, j) {

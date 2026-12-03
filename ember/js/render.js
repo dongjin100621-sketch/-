@@ -16,6 +16,8 @@ function circ(x, X, Y, r, f) { x.beginPath(); x.arc(X, Y, r, 0, Math.PI * 2); x.
 function ell(x, X, Y, rx, ry, f) { x.beginPath(); x.ellipse(X, Y, rx, ry, 0, 0, Math.PI * 2); x.fillStyle = f; x.fill(); }
 /* 다른 모듈이 그림을 더하는 곳: R.ITEM_ART[k](x) · R.BLD_ART[k](x, d) — 64×64 캔버스에 그린다 */
 Object.assign(R, { mk, rr, circ, ell, ITEM_ART: {}, BLD_ART: {} });
+/* 재료(석재 종류)에 따라 물들인 그림이 있으면 그것을 쓴다 */
+R.bs = (pre, b) => (b.mat && R.spr[pre + b.t + '@' + b.mat]) || R.spr[pre + b.t];
 R.shade = shade;
 
 /* ───────────── 그림 만들기 ───────────── */
@@ -456,7 +458,7 @@ R.draw = function (ui) {
   // 바닥 공사 청사진
   for (const b of S.blds.values()) {
     const d = G.BLD[b.t]; const tx = b.i % W, ty = (b.i / W) | 0;
-    if (tx < x0 || tx > x1 || ty < y0 || ty > y1) { if (!b.bp && d.light) lights.push([tx + 0.5, ty + 0.5, d.light, d]); continue; }
+    if (tx < x0 || tx > x1 || ty < y0 || ty > y1) { if (!b.bp && d.light && (!G.bldLit || G.bldLit(b))) lights.push([tx + 0.5, ty + 0.5, d.light, d]); continue; }
     if (d.layer === 'floor') { const [sx, sy] = scr(tx, ty); x.globalAlpha = 0.45; x.drawImage(R.spr['floor_' + G.FLOOR[d.floor].k], sx, sy, ts, ts); x.globalAlpha = 1; x.fillStyle = 'rgba(90,150,255,0.25)'; x.fillRect(sx, sy, ts, ts); }
   }
   // 그림자(벽·막는 건물·나무)
@@ -485,7 +487,7 @@ R.draw = function (ui) {
     const d = G.BLD[b.t]; if (d.layer === 'floor') continue;
     const tx = b.i % W, ty = (b.i / W) | 0; if (tx < x0 - 1 || tx > x1 + 1 || ty < y0 || ty > y1 + 2) continue;
     draws.push([ty + (d.wall ? 0.995 : d.door ? 0.5 : 0.4), 1, b]);
-    if (!b.bp && d.light) lights.push([tx + 0.5, ty + 0.5, d.light, d]);
+    if (!b.bp && d.light && (!G.bldLit || G.bldLit(b))) lights.push([tx + 0.5, ty + 0.5, d.light, d]);
   }
   for (const p of S.pawns) {
     if (p.dead || p.x < x0 - 2 || p.x > x1 + 2 || p.y < y0 - 2 || p.y > y1 + 2) continue;
@@ -600,10 +602,10 @@ function drawBld(x, S, b, scr, ts) {
   const [sx, sy] = scr(tx, ty);
   let spr;
   if (d.wall && !b.bp) { drawWall(x, S, b, sx, sy, ts); return; }
-  if (d.wall) spr = R.spr['w_' + b.t];
+  if (d.wall) spr = R.bs('w_', b);
   else if (d.door) { const open = S.pawns.some(p => !p.dead && G.ptile(p) === b.i); spr = R.spr[(open ? 'do_' : 'd_') + b.t]; }
   else if (d.grave && b.corpse) spr = R.spr.graveFull;
-  else spr = R.spr['b_' + b.t];
+  else spr = R.bs('b_', b);
   if (b.bp) {
     x.globalAlpha = 0.42; if (spr) x.drawImage(spr, sx, sy, ts, ts); x.globalAlpha = 1;
     x.fillStyle = 'rgba(80,140,255,0.28)'; x.fillRect(sx + 1, sy + 1, ts - 2, ts - 2);
@@ -620,7 +622,9 @@ function drawBld(x, S, b, scr, ts) {
   if (d.trap && !b.armed) x.globalAlpha = 0.45;
   if (spr) x.drawImage(spr, sx, sy, ts, ts);
   x.globalAlpha = 1;
-  if (b.t === 'campfire') flame(x, sx + ts / 2, sy + ts * 0.58, ts * 0.42);
+  const lit = !G.bldLit || G.bldLit(b);
+  if (!lit) { /* 연료가 떨어져 꺼짐 */ }
+  else if (b.t === 'campfire') flame(x, sx + ts / 2, sy + ts * 0.58, ts * 0.42);
   else if (b.t === 'torch') flame(x, sx + ts / 2, sy + ts * 0.36, ts * 0.22);
   else if (b.t === 'fireplace' || b.t === 'hearth') flame(x, sx + ts / 2, sy + ts * 0.78, ts * 0.28);
   else if (b.t === 'smithy') flame(x, sx + ts * 0.3, sy + ts * 0.42, ts * 0.18);
@@ -632,8 +636,8 @@ function drawWall(x, S, b, sx, sy, ts) {
   const con = j => { const o = G.bldAt(j); if (!o || o.bp) return false; const d = G.BLD[o.t]; return !!(d.wall || d.door); };
   const n = ty > 0 && con(i - W), so = ty < S.H - 1 && con(i + W), w = tx > 0 && con(i - 1), e = tx < W - 1 && con(i + 1);
   const fh = so ? 0 : ts * 0.3;
-  x.drawImage(R.spr['wt_' + b.t], sx, sy, ts + 0.5, ts - fh + 0.5);
-  if (fh) x.drawImage(R.spr['wf_' + b.t], sx, sy + ts - fh, ts + 0.5, fh + 0.5);
+  x.drawImage(R.bs('wt_', b), sx, sy, ts + 0.5, ts - fh + 0.5);
+  if (fh) x.drawImage(R.bs('wf_', b), sx, sy + ts - fh, ts + 0.5, fh + 0.5);
   const bv = Math.max(1, ts * 0.07);
   x.fillStyle = 'rgba(255,255,255,0.16)'; if (!n) x.fillRect(sx, sy, ts, bv); if (!w) x.fillRect(sx, sy, bv, ts - fh);
   x.fillStyle = 'rgba(0,0,0,0.16)'; if (!e) x.fillRect(sx + ts - bv, sy, bv, ts - fh);

@@ -66,7 +66,7 @@ Object.assign(G.THOUGHT, {
 });
 
 /* ───────────── 피해 유형·관통 ───────────── */
-const BLUNT_W = { club: 1, fists: 1 }, STAB_W = { dagger: 1, spear: 1 };
+const BLUNT_W = { club: 1, fists: 1, mace: 1 }, STAB_W = { dagger: 1, spear: 1, rapier: 1 };
 G.dtOf = function (w, p) {
   if (!w) return 'blunt';
   if (w.dt) return w.dt;
@@ -77,11 +77,11 @@ G.dtOf = function (w, p) {
   const k = p && p.weapon; if (!k || BLUNT_W[k]) return 'blunt'; if (STAB_W[k]) return 'stab';
   return 'cut';
 };
-const PEN = { fists: 0, club: 0.1, dagger: 0.25, spear: 0.3, sword: 0.2, axe: 0.28, silversword: 0.25, shortbow: 0.12, longbow: 0.25, crossbow: 0.45, firestaff: 0.4 };
+const PEN = { mace: 0.3, halberd: 0.32, rapier: 0.3, sling: 0.08, froststaff: 0.3, stormstaff: 0.35, fists: 0, club: 0.1, dagger: 0.25, spear: 0.3, sword: 0.2, axe: 0.28, silversword: 0.25, shortbow: 0.12, longbow: 0.25, crossbow: 0.45, firestaff: 0.4 };
 G.penOf = w => w ? (w.pen != null ? w.pen : PEN[Object.keys(G.WEAPON).find(k => G.WEAPON[k] === w)] || (w.dmg >= 20 ? 0.25 : 0.12)) : 0;
 
 /* 방어구의 세 방어값(날·둔기·열). 데이터에 ar 이 없으면 armor·insul 에서 만든다 */
-const BM = { plate: 0.6, chain: 0.45, larmor: 0.6, fur: 0.7, tunic: 0.5, robe: 0.5, rags: 0.5, ironhelm: 0.6, greathelm: 0.62, lhat: 0.6, furhat: 0.6, wizhat: 0.5, hood: 0.5 };
+const BM = { gambeson: 0.85, scalemail: 0.55, plate: 0.6, chain: 0.45, larmor: 0.6, fur: 0.7, tunic: 0.5, robe: 0.5, rags: 0.5, ironhelm: 0.6, greathelm: 0.62, lhat: 0.6, furhat: 0.6, wizhat: 0.5, hood: 0.5 };
 G.armorVals = function (d, k) {
   if (!d) return null;
   if (d.ar) return d.ar;
@@ -91,8 +91,9 @@ G.armorVals = function (d, k) {
 const COVER_BODY = { torso: 1, larm: 1, rarm: 1, lleg: 1, rleg: 1 }, COVER_HEAD = { head: 1, leye: 1, reye: 1 };
 function layers(p, part) {
   const out = [];
-  if (p.helm && COVER_HEAD[part]) out.push(G.armorVals(G.HELM[p.helm], p.helm));
-  if (p.armor && (COVER_BODY[part] || (p.armor === 'plate' && (part === 'lhand' || part === 'rhand')))) out.push(G.armorVals(G.APPAREL[p.armor], p.armor));
+  const qs = (a, slot) => { const m = G.qMul ? G.qMul('armor', p.q && p.q[slot]) : 1; return m === 1 || !a ? a : { sharp: a.sharp * m, blunt: a.blunt * m, heat: a.heat * m }; };
+  if (p.helm && COVER_HEAD[part]) out.push(qs(G.armorVals(G.HELM[p.helm], p.helm), 'helm'));
+  if (p.armor && (COVER_BODY[part] || ((p.armor === 'plate' || p.armor === 'scalemail') && (part === 'lhand' || part === 'rhand')))) out.push(qs(G.armorVals(G.APPAREL[p.armor], p.armor), 'armor'));
   if (G.armorExtra) { const e = G.armorExtra(p, part); if (e) out.push(e); }
   return out;
 }

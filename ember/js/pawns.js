@@ -198,9 +198,10 @@ G.kill = function (p, src, why) {
   G.dropCarry(p);
   if (p.carriedBy) { const c = G.pawn(p.carriedBy); if (c) c.carryPawn = null; p.carriedBy = null; }
   if (p.carryPawn) { const c = G.pawn(p.carryPawn); if (c) c.carriedBy = null; p.carryPawn = null; }
-  if (p.weapon) G.dropItem(i, p.weapon, 1);
-  if (p.armor && p.armor !== 'rags') G.dropItem(i, p.armor, 1);
-  if (p.helm && p.helm !== 'hood') G.dropItem(i, p.helm, 1);
+  const qx = s => p.q && p.q[s] != null ? { q: p.q[s] } : undefined;
+  if (p.weapon) G.dropItem(i, p.weapon, 1, qx('weapon'));
+  if (p.armor && p.armor !== 'rags') G.dropItem(i, p.armor, 1, qx('armor'));
+  if (p.helm && p.helm !== 'hood') G.dropItem(i, p.helm, 1, qx('helm'));
   if (!K.noCorpse) {
     if (K.humanoid) G.dropItem(i, 'corpse', 1, { name: p.name.split(' ')[0], kind: p.kind, fac: p.fac, rot: 0 });
     else if (K.meat) G.dropItem(i, 'carcass', 1, { kind: p.kind, rot: 0 });

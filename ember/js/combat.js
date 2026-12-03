@@ -83,7 +83,7 @@ G.tryAttack = function (p, t) {
   if (G.S.weather.k === 'fog' || G.S.weather.k === 'storm') acc -= 0.08;
   if (G.accMul) acc *= G.accMul(p, w);
   const hit = G.chance(G.clamp(acc, 0.08, 0.95));
-  let dmg = w.dmg * G.rf(0.85, 1.15);
+  let dmg = w.dmg * G.rf(0.85, 1.15) * (G.rangedMul ? G.rangedMul(p) : 1);
   if (w.magic) dmg *= G.traitVal(p, 'arcane', 1) * (p.armor && G.APPAREL[p.armor].arcane ? 1.15 : 1) * (p.helm && G.HELM[p.helm].arcane ? G.HELM[p.helm].arcane : 1);
   S.proj.push({ x: p.x, y: p.y - 0.25, tx, ty: ty - 0.1, src: p.id, tgt: tp ? tp.id : null, bld: tp ? null : t.id, dmg, hit, kind: w.frost ? 'frost' : w.chain ? 'storm' : w.magic ? 'fire' : p.weapon === 'sling' ? 'stone' : (p.weapon === 'crossbow' ? 'bolt' : 'arrow'), splash: w.splash || 0, frost: !!w.frost, chain: w.chain || 0, sfac: p.fac, dt: G.dtOf ? G.dtOf(w, p) : null, pen: G.penOf ? G.penOf(w) : 0 });
   p.cd = w.cd; G.learn(p, sk, 10);
@@ -351,6 +351,7 @@ G.tickTurrets = function () {
   const fake = { id: -1, name: '수호석', fac: 'col', kind: 'human' };
   for (const b of S.blds.values()) {
     if (b.bp) continue; const d = G.BLD[b.t];
+    if (d.turret && G.bldLit && !G.bldLit(b)) continue;
     if (d.turret) {
       if ((b.cd || 0) > 0) { b.cd--; continue; }
       const bx = b.i % W, by = (b.i / W) | 0;

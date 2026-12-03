@@ -14,6 +14,41 @@ A.silverleg = x => { x.fillStyle = '#d4d8e0'; x.beginPath(); x.moveTo(22, 12); x
 A.silverarm = x => { x.save(); x.translate(32, 32); x.rotate(-0.6); x.fillStyle = '#d4d8e0'; rr(x, -6, -24, 12, 30, 5); x.fill(); x.fillStyle = '#c4c8d2'; rr(x, -7, 4, 14, 12, 4); x.fill(); for (let a = 0; a < 4; a++) { x.fillRect(-7 + a * 3.8, 15, 2.6, 8); } rune(x, 0, -10, 6); x.restore(); };
 A.runeeye = x => { circ(x, 32, 34, 13, '#f2f0ea'); circ(x, 32, 34, 7, '#3a7ad8'); circ(x, 32, 34, 3, '#0a1020'); x.strokeStyle = 'rgba(140,220,255,0.8)'; x.lineWidth = 1.5; x.beginPath(); x.arc(32, 34, 16, 0, 7); x.stroke(); circ(x, 29, 31, 2, 'rgba(255,255,255,0.8)'); };
 
+/* 생산: 벽돌·돌덩이·발효 재료·만찬 */
+function blocks(x, col) { const hi = col, lo = shade(col, -0.18), top = shade(col, 0.2); for (const [bx, by] of [[14, 34], [32, 34], [22, 22]]) { x.fillStyle = lo; x.fillRect(bx, by, 18, 12); x.fillStyle = hi; x.fillRect(bx, by, 18, 9); x.fillStyle = top; x.fillRect(bx, by, 18, 3); } }
+function shade(hex, f) { const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255; const t = f < 0 ? 0 : 255, a = Math.abs(f); r = Math.round(r + (t - r) * a); g = Math.round(g + (t - g) * a); b = Math.round(b + (t - b) * a); return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1); }
+R.shade = shade;
+function chunk(x, col) { x.fillStyle = shade(col, -0.25); x.beginPath(); x.moveTo(14, 46); x.lineTo(18, 26); x.lineTo(30, 16); x.lineTo(46, 20); x.lineTo(52, 38); x.lineTo(44, 50); x.lineTo(22, 52); x.fill(); x.fillStyle = col; x.beginPath(); x.moveTo(18, 40); x.lineTo(21, 27); x.lineTo(31, 19); x.lineTo(44, 23); x.lineTo(47, 36); x.lineTo(32, 38); x.fill(); x.fillStyle = shade(col, 0.25); x.beginPath(); x.moveTo(22, 28); x.lineTo(31, 21); x.lineTo(40, 24); x.lineTo(30, 30); x.fill(); }
+for (const k in G.STONE || {}) { const st = G.STONE[k]; if (k !== 'granite') A[st.item] = x => blocks(x, st.col); A[st.chunk] = x => chunk(x, st.col); }
+const keg = (x, top) => { rr(x, 18, 18, 28, 32, 8); x.fillStyle = '#8a5a30'; x.fill(); x.fillStyle = '#4a4a4a'; x.fillRect(18, 24, 28, 3); x.fillRect(18, 41, 28, 3); circ(x, 32, 18, 9, top); };
+A.wort = x => keg(x, '#c89040'); A.must = x => keg(x, '#8a2a4a');
+A.wine = x => { x.fillStyle = '#3a1a2a'; rr(x, 25, 22, 14, 28, 4); x.fill(); x.fillRect(29, 12, 6, 12); x.fillStyle = '#7a1a3a'; x.fillRect(26, 32, 12, 14); x.fillStyle = '#d8c890'; x.fillRect(27, 34, 10, 6); };
+A.lavish = x => { ell(x, 32, 42, 22, 9, '#e8d8b0'); ell(x, 32, 40, 19, 7, '#f4ecd4'); circ(x, 25, 36, 6, '#a0502a'); circ(x, 34, 34, 5, '#c8a040'); circ(x, 40, 38, 4, '#5a9a3a'); circ(x, 30, 32, 3, '#d83a3a'); x.fillStyle = '#e8c050'; x.fillRect(22, 30, 3, 6); };
+
+/* 새 건물 그림 */
+const BA = R.BLD_ART, dk = '#5a3d22';
+BA.stonecutter = x => { rr(x, 6, 16, 52, 30, 3); x.fillStyle = '#8a7a64'; x.fill(); x.fillStyle = '#a8a49c'; x.fillRect(12, 20, 16, 12); x.fillStyle = '#c8c4bc'; x.fillRect(12, 20, 16, 3); x.fillStyle = '#5a5a62'; x.fillRect(36, 18, 4, 16); x.fillStyle = '#8a6238'; x.fillRect(40, 20, 12, 5); x.fillStyle = dk; x.fillRect(8, 44, 6, 14); x.fillRect(50, 44, 6, 14); };
+BA.smelter = x => { x.fillStyle = '#6a6660'; x.beginPath(); x.moveTo(10, 58); x.lineTo(14, 14); x.lineTo(50, 14); x.lineTo(54, 58); x.fill(); x.fillStyle = '#7a766e'; for (let a = 0; a < 4; a++) for (let b = 0; b < 3; b++) x.fillRect(15 + b * 12 + (a % 2) * 5, 18 + a * 9, 10, 7); x.fillStyle = '#ff7a2a'; rr(x, 24, 40, 16, 12, 5); x.fill(); x.fillStyle = '#4a4a4a'; x.fillRect(22, 6, 20, 10); };
+BA.barrel = x => { ell(x, 32, 56, 18, 5, 'rgba(0,0,0,0.3)'); rr(x, 14, 12, 36, 44, 12); x.fillStyle = '#8a5a30'; x.fill(); x.fillStyle = '#a06a3a'; x.fillRect(20, 12, 4, 44); x.fillRect(32, 12, 4, 44); x.fillStyle = '#4a4a4a'; x.fillRect(14, 20, 36, 3); x.fillRect(14, 46, 36, 3); circ(x, 32, 34, 3, '#3a2a1a'); };
+BA.stool = x => { ell(x, 32, 54, 14, 4, 'rgba(0,0,0,0.3)'); x.fillStyle = dk; x.fillRect(20, 34, 4, 20); x.fillRect(40, 34, 4, 20); ell(x, 32, 32, 16, 8, '#9a6e44'); ell(x, 32, 30, 14, 6, '#b08050'); };
+BA.armchair = x => { ell(x, 32, 56, 22, 5, 'rgba(0,0,0,0.3)'); rr(x, 12, 10, 40, 22, 8); x.fillStyle = '#7a3a2a'; x.fill(); rr(x, 8, 24, 12, 26, 5); x.fill(); rr(x, 44, 24, 12, 26, 5); x.fill(); rr(x, 18, 28, 28, 20, 5); x.fillStyle = '#9a4a34'; x.fill(); x.fillStyle = '#c8a060'; x.fillRect(18, 28, 28, 2); };
+BA.frostrune = x => { ell(x, 32, 56, 18, 6, 'rgba(0,0,0,0.35)'); x.fillStyle = '#8a96a8'; x.beginPath(); x.moveTo(18, 56); x.lineTo(22, 16); x.lineTo(32, 6); x.lineTo(42, 16); x.lineTo(46, 56); x.fill(); x.fillStyle = '#a8b8cc'; x.beginPath(); x.moveTo(18, 56); x.lineTo(22, 16); x.lineTo(32, 6); x.lineTo(30, 56); x.fill(); x.strokeStyle = '#d8f4ff'; x.lineWidth = 2.5; x.beginPath(); for (let a = 0; a < 3; a++) { const an = a * Math.PI / 3; x.moveTo(32 - Math.cos(an) * 9, 30 - Math.sin(an) * 9); x.lineTo(32 + Math.cos(an) * 9, 30 + Math.sin(an) * 9); } x.stroke(); };
+BA.statue_l = x => { ell(x, 32, 58, 26, 6, 'rgba(0,0,0,0.35)'); x.fillStyle = '#8a8680'; x.fillRect(10, 46, 44, 12); x.fillStyle = '#a8a49c'; x.fillRect(10, 46, 44, 3); circ(x, 32, 8, 6, '#d0ccc4'); rr(x, 24, 13, 16, 26, 5); x.fillStyle = '#c8c4bc'; x.fill(); x.strokeStyle = '#c0bcb4'; x.lineWidth = 5; x.lineCap = 'round'; x.beginPath(); x.moveTo(25, 18); x.lineTo(14, 8); x.moveTo(39, 18); x.lineTo(50, 24); x.moveTo(28, 38); x.lineTo(26, 46); x.moveTo(36, 38); x.lineTo(38, 46); x.stroke(); x.fillStyle = '#dcd8d0'; x.beginPath(); x.moveTo(50, 24); x.lineTo(54, 2); x.lineTo(52, 24); x.fill(); };
+
+/* 재료별로 물들인 벽·돌 건물 그림 */
+const _bs = R.buildSprites;
+R.buildSprites = function () {
+  _bs();
+  const s = R.spr, tint = (src, col, a) => R.mk(src.width, src.height, x => { x.drawImage(src, 0, 0); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = a; x.fillStyle = col; x.fillRect(0, 0, src.width, src.height); });
+  for (const k in G.BLD) {
+    const d = G.BLD[k]; if (!d.cost || !d.cost.stone) continue;
+    for (const m in G.STONE) {
+      if (m === 'granite') continue; const col = G.STONE[m].col, a = m === 'marble' ? 0.5 : 0.42;
+      for (const pre of d.wall ? ['w_', 'wt_', 'wf_'] : d.door ? ['d_', 'do_'] : ['b_']) if (s[pre + k]) s[pre + k + '@' + m] = tint(s[pre + k], col, pre === 'wf_' ? a * 0.7 : a);
+    }
+  }
+};
+
 /* 오물: 칸마다 정해진 무늬로 얼룩 몇 개 */
 R.UNDER.push(function filth(x, S, scr, ts, x0, y0, x1, y1) {
   const C = G.C; if (!S.filth || !C.filthSet || !C.filthSet.size) return;

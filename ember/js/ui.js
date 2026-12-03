@@ -4,7 +4,7 @@
 const G = globalThis.G;
 const $ = s => document.querySelector(s);
 const esc = G.esc;
-const UI = G.UI = { TOOLS: {}, TILE_INFO: [], ALERTS: [], PTABS: [], overlay: null, sel: [], tool: null, sub: null, speed: 1, paused: false, zoneView: false, ptab: 'state', hover: -1, drag: null, letterQ: [], autoPause: true, msgs: [] };
+const UI = G.UI = { TOOLS: {}, TILE_INFO: [], ALERTS: [], PTABS: [], BLD_INFO: [], ITEM_INFO: [], overlay: null, sel: [], tool: null, sub: null, speed: 1, paused: false, zoneView: false, ptab: 'state', hover: -1, drag: null, letterQ: [], autoPause: true, msgs: [] };
 
 /* ───────────── DOM 조각 고치기(바뀐 곳만) ───────────── */
 function patch(el, html) {
@@ -215,9 +215,10 @@ function subPanel() {
   if (UI.sub === 'build') {
     h += '<div class="cats">' + Object.entries(G.BCATS).map(([k, n]) => `<button class="cat ${UI.bcat === k ? 'on' : ''}" data-a="bcat" data-v="${k}">${n}</button>`).join('') + '</div>';
     const list = Object.entries(G.BLD).filter(([k, d]) => d.cat === (UI.bcat || 'struct'));
+    if (UI.buildExtra) h += UI.buildExtra(list);
     h += '<div class="blist">' + list.map(([k, d]) => {
       const ok = G.unlocked(k);
-      const cost = Object.entries(d.cost).map(([c, n]) => `${G.ITEM[c].name} ${n}`).join(' · ') || '재료 없음';
+      const cost = Object.entries(d.cost).map(([c, n]) => `${G.ITEM[G.costKey ? G.costKey({ mat: UI.mat }, c) : c].name} ${n}`).join(' · ') || '재료 없음';
       return `<button class="bi ${tool.b === k ? 'on' : ''} ${ok ? '' : 'locked'}" data-a="btool" data-v="${k}" title="${esc(d.desc || '')}"><canvas width="40" height="40" data-bs="${k}"></canvas><b>${esc(d.name)}</b><small>${ok ? esc(cost) : '🔒 ' + esc(G.RESEARCH[d.req].name)}</small></button>`;
     }).join('') + '</div>';
   } else if (UI.sub === 'orders') {
@@ -328,6 +329,7 @@ function bldPanel(b) {
   const d = G.BLD[b.t], S = G.S;
   let h = `<div class="ih"><h3>${esc(d.name)}${b.bp ? ' <small class="info">(청사진)</small>' : ''}</h3><button class="mx" data-a="desel">✕</button></div>`;
   if (d.desc) h += `<p class="small dim">${esc(d.desc)}</p>`;
+  for (const f of UI.BLD_INFO) h += f(b) || '';
   if (b.bp) {
     const need = G.bpNeeds(b);
     h += `<p class="small">재료: ${Object.keys(d.cost).map(k => `${G.ITEM[k].name} ${(b.have[k] || 0)}/${d.cost[k]}`).join(', ') || '없음'}</p>`;
@@ -382,6 +384,7 @@ function itemPanel(i, it) {
   let h = `<div class="ih"><h3>${esc(G.itemName(it))} ×${it.n}</h3><button class="mx" data-a="desel">✕</button></div><p class="small dim">${G.CATS[d.cat]} · 개당 ${d.val} 금화${d.nut ? ` · 영양 ${d.nut}` : ''}</p>`;
   if (d.rot) h += needRow('상함', it.rot || 0, 'bad') + `<p class="small dim">${G.tileTemp(i) < 0 ? '얼어서 상하지 않음' : G.tileTemp(i) < 10 ? '서늘해서 천천히 상함' : '상하는 중(서늘한 곳에 두세요)'}</p>`;
   const W = G.WEAPON[it.t], A = G.APPAREL[it.t] || G.HELM[it.t];
+  for (const f of UI.ITEM_INFO) h += f(it, i) || '';
   h += `<div class="row"><button class="btn sm ${it.forb ? 'danger' : ''}" data-a="forb" data-v="${i}">${it.forb ? '🚫 금지됨 — 허용하기' : '금지하기'}</button></div>`;
   if (W) h += `<p class="small">피해 ${W.dmg} · 간격 ${(W.cd / 30).toFixed(1)}초${W.range ? ' · 사거리 ' + W.range : ' · 근접'}${W.undead ? ' · 언데드 ×' + W.undead : ''}${W.magic ? ' · 마법(비전 4 이상)' : ''}</p>`;
   if (A) h += `<p class="small">${G.HELM[it.t] ? '머리 · ' : ''}방어 ${Math.round(A.armor * 100)}% · 보온 ${A.insul}°C${A.speed ? ' · 이동 ' + Math.round((A.speed - 1) * 100) + '%' : ''}</p>`;
@@ -629,7 +632,7 @@ const ACT = {
   gear: v => { const p = G.pawn(+v); if (p) openKind('gear', gearModal(p)); },
   gearlock: (v, ev, el) => { const p = G.pawn(+v); if (p) p.gearLock = !el.checked; },
   equip: v => { const [pid, i] = v.split(':').map(Number); const p = G.pawn(pid), it = G.S.items.get(i); if (!p || !it) return; p.gearLock = true; const W = G.WEAPON[it.t]; G.setJob(p, { type: 'equip', i, slot: W ? 'weapon' : G.HELM[it.t] ? 'helm' : 'armor', t: it.t, res: ['item:' + i] }); closeModal(); UI.refresh(true); },
-  unequip: v => { const p = G.pawn(+v); if (p && p.weapon) { G.dropItem(G.ptile(p), p.weapon, 1); p.weapon = null; p.gearLock = true; } closeModal(); UI.refresh(true); },
+  unequip: v => { const p = G.pawn(+v); if (p && p.weapon) { G.dropItem(G.ptile(p), p.weapon, 1, p.q && p.q.weapon != null ? { q: p.q.weapon } : undefined); if (p.q) delete p.q.weapon; p.weapon = null; p.gearLock = true; } closeModal(); UI.refresh(true); },
   tq: v => { const [k, d] = v.split(':'); const deal = UI.deal; const L = G.S.lords.find(l => l.id === G.S.trader); if (!L) return; const mine = G.colonyStock()[k] || 0, t = L.stock[k] || 0; deal[k] = G.clamp((deal[k] || 0) + +d, -mine, t); if (!deal[k]) delete deal[k]; refreshModal(); },
   'tq-reset': () => { UI.deal = {}; refreshModal(); },
   'trade-ok': () => { const e = G.doTrade(UI.deal); if (e) { G.msg(e, 'bad'); return; } UI.deal = {}; refreshModal(); UI.refresh(true); },

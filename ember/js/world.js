@@ -402,6 +402,7 @@ G.placeItem = function (i, t, n, extra) {
   const put = Math.min(sp, n), it = G.S.items.get(i);
   if (it) {
     it.rot = ((it.rot || 0) * it.n + (extra && extra.rot || 0) * put) / (it.n + put);
+    if (it.pois != null || (extra && extra.pois != null)) it.pois = ((it.pois || 0) * it.n + (extra && extra.pois || 0) * put) / (it.n + put);
     if (it.hp != null || (extra && extra.hp != null)) it.hp = ((it.hp != null ? it.hp : 1) * it.n + (extra && extra.hp != null ? extra.hp : 1) * put) / (it.n + put);
     it.n += put;
   }
