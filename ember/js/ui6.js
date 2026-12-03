@@ -15,7 +15,7 @@ function spellBtns(p, compact) {
   if (!ks.length) return '<p class="small dim">아직 아는 주문이 없습니다.</p>';
   return `<div class="row spells">${ks.map(k => {
     const sp = G.SPELLS[k], why = G.castBlock(p, k), on = UI.tool && UI.tool.k === 'spell' && UI.tool.sp === k && UI.tool.pid === p.id;
-    const tip = `${sp.name} (회로 ${sp.lv}단계)\n${sp.desc}\n집중 ${Math.round(sp.focus * 100)}% · 열기 ${sp.heat} · 사거리 ${sp.range}${why ? '\n— ' + why : ''}`;
+    const tip = `${sp.name} (${sp.lv}서클)\n${sp.desc}\n집중 ${Math.round(sp.focus * 100)}% · 열기 ${sp.heat} · 사거리 ${sp.range}${why ? '\n— ' + why : ''}`;
     return `<button class="btn sm ${on ? 'primary' : ''} ${why ? 'dis' : ''}" data-a="cast" data-v="${p.id}:${k}" title="${esc(tip)}">${sp.icon}${compact ? '' : ' ' + esc(sp.name)}</button>`;
   }).join('')}</div>`;
 }
@@ -34,25 +34,25 @@ UI.PTABS.push({
   k: 'magic', name: '마법', show: p => p.fac === 'col',
   fn(p) {
     const S = G.S, m = G.magOf(p), cap = G.magMaxLv(p);
-    let h = '';
+    let h = UI.magHead ? UI.magHead(p) : '';
     if (!m.lv) {
       h += `<p class="small">${esc(first(p.name))}의 마력 회로는 아직 잠들어 있습니다.</p>`;
-      if (!S.research.done.awaken) h += '<p class="small dim">「마력 각성」 연구를 마치고 마력 샘을 지으면, 그 곁에서 명상해 회로를 깨울 수 있습니다.</p>';
-      else h += `<div class="row"><label class="chk"><input type="checkbox" data-a="magtrain" data-v="${p.id}" ${m.train ? 'checked' : ''}>마력 샘에서 각성 수련</label></div>
-        ${barH(m.att || 0, 'mag')}<p class="small dim">수련 진행 ${Math.round((m.att || 0) * 100)}% — 여가·명상 시간에 마력 샘 곁에서 명상합니다. 일과표에 「명상」을 칠하면 더 빨리 끝납니다.</p>`;
+      if (!S.research.done.awaken) h += '<p class="small dim">「마력 각성」 연구를 마치고 마력 샘을 지으면, 그 곁에서 명상해 마나를 모으고 1서클을 깨울 수 있습니다.</p>';
+      else h += `<div class="row"><label class="chk"><input type="checkbox" data-a="magtrain" data-v="${p.id}" ${m.train ? 'checked' : ''}>마법 수련(마나 수치를 쌓고 마력 샘에서 각성)</label></div>
+        <p class="small dim">일과표에 「마법 수련」을 칠하면 그 시간에 명상합니다(명상 방석·마력 샘 곁에서 더 빠름). 마나 수치가 ${G.CIRCLE_MANA[1]}에 이르면 마력 샘 곁에서 각성에 도전합니다.</p>`;
       if (G.trait(p, 'mageborn')) h += '<p class="small good">마력 친화: 회로가 쉽게 깨어나고 열기가 덜 쌓입니다.</p>';
       return h;
     }
-    h += `<p><b>${m.lv}단계</b> ${esc(G.MAG_LV[m.lv])} <span class="dim small">· 주문 위력 ×${G.spellPow(p).toFixed(2)}</span></p>`;
     h += magBars(p, UI.needRow || ((n, v, c) => `<div class="need"><span>${n}</span>${barH(v, c)}<b>${Math.round(v * 100)}%</b></div>`));
-    if (m.lv < 6) {
-      h += `<div class="row"><label class="chk"><input type="checkbox" data-a="magtrain" data-v="${p.id}" ${m.train ? 'checked' : ''}>마력 샘에서 회로 확장 수련</label></div>`;
-      if (m.train) h += `${barH(m.att || 0, 'mag')}<p class="small dim">다음 단계까지 ${Math.round((m.att || 0) * 100)}% · 공물: 마력 결정 ${m.lv * 6}개${m.lv >= cap ? ` · <span class="warn">비전 ${m.lv * 3} 이상 필요</span>` : ''}</p>`;
+    if (m.lv < 9) {
+      h += `<div class="row"><label class="chk"><input type="checkbox" data-a="magtrain" data-v="${p.id}" ${m.train ? 'checked' : ''}>마법 수련(서클 돌파 도전)</label></div>`;
+      if (m.train && m.att) h += `${barH(m.att || 0, 'mag')}<p class="small dim">돌파 집중 ${Math.round((m.att || 0) * 100)}% · 공물: 마력 결정 ${m.lv * 5}개</p>`;
     }
+    if (UI.magTreeBtn) h += UI.magTreeBtn(p);
     h += '<h4>주문</h4>' + spellBtns(p, false);
     h += '<ul class="lst small">' + Object.entries(G.SPELLS).map(([k, sp]) => {
       const kn = m.known.includes(k);
-      return `<li class="${kn ? '' : 'dim'}">${sp.icon} <b>${esc(sp.name)}</b> <span class="dim">${sp.lv}단계</span> — ${kn ? esc(sp.desc) : sp.lv <= m.lv ? '주문서로 배울 수 있음' : '회로가 더 넓어야 함'}</li>`;
+      return `<li class="${kn ? '' : 'dim'}">${sp.icon} <b>${esc(sp.name)}</b> <span class="dim">${sp.lv}서클</span> — ${kn ? esc(sp.desc) : sp.lv <= m.lv ? '주문서·마법 트리로 배울 수 있음' : '더 높은 서클이 필요함'}</li>`;
     }).join('') + '</ul>';
     h += '<p class="small dim">주문 단추를 누른 뒤 지도에서 대상을 고르세요(오른쪽 단추·Esc로 취소). 마력 집중은 명상으로 채웁니다 — 일과표에 「명상」을 칠하거나, 집중이 25% 밑이면 스스로 명상합니다. 명상 방석·마력 샘 곁에서 더 빠릅니다.</p>';
     return h;
@@ -78,9 +78,10 @@ Object.assign(UI.ACT, {
     const [id, k] = v.split(':'); const p = G.pawn(+id), sp = G.SPELLS[k]; if (!p || !sp) return;
     if (UI.tool && UI.tool.k === 'spell' && UI.tool.pid === p.id && UI.tool.sp === k) { UI.tool = null; UI.refresh(true); return; }
     const why = G.castBlock(p, k); if (why) { G.msg(`${sp.name}: ${why}`, 'warn'); return; }
+    if (sp.tgt === 'self') { const w2 = G.castSpell(p, k, G.ptile(p)); if (w2) G.msg(`${sp.name}: ${w2}`, 'warn'); UI.refresh(true); return; }
     UI.tool = { k: 'spell', pid: p.id, sp: k }; UI.refresh(true);
   },
-  magtrain: (v, e, el) => { const p = G.pawn(+v); if (!p) return; G.magOf(p).train = !!el.checked; if (el.checked && !G.S.blds.size) return; if (el.checked && ![...G.S.blds.values()].some(b => !b.bp && G.BLD[b.t].well)) G.msg('마력 샘이 있어야 수련할 수 있습니다(마법 건물).', 'warn'); UI.refresh(true); },
+  magtrain: (v, e, el) => { const p = G.pawn(+v); if (!p) return; G.magOf(p).train = !!el.checked; if (el.checked && !G.S.blds.size) return; if (el.checked && ![...G.S.blds.values()].some(b => !b.bp && G.BLD[b.t].well)) G.msg('명상으로 마나는 쌓이지만, 서클 돌파는 마력 샘(마법 건물) 곁에서만 됩니다.', 'info'); UI.refresh(true); },
 });
 
 /* 적 주술사 정보 */
@@ -114,7 +115,7 @@ R.OVER.push(function magicFx(x, S, scr, ts, x0, y0, x1, y1, lights, ui) {
       x.fillStyle = 'rgba(150,215,255,0.10)'; x.fill();
     }
     if (p.stunT > now && ts >= 10) {
-      x.fillStyle = '#e8ecff'; x.font = `${Math.round(ts * 0.3)}px sans-serif`; x.textAlign = 'center';
+      x.fillStyle = '#e8ecff'; x.font = `${Math.round(ts * 0.3)}px EmberGlyph, sans-serif`; x.textAlign = 'center';
       for (let k = 0; k < 3; k++) { const a = now / 10 + k * 2.1; x.fillText('✦', sx + Math.cos(a) * ts * 0.3, sy - ts * 0.75 + Math.sin(a) * ts * 0.08); }
     }
     if (p.frenzyT > now) { x.fillStyle = `rgba(255,40,40,${0.18 + 0.1 * Math.sin(now / 5)})`; x.beginPath(); x.arc(sx, sy, ts * 0.5, 0, 7); x.fill(); }
@@ -151,4 +152,4 @@ R.BLD_ART.manawell = x => {
 R.ITEM_ART.tome = x => { x.fillStyle = '#4a2a5a'; rr(x, 16, 16, 32, 36, 3); x.fill(); x.fillStyle = '#e8dcc0'; x.fillRect(46, 18, 3, 32); x.fillStyle = '#6a3a7a'; rr(x, 16, 14, 30, 36, 3); x.fill(); x.strokeStyle = '#d8b860'; x.lineWidth = 2; x.strokeRect(20, 18, 22, 28); x.fillStyle = '#8fe3ff'; x.beginPath(); x.moveTo(31, 24); x.lineTo(36, 32); x.lineTo(31, 40); x.lineTo(26, 32); x.fill(); };
 })();
 G.UI.HELP_X.push(`<h4>위협과 이야기꾼</h4><p>새 게임을 시작할 때 이야기꾼을 고릅니다 — 고르게 점점 거세지는 오르덴, 긴 평화 뒤 큰 위협의 미라벨, 무엇이든 언제든인 주사위 굴리는 자. 습격은 돌격 말고도 공성 진지(투석기 포격), 공병(벽을 부숨), 땅굴 기습, 비룡 기수로 옵니다. 거미 둥지와 저주 오벨리스크는 핵심을 부수면 무리가 흩어집니다.</p>
-<h4>마법</h4><p>「마력 각성」 연구 → 마력 샘을 짓고, 인물 창 「마법」 탭에서 수련을 켜면 그 곁에서 명상해 마력 회로를 깨웁니다(비전 기술이 높을수록 더 높은 단계까지, 단계마다 마력 결정 공물). 단계가 오를 때마다 주문을 하나 깨치고, 나머지는 주문서로 배웁니다.<br>주문 단추를 누르고 지도에서 대상을 고르면 시전합니다. 마력 집중을 쓰고 열기가 오릅니다 — 열기가 한계를 넘으면 정신이 흐려지고, 크게 넘으면 머리에 화상이 남습니다. 집중은 명상(일과표 「명상」, 명상 방석·마력 샘)으로 채웁니다. 적 주술사·흑마법사는 먼저 쓰러뜨리세요.</p>`);
+<h4>마법</h4><p>「마력 각성」 연구 → 마력 샘을 짓고, 인물 창 「마법」 탭에서 수련을 켜면 명상으로 마나 수치를 쌓고 마력 샘 곁에서 서클을 돌파합니다(1~9서클 — 마력 재능과 비전 기술이 한계를 정하고, 돌파마다 마력 결정 공물·성공 확률). 서클이 오를 때마다 주문을 하나 깨치고, 나머지는 주문서와 마법 트리로 배웁니다.<br>주문 단추를 누르고 지도에서 대상을 고르면 시전합니다. 마력 집중을 쓰고 열기가 오릅니다 — 열기가 한계를 넘으면 정신이 흐려지고, 크게 넘으면 머리에 화상이 남습니다. 집중은 명상(일과표 「명상」, 명상 방석·마력 샘)으로 채웁니다. 적 주술사·흑마법사는 먼저 쓰러뜨리세요.</p>`);

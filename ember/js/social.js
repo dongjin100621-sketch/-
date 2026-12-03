@@ -220,19 +220,19 @@ function roomMem(p, b, kind) {
 G.ON_EAT.push(function (p, it, j) { if (j && j.seat != null && !p.mental) { const r = G.roomAt(j.seat); if (r) roomMem(p, { i: j.seat }, 'dining'); } });
 
 /* ───────────── 7. 정신 붕괴 3단계 ───────────── */
-Object.assign(G.MENTAL.daze, { tier: 1, icon: '💫' });
-Object.assign(G.MENTAL.binge, { tier: 1, icon: '🍖' });
-Object.assign(G.MENTAL.hide, { tier: 1, icon: '😞' });
-Object.assign(G.MENTAL.tantrum, { tier: 2, icon: '💢' });
+Object.assign(G.MENTAL.daze, { tier: 1, icon: '✺' });
+Object.assign(G.MENTAL.binge, { tier: 1, icon: '♨' });
+Object.assign(G.MENTAL.hide, { tier: 1, icon: '☹' });
+Object.assign(G.MENTAL.tantrum, { tier: 2, icon: '✹' });
 Object.assign(G.MENTAL, {
-  insult: { name: '독설', desc: '만나는 사람마다 모욕을 퍼붓는다', tier: 1, icon: '🗯' },
-  drink: { name: '폭음', desc: '술독에 빠져 정신없이 마신다', tier: 2, icon: '🍺' },
+  insult: { name: '독설', desc: '만나는 사람마다 모욕을 퍼붓는다', tier: 1, icon: '✷' },
+  drink: { name: '폭음', desc: '술독에 빠져 정신없이 마신다', tier: 2, icon: '⚱' },
   fire: { name: '방화 충동', desc: '불을 지르고 다닌다', tier: 2, icon: '🔥', w: 0.3 },
-  berserk: { name: '광란', desc: '눈에 띄는 사람을 모두 공격한다', tier: 3, icon: '👹' },
-  murder: { name: '살의', desc: '가장 미워하는 사람을 죽이려 든다', tier: 3, icon: '🗡', w: 0.7 },
-  leave: { name: '마을을 버림', desc: '모든 것을 버리고 변경을 떠난다', tier: 3, icon: '🚶', w: 0.5 },
-  catatonic: { name: '넋을 잃음', desc: '주저앉아 아무 반응도 하지 않는다', tier: 3, icon: '😶' },
-  fight: { name: '주먹다짐', desc: '시비가 붙어 맨주먹으로 싸운다', tier: 0, icon: '👊' },
+  berserk: { name: '광란', desc: '눈에 띄는 사람을 모두 공격한다', tier: 3, icon: '♆' },
+  murder: { name: '살의', desc: '가장 미워하는 사람을 죽이려 든다', tier: 3, icon: '†', w: 0.7 },
+  leave: { name: '마을을 버림', desc: '모든 것을 버리고 변경을 떠난다', tier: 3, icon: '⇢', w: 0.5 },
+  catatonic: { name: '넋을 잃음', desc: '주저앉아 아무 반응도 하지 않는다', tier: 3, icon: '◌' },
+  fight: { name: '주먹다짐', desc: '시비가 붙어 맨주먹으로 싸운다', tier: 0, icon: '☗' },
 });
 const TIERN = ['', '가벼운', '심각한', '극단적인'];
 G.breakAt = p => { const m = G.traitVal(p, 'breakMod', 0); return [35 + m, 20 + m, 5 + m]; };
@@ -526,15 +526,15 @@ G.interact = function (a, b, force) {
     k = G.wpick(w, x => x[1])[0];
   }
   const A = first(a.name), B = first(b.name);
-  if (k === 'chat') { G.addOp(a, b, 'chat'); G.addOp(b, a, 'chat'); G.learn(a, 'social', 6); bubble(a, '💬'); slog(a, b, k, `${A}와(과) ${B}의 잡담`); }
-  else if (k === 'deep') { G.addOp(a, b, 'deep'); G.addOp(b, a, 'deep'); G.addMem(a, 'deep_talk'); G.addMem(b, 'deep_talk'); G.learn(a, 'social', 14); bubble(a, '💭'); slog(a, b, k, `${A}와(과) ${B}가 속 깊은 이야기를 나눔`); }
+  if (k === 'chat') { G.addOp(a, b, 'chat'); G.addOp(b, a, 'chat'); G.learn(a, 'social', 6); bubble(a, '❝'); slog(a, b, k, `${A}와(과) ${B}의 잡담`); }
+  else if (k === 'deep') { G.addOp(a, b, 'deep'); G.addOp(b, a, 'deep'); G.addMem(a, 'deep_talk'); G.addMem(b, 'deep_talk'); G.learn(a, 'social', 14); bubble(a, '❞'); slog(a, b, k, `${A}와(과) ${B}가 속 깊은 이야기를 나눔`); }
   else if (k === 'insult') {
-    G.addOp(b, a, 'insult'); G.addMem(b, 'insulted'); bubble(a, '🗯'); slog(a, b, k, `${A}이(가) ${B}에게 모욕을 줌`);
+    G.addOp(b, a, 'insult'); G.addMem(b, 'insulted'); bubble(a, '✷'); slog(a, b, k, `${A}이(가) ${B}에게 모욕을 줌`);
     const ch = 0.06 + (G.opinion(b, a) < -20 ? 0.12 : 0) + (G.trait(b, 'brawler') ? 0.15 : 0) + (G.trait(b, 'volatile') ? 0.08 : 0) - (G.trait(b, 'steady') ? 0.05 : 0);
     if (G.isViolent(b) && G.isViolent(a) && G.chance(ch) && G.startFight(b, a)) slog(b, a, 'fight', `${B}이(가) 참지 못하고 ${A}에게 주먹을 날림`);
   }
   else if (k === 'romance') {
-    bubble(a, '💗');
+    bubble(a, '♥');
     const ok = attracted(b, a) && !G.partnerOf(b) && G.chance(G.clamp(0.2 + G.opinion(b, a) / 100 * 0.8, 0.02, 0.9));
     if (ok) {
       G.setRel(a, b, 'lover'); G.addMem(a, 'new_lover'); G.addMem(b, 'new_lover'); slog(a, b, k, `${A}와(과) ${B}가 연인이 됨`);
@@ -542,7 +542,7 @@ G.interact = function (a, b, force) {
     } else { G.addMem(a, 'rebuffed'); G.addOp(a, b, 'rebuff'); slog(a, b, k, `${A}의 고백을 ${B}이(가) 거절함`); }
   }
   else if (k === 'propose') {
-    bubble(a, '💍');
+    bubble(a, '⚭');
     if (G.chance(G.opinion(b, a) > 40 ? 0.85 : 0.3)) {
       G.setRel(a, b, 'fiance'); G.addMem(a, 'engaged'); G.addMem(b, 'engaged');
       (S.weddings || (S.weddings = [])).push({ a: a.id, b: b.id, at: S.tick + G.ri(2, 4) * G.DAY });
@@ -554,7 +554,7 @@ G.interact = function (a, b, force) {
     }
   }
   else if (k === 'breakup') {
-    G.setRel(a, b, 'ex'); G.addOp(b, a, 'dumped'); G.addMem(b, 'dumped'); G.addMem(a, 'broke_up'); bubble(a, '💔');
+    G.setRel(a, b, 'ex'); G.addOp(b, a, 'dumped'); G.addMem(b, 'dumped'); G.addMem(a, 'broke_up'); bubble(a, '♡');
     slog(a, b, k, `${A}이(가) ${B}에게 이별을 고함`);
     G.letter({ title: '이별', kind: 'warn', at: G.ptile(a), text: `${a.name}이(가) ${b.name}에게 이별을 고했습니다.` });
   }

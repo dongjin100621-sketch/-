@@ -20,12 +20,12 @@ const BIOME_SPD = { temperate: 1, boreal: 0.85, tundra: 0.75, icesheet: 0.4, des
 const HILL_SPD = [1, 0.85, 0.62, 0.38];
 const DEF = { goblins: 130, bandits: 170, orcs: 280, dwarves: 320, elves: 250, kingdom: 650 };
 G.SITE_T = {
-  camp: { name: '산적 야영지', icon: '⛺', foe: '산적 떼', pts: [110, 240], days: 12, desc: '산적들이 약탈품을 쌓아 둔 야영지. 쓸어버리면 금화와 무기를 얻는다.' },
-  ruin: { name: '잊힌 유적', icon: '🏛', foe: '유적의 수호자', pts: [160, 330], days: 15, desc: '옛 마법사의 무너진 탑. 수호자를 물리치면 주문서·마력 결정·은을 얻는다.' },
-  den: { name: '괴수의 굴', icon: '🐾', foe: '굴의 괴수들', pts: [130, 290], days: 12, desc: '거대한 짐승들의 굴. 가죽·비늘과 굴 속 뼈 무더기의 보물.' },
-  cache: { name: '버려진 수레', icon: '📦', foe: null, days: 7, desc: '길가에 버려진 짐수레. 서두르면 실린 물건을 거둘 수 있다.' },
-  rescue: { name: '붙잡힌 사람', icon: '⛓', foe: '납치범', pts: [90, 210], days: 10, desc: '누군가 붙잡혀 있다. 구해 내면 합류한다.' },
-  shrine: { name: '옛 성소', icon: '✨', foe: null, days: 14, desc: '이끼 낀 고대의 성소. 순례하면 신앙의 힘과 마력 결정을 얻는다.' },
+  camp: { name: '산적 야영지', icon: '△', foe: '산적 떼', pts: [110, 240], days: 12, desc: '산적들이 약탈품을 쌓아 둔 야영지. 쓸어버리면 금화와 무기를 얻는다.' },
+  ruin: { name: '잊힌 유적', icon: '⚜', foe: '유적의 수호자', pts: [160, 330], days: 15, desc: '옛 마법사의 무너진 탑. 수호자를 물리치면 주문서·마력 결정·은을 얻는다.' },
+  den: { name: '괴수의 굴', icon: '♉', foe: '굴의 괴수들', pts: [130, 290], days: 12, desc: '거대한 짐승들의 굴. 가죽·비늘과 굴 속 뼈 무더기의 보물.' },
+  cache: { name: '버려진 수레', icon: '⊞', foe: null, days: 7, desc: '길가에 버려진 짐수레. 서두르면 실린 물건을 거둘 수 있다.' },
+  rescue: { name: '붙잡힌 사람', icon: '⚯', foe: '납치범', pts: [90, 210], days: 10, desc: '누군가 붙잡혀 있다. 구해 내면 합류한다.' },
+  shrine: { name: '옛 성소', icon: '✧', foe: null, days: 14, desc: '이끼 낀 고대의 성소. 순례하면 신앙의 힘과 마력 결정을 얻는다.' },
 };
 
 /* ───────────── 상태·도우미 ───────────── */
@@ -135,7 +135,7 @@ G.TICK_HOOKS.push(function () {
       for (const p of left) if (p.carF === car.id && p.down) delete p.carF; // 쓰러진 사람은 남는다
       if (!G.carHumans(car).length) { returnHome(car, true); continue; }
       car.state = 'go'; carLog(car, '마을을 떠남');
-      G.letter({ title: '원정대 출발', kind: 'info', text: `${car.name}(${G.carHumans(car).map(p => first(p.name)).join(', ')})이(가) ${G.destName(car.dest)}(으)로 떠났습니다.\n예상 ${G.carEtaDays(car, destTile(car)).toFixed(1)}일 · 식량 ${G.carFoodDays(car).toFixed(1)}일분.\n🐎 원정 창에서 진행을 볼 수 있습니다.` });
+      G.letter({ title: '원정대 출발', kind: 'info', text: `${car.name}(${G.carHumans(car).map(p => first(p.name)).join(', ')})이(가) ${G.destName(car.dest)}(으)로 떠났습니다.\n예상 ${G.carEtaDays(car, destTile(car)).toFixed(1)}일 · 식량 ${G.carFoodDays(car).toFixed(1)}일분.\n♞ 원정 창에서 진행을 볼 수 있습니다.` });
     }
   }
 });
@@ -201,7 +201,7 @@ function arrive(car) {
     const s = G.setlAt(d.t); if (!s) { carLog(car, '정착지가 사라져 돌아섬'); G.carSend(car, { k: 'home' }); return; }
     const f = G.fac(s.f), rel = f ? G.facRel(f) : 'neutral';
     car.state = 'at'; car.atUntil = S.tick + G.DAY; carLog(car, `${s.name}에 도착`);
-    G.letter({ title: '원정대 도착: ' + s.name, kind: 'info', text: rel === 'hostile' ? `${car.name}이(가) 적대 세력 ${f.name}의 ${s.name} 앞에 이르렀습니다.\n🐎 원정 창에서 공격하거나 돌아설 수 있습니다.` : `${car.name}이(가) ${f ? f.name + '의 ' : ''}${s.name}에 도착했습니다.\n🐎 원정 창에서 교역·선물·용병 고용·의뢰 묻기를 할 수 있습니다. 머무는 동안은 손님으로 대접받습니다.` });
+    G.letter({ title: '원정대 도착: ' + s.name, kind: 'info', text: rel === 'hostile' ? `${car.name}이(가) 적대 세력 ${f.name}의 ${s.name} 앞에 이르렀습니다.\n♞ 원정 창에서 공격하거나 돌아설 수 있습니다.` : `${car.name}이(가) ${f ? f.name + '의 ' : ''}${s.name}에 도착했습니다.\n♞ 원정 창에서 교역·선물·용병 고용·의뢰 묻기를 할 수 있습니다. 머무는 동안은 손님으로 대접받습니다.` });
     return;
   }
   const site = G.siteOf(d.sid); if (!site) { carLog(car, '임무 지역이 사라져 돌아섬'); G.carSend(car, { k: 'home' }); return; }
@@ -214,7 +214,8 @@ G.pawnPts = function (p) {
   if (!K.humanoid) return (K.guard || K.aggro >= 0.3 || p.trn) ? (K.pts || K.hp * 0.25) * Math.max(0, 1 - injFrac(p) * 1.4) : 0;
   const w = G.WEAPON[p.weapon || 'fists'] || G.WEAPON.fists, dps = w.dmg * 50 / w.cd, sk = G.lv(p, w.range ? 'shoot' : 'melee');
   let v = 50 * (dps / 10.5) * (0.55 + 0.05 * sk) * (1 + G.armorOf(p)) / 1.15;
-  if (p.mag && p.mag.lv) v += p.mag.lv * 7;
+  if (p.mag && p.mag.lv) v += p.mag.lv * 9 + (p.mag.mana || 0) / 120;
+  if (p.sw && p.sw.st) v += p.sw.st * 14 + (p.sw.st >= 4 ? 40 : 0) + (p.sw.st >= 7 ? 90 : 0);
   if (G.traitVal) v *= G.traitVal(p, 'dmgTaken', 1) > 1 ? 0.9 : 1;
   return v * Math.max(0, 1 - injFrac(p) * 1.4);
 };
@@ -499,7 +500,7 @@ G.EV.newsite = function () {
   const k = G.wpick([['camp', 3], ['ruin', 2], ['den', 2], ['cache', 2], ['rescue', 1], ['shrine', 1]], x => x[1])[0];
   const s = G.addSite(k); if (!s) return;
   const T = G.SITE_T[k], d = G.etaFromHome(s.t);
-  G.letter({ title: `${T.icon} ${T.name} 소문`, kind: 'info', text: `떠돌이 상인이 소문을 전했습니다 — 걸어서 약 ${d.toFixed(1)}일 거리에 ${T.name}이(가) 있다고 합니다.\n${T.desc}${T.foe ? `\n위험도: 약 ${s.pts}점` : ''}\n${Math.round((s.until - S.tick) / G.DAY)}일 뒤면 사라집니다. 🐎 원정 창에서 원정대를 꾸려 보내세요.` });
+  G.letter({ title: `${T.icon} ${T.name} 소문`, kind: 'info', text: `떠돌이 상인이 소문을 전했습니다 — 걸어서 약 ${d.toFixed(1)}일 거리에 ${T.name}이(가) 있다고 합니다.\n${T.desc}${T.foe ? `\n위험도: 약 ${s.pts}점` : ''}\n${Math.round((s.until - S.tick) / G.DAY)}일 뒤면 사라집니다. ♞ 원정 창에서 원정대를 꾸려 보내세요.` });
 };
 if (G.MINOR) G.MINOR.push({ k: 'newsite', w: 0.7, cd: 5, day: 5 });
 

@@ -105,7 +105,7 @@ G.HILLS = ['평지', '낮은 구릉', '높은 구릉', '산악'];
 
 /* ── 세력 ── base: 처음 호의, perm: 늘 적대 */
 G.FTYPES = {
-  kingdom: { name: '왕국', col: '#4a7ae0', base: 25, trader: 'kingdom', raid: null, never: true, names: ['은빛 왕관 왕국', '서쪽 사자 왕국', '백탑 왕국', '푸른 강 왕국'] },
+  kingdom: { name: '제국', col: '#4a7ae0', base: 25, trader: 'kingdom', raid: null, never: true, names: ['아우렐리온 대제국', '세라핀 신성제국', '발하임 대제국', '루멘티아 대제국'] },
   dwarves: { name: '난쟁이 씨족', col: '#c8843a', base: 5, trader: 'dwarf', raid: 'dwarf', names: ['무쇠망치 씨족', '깊은굴 씨족', '잿빛수염 씨족', '붉은모루 씨족'] },
   elves: { name: '숲엘프 회합', col: '#5ac878', base: -5, trader: 'elf', raid: 'elf', names: ['달그늘 회합', '은잎 회합', '고요숲 회합'] },
   goblins: { name: '고블린 부족', col: '#7aa04e', base: -80, perm: true, raid: 'goblin', names: ['썩은이빨 부족', '검은귀 부족', '진흙발 부족', '독버섯 부족'] },
