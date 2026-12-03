@@ -12,6 +12,7 @@ G.SEASON_DAYS = 12;
 G.YEAR_DAYS = G.SEASON_DAYS * 4;
 G.SEASONS = ['봄', '여름', '가을', '겨울'];
 G.C = { };
+G.TICK_HOOKS = []; G.HOUR_HOOKS = []; G.ON_EAT = []; G.THINK_MOD = []; // 확장 모듈이 매 틱·매시간 일을 끼워 넣는다
 
 /* ── 난수: mulberry32. 상태 정수(S.rs) 하나로 이어서 재현된다 ── */
 G.mkRng = function (seed) {

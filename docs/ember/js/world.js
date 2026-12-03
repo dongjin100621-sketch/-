@@ -199,6 +199,7 @@ function cost(i, o) {
   let c = S.floor[i] ? 1 : 1 / G.TERRAIN[t].speed;
   if (C.ruinSleep && o.fac === 'col') { const R = S.ruins, x = i % S.W, y = (i / S.W) | 0; if (x >= R.x0 && x < R.x0 + R.w && y >= R.y0 && y < R.y0 + R.h) c += 12; }
   const p = S.plant[i]; if (p && G.PLANT[p].tree && S.growth[i] > 0.3) c += 0.6;
+  if (o.fac === 'col' && S.fires && S.fires.size && S.fires.has(i)) c += 30;
   const id = C.bld[i];
   if (id) {
     const b = S.blds.get(id);
@@ -399,7 +400,12 @@ G.spaceFor = function (i, t) {
 G.placeItem = function (i, t, n, extra) {
   const sp = G.spaceFor(i, t); if (sp <= 0) return n;
   const put = Math.min(sp, n), it = G.S.items.get(i);
-  if (it) { it.rot = ((it.rot || 0) * it.n + (extra && extra.rot || 0) * put) / (it.n + put); it.n += put; }
+  if (it) {
+    it.rot = ((it.rot || 0) * it.n + (extra && extra.rot || 0) * put) / (it.n + put);
+    if (it.pois != null || (extra && extra.pois != null)) it.pois = ((it.pois || 0) * it.n + (extra && extra.pois || 0) * put) / (it.n + put);
+    if (it.hp != null || (extra && extra.hp != null)) it.hp = ((it.hp != null ? it.hp : 1) * it.n + (extra && extra.hp != null ? extra.hp : 1) * put) / (it.n + put);
+    it.n += put;
+  }
   else {
     const o = { t, n: put };
     if (extra) for (const k in extra) if (k !== 't' && k !== 'n') o[k] = extra[k];

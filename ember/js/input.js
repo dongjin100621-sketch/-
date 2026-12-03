@@ -21,6 +21,7 @@ function toolTiles(t, a, b) {
 UI.toolTiles = toolTiles;
 function canTool(t, i) {
   const S = G.S;
+  if (UI.TOOLS[t.k]) return !!UI.TOOLS[t.k].can(i, t);
   if (t.k === 'build') return !G.canPlace(t.b, i);
   if (t.k === 'zone') return G.zoneOk(t.zone, i);
   if (t.k === 'zdel') return !!S.zone[i];
@@ -43,7 +44,11 @@ UI.canTool = canTool;
 function applyTool(t, a, b) {
   const S = G.S, tiles = toolTiles(t, a, b);
   let n = 0;
-  if (t.k === 'build') {
+  if (UI.TOOLS[t.k]) {
+    const T = UI.TOOLS[t.k];
+    if (T.applyAll) n = T.applyAll(tiles, t) || 0;
+    else for (const i of tiles) if (T.can(i, t) && T.apply(i, t) !== false) n++;
+  } else if (t.k === 'build') {
     const d = G.BLD[t.b];
     for (const i of tiles) if (!G.canPlace(t.b, i)) { G.placeBp(t.b, i); n++; }
     if (!n) G.msg(`${d.name}을(를) 여기에 지을 수 없습니다: ${G.canPlace(t.b, a)}`, 'warn');
@@ -171,8 +176,8 @@ UI.drawOverlay = function (x, scr, ts) {
   }
   if (UI.drag && tiles.length > 1) {
     const { w, h } = rectTiles(a, b), [sx, sy] = scr(b % W + 1, ((b / W) | 0));
-    x.font = `600 ${Math.max(12, ts * 0.35)}px sans-serif`; x.textAlign = 'left'; x.fillStyle = '#000'; x.fillText(`${w}×${h} (${okN})`, sx + 5, sy + 1); x.fillStyle = '#ffe9a8'; x.fillText(`${w}×${h} (${okN})`, sx + 4, sy);
-    if (t.k === 'build') { const d = G.BLD[t.b]; const cost = Object.entries(d.cost).map(([k, n]) => `${G.ITEM[k].name} ${n * okN}`).join(' '); if (cost) { x.fillStyle = '#000'; x.fillText(cost, sx + 5, sy + Math.max(14, ts * 0.4) + 1); x.fillStyle = '#d8e8ff'; x.fillText(cost, sx + 4, sy + Math.max(14, ts * 0.4)); } }
+    x.font = `600 ${Math.max(12, ts * 0.35)}px EmberGlyph, sans-serif`; x.textAlign = 'left'; x.fillStyle = '#000'; x.fillText(`${w}×${h} (${okN})`, sx + 5, sy + 1); x.fillStyle = '#ffe9a8'; x.fillText(`${w}×${h} (${okN})`, sx + 4, sy);
+    if (t.k === 'build') { const d = G.BLD[t.b]; const cost = Object.entries(d.cost).map(([k, n]) => `${G.ITEM[G.costKey ? G.costKey({ mat: UI.mat }, k) : k].name} ${n * okN}`).join(' '); if (cost) { x.fillStyle = '#000'; x.fillText(cost, sx + 5, sy + Math.max(14, ts * 0.4) + 1); x.fillStyle = '#d8e8ff'; x.fillText(cost, sx + 4, sy + Math.max(14, ts * 0.4)); } }
   }
 };
 

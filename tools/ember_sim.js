@@ -1,14 +1,8 @@
 /* 변경의 불씨 — 화면 없이 시뮬레이션 시험
    사용법: node tools/ember_sim.js [일수=20] [시드=7] [난이도=normal] [생물군계=temperate] [지도 크기=100]
    간단한 봇이 비축소·경작지·모닥불·침대·서재·벽을 세우고 연구를 고른다. 하루마다 정착민 상태와 마을 지표를 찍는다. */
-const fs = require('fs'), path = require('path'), vm = require('vm');
-const dir = path.join(__dirname, '..', 'ember', 'js');
-const ctx = { console, Math, JSON, Date, Map, Set, Object, Array, Uint8Array, Uint16Array, Int32Array, Float32Array,
-  btoa: s => Buffer.from(s, 'binary').toString('base64'), atob: s => Buffer.from(s, 'base64').toString('binary') };
-ctx.globalThis = ctx; vm.createContext(ctx);
-for (const f of ['core.js', 'data.js', 'data2.js', 'planet.js', 'world.js', 'pawns.js', 'jobs.js', 'combat.js', 'story.js'])
-  vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
-const G = ctx.G; G.headless = true;
+const G = require('./ember_load.js')();
+
 const _letter = null;
 const days = +(process.argv[2] || 20), seed = +(process.argv[3] || 7), diff = process.argv[4] || 'normal', biome = process.argv[5] || 'temperate', msize = +(process.argv[6] || 100);
 const rng = G.mkRng(seed);
@@ -16,7 +10,7 @@ const cols = [0, 1, 2].map(() => G.rollColonist(rng));
 const t0 = Date.now();
 const pl = G.genPlanet(seed, 9000, {});
 let site = null; for (let i = 0; i < pl.n; i++) if (G.tileBiome(pl, i) === biome && pl.hill[i] <= 1 && !G.canSettle(pl, i)) { site = i; break; }
-G.newGame({ seed, size: msize, diff, colonists: cols, planet: { seed, n: 9000 }, site });
+G.newGame({ seed, size: msize, diff, colonists: cols, planet: { seed, n: 9000 }, site, teller: process.env.TELLER || 'steady' });
 console.log('착륙지', G.S.biome, G.HILLS[G.S.hill], '연평균', Math.round(G.S.clim.t), '진폭', Math.round(G.S.clim.a), '세력', G.S.facs.map(f => f.name + f.gw).join(' '), '유적', !!G.S.ruins);
 const S = G.S, W = S.W, sx = S.start % W, sy = (S.start / W) | 0;
 

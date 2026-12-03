@@ -54,9 +54,9 @@ G.newGame = function (opt) {
   G.msg(`${S.name}의 개척이 시작되었습니다.`, 'good');
   G.letter({
     title: '변경에 도착', kind: 'info',
-    text: `${B.name}${S.hill ? '(' + G.HILLS[S.hill] + ')' : ''} — 연평균 ${Math.round(clim.t)}°C.\n왕국의 끝, 지도에도 없는 변경 땅에 ${G.colonists().map(p => p.name.split(' ')[0]).join(', ')}이(가) 수레 한 대를 끌고 도착했습니다.\n\n` +
+    text: `${B.name}${S.hill ? '(' + G.HILLS[S.hill] + ')' : ''} — 연평균 ${Math.round(clim.t)}°C.\n제국의 끝, 지도에도 없는 변경 땅에 ${G.colonists().map(p => p.name.split(' ')[0]).join(', ')}이(가) 수레 한 대를 끌고 도착했습니다.\n\n` +
       `먼저 할 일:\n• 구역 → 비축소를 만들어 물자를 모으세요.\n• 건축 → 모닥불(요리), 나무 침대, 벽과 문으로 잠잘 곳을 지으세요.\n• 명령 → 벌목으로 목재를, 구역 → 경작지로 감자를 심으세요.\n• 서재를 지어 연구를 시작하세요.\n\n` +
-      `겨울은 혹독하고, 숲에는 고블린이 삽니다. 대봉화탑을 세워 10일을 버티면 왕국이 이 땅을 영지로 인정합니다.`,
+      `겨울은 혹독하고, 숲에는 고블린이 삽니다. 대봉화탑을 세워 10일을 버티면 제국이 이 땅을 영지로 인정합니다.`,
   });
   return S;
 };
@@ -123,6 +123,7 @@ G.simTick = function () {
   }
   G.tickProjectiles();
   G.tickTurrets();
+  for (const f of G.TICK_HOOKS) f();
   if (S.tick % 60 === 0) for (const p of S.pawns) if (p.fac === 'col' && !p.dead) G.tickMood(p);
   if (S.tick % G.TPH === 0) G.hourly();
   if (S.pawns.some(p => p.dead)) S.pawns = S.pawns.filter(p => !p.dead);
@@ -140,6 +141,7 @@ G.hourly = function () {
   }
   let corpses = 0; for (const it of S.items.values()) if (it.t === 'corpse' && it.fac === 'col') corpses += 2; else if (it.t === 'corpse') corpses++;
   C.corpses = corpses;
+  for (const f of G.HOUR_HOOKS) f();
   G.tickLords();
   G.tickStory();
   // 무리를 잃은 쓰러진 적은 숨을 거둔다
@@ -160,16 +162,18 @@ G.hourly = function () {
 
 /* ───────────── 날씨 ───────────── */
 G.WEATHER = {
-  clear: { name: '맑음' }, rain: { name: '비' }, storm: { name: '폭풍우' }, fog: { name: '안개' }, snow: { name: '눈' },
+  clear: { name: '맑음' }, rain: { name: '비' }, storm: { name: '폭풍우' }, fog: { name: '안개' }, snow: { name: '눈' }, drystorm: { name: '마른 뇌우' },
 };
+const rfOf = S => S.rainF || 1;
 G.tickWeather = function () {
   const S = G.S, w = S.weather, out = G.outTemp();
   if (S.tick >= w.until) {
     const s = G.season();
     const tbl = [[['clear', 5], ['rain', 3], ['fog', 1], ['storm', 1]], [['clear', 6], ['rain', 2], ['storm', 1.5], ['fog', 0.5]],
-      [['clear', 4], ['rain', 3.5], ['fog', 1.5], ['storm', 1]], [['clear', 4.5], ['snow', 4.5], ['fog', 1]]][s];
+      [['clear', 4], ['rain', 3.5], ['fog', 1.5], ['storm', 1]], [['clear', 4.5], ['snow', 4.5], ['fog', 1]]][s].slice();
+    if (s === 1) tbl.push(['drystorm', 0.7 / rfOf(S)]);
     const rf = S.rainF || 1;
-    let k = G.wpick(tbl, x => x[0] === 'clear' ? x[1] / Math.sqrt(rf) : x[0] === 'fog' ? x[1] : x[1] * rf)[0];
+    let k = G.wpick(tbl, x => x[0] === 'clear' ? x[1] / Math.sqrt(rf) : x[0] === 'fog' || x[0] === 'drystorm' ? x[1] : x[1] * rf)[0];
     if (k === 'snow' && out > 2) k = 'rain';
     if (k === 'rain' && out < -1) k = 'snow';
     w.k = k; w.until = S.tick + G.TPH * G.ri(4, 20);
@@ -211,7 +215,7 @@ G.tickStory = function () {
     G.letter({ title: '겨울이 다가온다', kind: 'warn', text: '사흘 뒤면 겨울입니다. 작물은 서리에 죽고, 바깥은 영하로 떨어집니다.\n• 식량을 비축하세요(동굴 저장고는 음식이 덜 상합니다).\n• 벽난로가 있는 방, 모피 외투를 준비하세요.' });
   }
 };
-const THREATS = [
+const THREATS = G.THREATS = [
   { k: 'raid', w: 6, day: 0 }, { k: 'siege', w: 0.8, day: 20, pts: 260 },
   { k: 'undead', w: 1.1, day: 14 }, { k: 'wolves', w: 1, day: 6 }, { k: 'troll', w: 0.7, day: 16, pts: 170 },
   { k: 'wyrm', w: 0.5, day: 30, pts: 650 }, { k: 'plague', w: 0.5, day: 8 },
@@ -222,6 +226,7 @@ G.fireThreat = function (force) {
   const t = force ? THREATS.find(x => x.k === force) : G.wpick(cand, x => x.w);
   if (!t) return;
   S.story.threats++; S.story.last[t.k] = S.tick;
+  if (G.THREAT_FN && G.THREAT_FN[t.k]) return G.THREAT_FN[t.k](pts);
   if (t.k === 'plague') return G.evPlague();
   if (t.k === 'undead') return G.evEclipse(pts);
   if (t.k === 'wolves') return G.evPack(pts);
@@ -241,7 +246,7 @@ G.factionRaid = function (pts, siege) {
 };
 const RAID_POOL = {
   goblin: { name: '고블린 약탈대', kinds: [['goblin', 1]], text: '숲에서 고블린 무리가 나타났습니다. 마을의 식량과 쇠붙이를 노립니다.' },
-  bandit: { name: '산적 떼', kinds: [['bandit', 3], ['goblin', 1]], text: '왕국에서 쫓겨난 산적들이 변경으로 흘러들었습니다. 무장한 그들은 자비가 없습니다.' },
+  bandit: { name: '산적 떼', kinds: [['bandit', 3], ['goblin', 1]], text: '제국에서 쫓겨난 산적들이 변경으로 흘러들었습니다. 무장한 그들은 자비가 없습니다.' },
   orc: { name: '오크 전투대', kinds: [['orc', 3], ['goblin', 2]], text: '북쪽 고원의 오크 전투대가 북을 울리며 다가옵니다. 도끼와 쇠뇌로 무장했습니다.' },
   dwarf: { name: '난쟁이 전사단', kinds: [['dwarf', 1]], text: '원한을 품은 난쟁이 씨족이 도끼와 석궁을 들고 내려왔습니다. 단단한 갑옷을 입었습니다.' },
   elf: { name: '엘프 궁수대', kinds: [['elf', 1]], text: '숲엘프 궁수들이 소리 없이 다가옵니다. 멀리서 정확하게 쏩니다.' },
@@ -304,7 +309,7 @@ G.evPlague = function () {
   G.letter({ title: '역병', kind: 'danger', text: `${vic.map(p => p.name.split(' ')[0]).join(', ')}이(가) 역병에 걸렸습니다.\n침대에서 쉬며 하루에 한 번씩 치료를 받아야 합니다. 면역이 생기기 전에 병이 깊어지면 죽습니다.` });
 };
 
-const MINOR = [
+const MINOR = G.MINOR = [
   { k: 'trader', w: 2.2, cd: 4 }, { k: 'wanderer', w: 0.8, cd: 6 }, { k: 'refugee', w: 0.5, day: 5, cd: 8 },
   { k: 'coldsnap', w: 1, seasons: [2, 3], cd: 8 }, { k: 'heatwave', w: 1, seasons: [1], cd: 8 }, { k: 'blight', w: 0.6, cd: 8 },
   { k: 'manastorm', w: 0.5, cd: 6 }, { k: 'starfall', w: 0.5, cd: 6 }, { k: 'herd', w: 0.6, cd: 4 }, { k: 'bard', w: 0.5, cd: 6 },
@@ -606,11 +611,11 @@ G.doTrade = function (deal) {
 G.lightBeacon = function (b) {
   const S = G.S; if (S.beacon && S.beacon.lit) return;
   S.beacon = { lit: true, b: b.id, start: S.tick, end: S.tick + G.DAY * 10, wave: 0, next: S.tick + G.DAY * 1.2 };
-  G.letter({ title: '대봉화가 타오른다', kind: 'warn', danger: true, text: '봉화가 하늘을 찌릅니다. 왕국의 기사단이 열흘 뒤 도착할 것입니다.\n하지만 불빛은 변경의 모든 적도 불러들입니다. 탑이 무너지면 실패합니다. 버티세요!' });
+  G.letter({ title: '대봉화가 타오른다', kind: 'warn', danger: true, text: '봉화가 하늘을 찌릅니다. 제국의 기사단이 열흘 뒤 도착할 것입니다.\n하지만 불빛은 변경의 모든 적도 불러들입니다. 탑이 무너지면 실패합니다. 버티세요!' });
 };
 G.beaconLost = function () {
   const S = G.S; S.beacon = null;
-  G.letter({ title: '봉화가 꺼졌다', kind: 'bad', text: '대봉화탑이 무너졌습니다. 왕국의 기사단은 오지 않습니다. 다시 세워 불을 붙여야 합니다.' });
+  G.letter({ title: '봉화가 꺼졌다', kind: 'bad', text: '대봉화탑이 무너졌습니다. 제국의 기사단은 오지 않습니다. 다시 세워 불을 붙여야 합니다.' });
 };
 G.tickBeacon = function () {
   const S = G.S, B = S.beacon;
@@ -623,7 +628,7 @@ G.tickBeacon = function () {
   if (S.tick >= B.end && !S.over) {
     S.over = 'won'; B.lit = false;
     const cs = G.colonists();
-    G.letter({ title: '왕국의 깃발', kind: 'good', end: true, text: `열흘 밤낮을 버텨 낸 끝에, 왕국 기사단의 깃발이 언덕 너머로 나타났습니다.\n\n${S.name}은(는) 이제 왕국이 인정한 영지입니다. ${cs.map(p => p.name.split(' ')[0]).join(', ')} — 변경의 불씨를 지켜 낸 이름들입니다.\n\n개척 ${G.day()}일, 물리친 적 ${S.stats.kills}, 잃은 동료 ${S.stats.dead}.\n(계속 마을을 가꿀 수 있습니다.)` });
+    G.letter({ title: '제국의 깃발', kind: 'good', end: true, text: `열흘 밤낮을 버텨 낸 끝에, 제국 기사단의 깃발이 언덕 너머로 나타났습니다.\n\n${S.name}은(는) 이제 제국이 인정한 영지입니다. ${cs.map(p => p.name.split(' ')[0]).join(', ')} — 변경의 불씨를 지켜 낸 이름들입니다.\n\n개척 ${G.day()}일, 물리친 적 ${S.stats.kills}, 잃은 동료 ${S.stats.dead}.\n(계속 마을을 가꿀 수 있습니다.)` });
   }
 };
 })();

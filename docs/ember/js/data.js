@@ -132,7 +132,7 @@ G.BLD = {
   boardgame: { name: '전략판 탁자', cat: 'joy', cost: { wood: 45 }, work: 220, hp: 90, joy: '전략판 놀이', joyRate: 1.25, desc: '여가 활동.' },
   shrine: { name: '달의 성소', cat: 'joy', cost: { stone: 40, silver: 10 }, work: 400, hp: 200, joy: '기도', joyRate: 1.35, thought: 'prayed', light: 2, req: 'devotion', desc: '기도하면 마음이 편안해진다.' },
   grave: { name: '무덤', cat: 'misc', cost: {}, work: 220, hp: 100, grave: true, desc: '시체 한 구를 묻는다. 묻지 않은 시체는 정착민의 기분을 해친다.' },
-  beacon: { name: '대봉화탑', cat: 'misc', cost: { stone: 300, iron: 120, mana: 30, gold: 600 }, work: 5000, hp: 2400, block: true, beacon: true, light: 9, req: 'charter', desc: '불을 붙이면 왕국에 신호가 간다. 10일 동안 버티면 승리.' },
+  beacon: { name: '대봉화탑', cat: 'misc', cost: { stone: 300, iron: 120, mana: 30, gold: 600 }, work: 5000, hp: 2400, block: true, beacon: true, light: 9, req: 'charter', desc: '불을 붙이면 제국에 신호가 간다. 10일 동안 버티면 승리.' },
 };
 
 /* ── 제작법 ── wt: 작업 종류, out: 결과물 */
@@ -183,7 +183,7 @@ G.RESEARCH = {
   manabloom: { name: '마력꽃 재배', cost: 3000, req: ['arcane1'], arc: true, desc: '마력꽃(마력 결정 수확)' },
   wards: { name: '수호 결계', cost: 4200, req: ['arcane1'], arc: true, desc: '수호석' },
   fire: { name: '화염 마법', cost: 4600, req: ['arcane1'], arc: true, desc: '화염 지팡이' },
-  charter: { name: '왕국 칙허장', cost: 9000, req: ['fortify', 'plate', 'wards'], desc: '대봉화탑 — 승리로 가는 길' },
+  charter: { name: '제국 칙허장', cost: 9000, req: ['fortify', 'plate', 'wards'], desc: '대봉화탑 — 승리로 가는 길' },
 };
 
 /* ── 기술·작업 ── */

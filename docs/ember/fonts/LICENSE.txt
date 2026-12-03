@@ -1,0 +1,11 @@
+EmberGlyph — 아이콘용 흑백 문양 글꼴 (tools/ember_glyphs.py 로 생성)
+
+glyph-a.woff2
+  DejaVu Sans 의 부분집합. DejaVu 의 변경분은 공개 저작물(public domain)이며, 바탕인 Bitstream Vera 글꼴은
+  Bitstream Vera Fonts License 를 따른다. 그 라이선스에 따라 바꾼 글꼴의 이름에 "Bitstream"·"Vera"·"DejaVu" 를 쓰지 않았다.
+  https://dejavu-fonts.github.io/License.html
+
+glyph-b.woff2
+  GNU FreeFont(FreeSerif)의 부분집합. GNU GPL v3 이상 + 글꼴 예외(font exception)를 따른다.
+  글꼴 예외에 따라 이 글꼴을 문서·웹 페이지에 넣어 쓰는 것은 그 문서를 GPL 로 묶지 않는다.
+  원본: https://www.gnu.org/software/freefont/
