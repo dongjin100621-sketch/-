@@ -4,7 +4,7 @@
 const G = globalThis.G;
 const $ = s => document.querySelector(s);
 const esc = G.esc;
-const UI = G.UI = { HELP_X: [], TOOLS: {}, TILE_INFO: [], ALERTS: [], PTABS: [], NEEDS: [], WTABS: [], ZONE_X: [], BILL_X: [], BLD_INFO: [], ITEM_INFO: [], overlay: null, sel: [], tool: null, sub: null, speed: 1, paused: false, zoneView: false, ptab: 'state', hover: -1, drag: null, letterQ: [], autoPause: true, msgs: [] };
+const UI = G.UI = { HELP_X: [], BAR_X: [], TOOLS: {}, TILE_INFO: [], ALERTS: [], PTABS: [], NEEDS: [], WTABS: [], ZONE_X: [], BILL_X: [], BLD_INFO: [], ITEM_INFO: [], overlay: null, sel: [], tool: null, sub: null, speed: 1, paused: false, zoneView: false, ptab: 'state', hover: -1, drag: null, letterQ: [], autoPause: true, msgs: [] };
 
 /* ───────────── DOM 조각 고치기(바뀐 곳만) ───────────── */
 function patch(el, html) {
@@ -196,7 +196,7 @@ function toolBar() {
   const btn = (a, v, label, on) => `<button class="tb ${on ? 'on' : ''}" data-a="${a}" data-v="${v}">${label}</button>`;
   let h = btn('tab', 'build', '🔨<span>건축</span>', UI.sub === 'build') + btn('tab', 'orders', '🪓<span>명령</span>', UI.sub === 'orders') + btn('tab', 'zones', '▦<span>구역</span>', UI.sub === 'zones') +
     btn('tab', 'work', '📋<span>작업</span>', UI.modalKind === 'work') + btn('tab', 'research', '📜<span>연구</span>', UI.modalKind === 'research') +
-    btn('tab', 'world', '🌍<span>세계</span>', UI.modalKind === 'world') + btn('tab', 'colony', '👥<span>마을</span>', UI.modalKind === 'colony') + btn('tab', 'log', '🗒<span>기록</span>', UI.modalKind === 'log');
+    btn('tab', 'world', '🌍<span>세계</span>', UI.modalKind === 'world') + btn('tab', 'colony', '👥<span>마을</span>', UI.modalKind === 'colony') + btn('tab', 'log', '🗒<span>기록</span>', UI.modalKind === 'log') + UI.BAR_X.filter(b => !b.show || b.show()).map(b => btn('tab', b.k, `${b.icon}<span>${b.name}</span>`, UI.modalKind === b.k)).join('');
   if (S.trader) h += btn('tab', 'trade', '⚖️<span>교역</span>', UI.modalKind === 'trade');
   if (selCols.length) { const all = selCols.every(p => p.drafted); h += btn('draft', '', `⚔️<span>${all ? '해제' : '징집'}</span>`, all); }
   patch($('#bar'), h);
@@ -538,7 +538,7 @@ function titleScreen() {
     ${has ? '<div class="row c"><button class="btn primary big" data-a="continue">이어하기</button></div>' : ''}
     <h3>새 개척</h3>
     <div class="opts"><label>마을 이름 <input id="tname" value="${esc(st.name)}" maxlength="12"></label>
-    <label>난이도 <select id="tdiff"><option value="peace" ${st.diff === 'peace' ? 'selected' : ''}>평화 — 습격이 드물고 약함</option><option value="normal" ${st.diff === 'normal' ? 'selected' : ''}>보통</option><option value="harsh" ${st.diff === 'harsh' ? 'selected' : ''}>혹독 — 잦은 습격, 더 추운 겨울</option></select></label>${G.tellerSelect ? G.tellerSelect(st) : ''}
+    <label>난이도 <select id="tdiff"><option value="peace" ${st.diff === 'peace' ? 'selected' : ''}>평화 — 습격이 드물고 약함</option><option value="normal" ${st.diff === 'normal' ? 'selected' : ''}>보통</option><option value="harsh" ${st.diff === 'harsh' ? 'selected' : ''}>혹독 — 잦은 습격, 더 추운 겨울</option></select></label>${G.tellerSelect ? G.tellerSelect(st) : ''}${(G.SETUP_X || []).map(f => f.html(st)).join('')}
     <label>땅 크기 <select id="tsize"><option value="80" ${st.size === 80 ? 'selected' : ''}>작게 80×80</option><option value="100" ${st.size === 100 ? 'selected' : ''}>보통 100×100</option><option value="120" ${st.size === 120 ? 'selected' : ''}>크게 120×120</option></select></label>
     <label>지도 씨앗 <input id="tseed" value="${st.seed}" inputmode="numeric"></label></div>
     <h3>개척민 셋</h3><div class="ccards">${st.cols.map(card).join('')}</div>
@@ -548,7 +548,7 @@ function titleScreen() {
 UI.title = titleScreen;
 function readSetup() {
   const st = UI.setup;
-  st.name = ($('#tname') || {}).value || st.name; st.diff = ($('#tdiff') || {}).value || st.diff; if ($('#tteller')) st.teller = $('#tteller').value;
+  st.name = ($('#tname') || {}).value || st.name; st.diff = ($('#tdiff') || {}).value || st.diff; if ($('#tteller')) st.teller = $('#tteller').value; for (const f of G.SETUP_X || []) f.read(st, $);
   st.size = +(($('#tsize') || {}).value || st.size); st.seed = (+(($('#tseed') || {}).value) >>> 0) || st.seed;
 }
 
@@ -566,7 +566,8 @@ UI.refresh = function (force) {
 function refreshModal() {
   const box = document.querySelector('#modal .mbox .mc'); if (!box) return;
   const k = UI.modalKind;
-  const html = k === 'work' ? workModal() : k === 'research' ? researchModal() : k === 'trade' ? tradeModal() : k === 'colony' ? colonyModal() : k === 'log' ? logModal() : null;
+  const X = UI.BAR_X.find(b => b.k === k);
+  const html = k === 'work' ? workModal() : k === 'research' ? researchModal() : k === 'trade' ? tradeModal() : k === 'colony' ? colonyModal() : k === 'log' ? logModal() : X ? X.fn() : null;
   if (html != null) patch(box, html);
   for (const cv of document.querySelectorAll('#modal canvas[data-ic]')) { if (cv.dataset.done) continue; cv.dataset.done = 1; cv.getContext('2d').drawImage(G.R.spr['i_' + cv.dataset.ic], -2, -3, 24, 24); }
 }
@@ -590,10 +591,11 @@ const ACT = {
   tab: v => {
     if (['build', 'orders', 'zones'].includes(v)) { UI.sub = UI.sub === v ? null : v; if (v === 'build' && !UI.bcat) UI.bcat = 'struct'; if (UI.sub !== v) UI.tool = null; UI.refresh(true); return; }
     if (UI.modalKind === v) { closeModal(); return; }
-    const f = { work: workModal, research: researchModal, trade: tradeModal, colony: colonyModal, log: logModal }[v];
+    const X = UI.BAR_X.find(b => b.k === v);
+    const f = { work: workModal, research: researchModal, trade: tradeModal, colony: colonyModal, log: logModal }[v] || (X && X.fn);
     if (v === 'trade') UI.deal = {};
     if (v === 'world') { UI.openWorld(); UI.refresh(true); return; }
-    if (f) openKind(v, f(), v === 'work' || v === 'trade' || v === 'research' ? 'wide' : '');
+    if (f) openKind(v, f(), v === 'work' || v === 'trade' || v === 'research' || (X && X.wide) ? 'wide' : '');
     UI.refresh(true);
   },
   bcat: v => { UI.bcat = v; UI.refresh(true); },
@@ -648,7 +650,7 @@ const ACT = {
   autopause: (v, ev, el) => { UI.autoPause = el.checked; try { localStorage.setItem('ember-autopause', el.checked ? '1' : '0'); } catch (e) {} },
   newgame: () => { closeModal(); UI.setup = null; G.stopGame(); titleScreen(); },
   reroll: v => { readSetup(); UI.setup.cols[+v] = G.rollColonist(Math.random, UI.setup.cols.filter((c, k) => k !== +v).map(c => c.name)); titleScreen(); },
-  start: () => { readSetup(); const st = UI.setup; G.newGame({ seed: st.seed, size: st.size, diff: st.diff, teller: st.teller, name: st.name, colonists: st.cols }); UI.setup = null; G.startHud(); },
+  start: () => { readSetup(); const st = UI.setup; G.newGame(Object.assign({ seed: st.seed, size: st.size, diff: st.diff, teller: st.teller, name: st.name, colonists: st.cols }, st.x || {})); UI.setup = null; G.startHud(); },
   continue: () => { if (G.loadGame()) G.startHud(); },
 };
 UI.ACT = ACT; UI.modal = modal; UI.openKind = openKind; UI.refreshModal = refreshModal; UI.barH = barH;
