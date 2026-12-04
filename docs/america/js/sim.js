@@ -277,9 +277,11 @@ function addBuilding(S, o, t, r, n, instant) {
   if (instant) { b.lv += n; b.book = (b.book || 0) + n * BT[t].pm[b.pm].capex * (isOv(r) ? OV[r.slice(3)].cost : regionCostMul(r, yearF(S))); }
   return b;
 }
+// 기술을 일찍 연구했으면 그 생산 방식도 최대 TECH_AHEAD년 일찍 쓸 수 있다(플레이어만: AI는 연도에 맞춰 기술을 얻는다)
+function earlyTech(C, tech, y, yf) { return !!(tech && C && !C.ai && C.techs[tech] != null && typeof TECH_AHEAD === 'number' && yf >= y - TECH_AHEAD); }
 function pmAvail(S, C, t, i, r) {
   const pm = BT[t].pm[i]; const yf = yearF(S);
-  if (pm.y > yf) return false;
+  if (pm.y > yf && !earlyTech(C, pm.tech, pm.y, yf)) return false;
   if (pm.tech && !(C && (C.techs[pm.tech] || C.state))) return false;
   if (pm.pv && C && !C.state && yf < pm.pv && !(C.privSteel)) return false;
   if (pm.coast && r && !isOv(r) && !DG[r].c) return false;
@@ -471,8 +473,10 @@ function shareOf(S, o, g) {
 function techBlock(S, C, id) {
   const T = TK[id];
   if (C.techs[id]) return '이미 보유';
-  if (yearF(S) < T.y) return `${T.y}년부터 연구할 수 있습니다`;
-  if (T.req && !C.techs[T.req]) return `먼저 "${TK[T.req].n}"이(가) 필요합니다`;
+  const ahead = typeof TECH_AHEAD === 'number' ? TECH_AHEAD : 0;
+  if (yearF(S) < T.y - ahead) return `${T.y - ahead}년부터 연구할 수 있습니다(연구 가능 ${T.y}년, ${ahead}년까지 앞당길 수 있음)`;
+  const miss = (T.reqs || (T.req ? [T.req] : [])).filter(r => C.techs[r] == null);
+  if (miss.length) return `먼저 ${miss.map(r => '"' + TK[r].n + '"').join(', ')}이(가) 필요합니다`;
   return null;
 }
 function techCost(S, C, id) { // AI가 이미 가진 기술은 싸진다(기술 확산)
@@ -480,6 +484,7 @@ function techCost(S, C, id) { // AI가 이미 가진 기술은 싸진다(기술 
   let c = T.cost;
   if (yf >= T.ai) c *= 0.5;
   if (yf >= T.ai + 5) c *= 0.5;
+  if (yf < T.y && typeof TECH_AHEAD_COST === 'number') c *= 1 + TECH_AHEAD_COST * (T.y - yf); // 시대를 앞선 연구는 비싸다
   return c;
 }
 
@@ -535,7 +540,7 @@ function throughput(S, b, C, fx) {
 function spmAvail(S, C, key, i, t) {
   const G = SPM[key], o = G.opts[i]; if (!o) return false;
   if (!G.cats.includes(GD[BT[t].g].c)) return i === 0;
-  if (o.y > yearF(S)) return false;
+  if (o.y > yearF(S) && !earlyTech(C, o.tech, o.y, yearF(S))) return false;
   if (o.tech && !(C && (C.techs[o.tech] || C.state))) return false;
   return true;
 }
@@ -780,6 +785,7 @@ function companyMonth(S, C) {
   const lvAll = totalLevels(S, C.id);
   C.ohRate = 0.025 + 0.012 * Math.max(0, Math.log2(Math.max(1, lvAll) / 40));
   F.overhead = F.rev * C.ohRate * (1 + (fx.overhead || 0)) * (C.holding ? 0.85 : 1) + (C.net && typeof netUpkeep === 'function' ? F.rev * netUpkeep(C) : 0) + (!C.ai && typeof exCost === 'function' ? exCost(S, C) : 0);
+  if (!C.ai && !C.rnd.tgt && C.rnd.q && C.rnd.q.length && typeof techQueueNext === 'function') C.rnd.tgt = techQueueNext(S, C); // 대기열에서 이제 연구할 수 있게 된 기술
   F.rnd = C.ai || !C.rnd.tgt ? 0 : F.rev * C.rnd.pct / 100;
   F.donate = F.rev * C.donate / 100;
   F.polf = F.rev * C.polf / 100;
@@ -798,9 +804,9 @@ function companyMonth(S, C) {
     if (typeof traitRnd === 'function') eff += traitRnd(C.hq, N.yf);
     C.rnd.prog += F.rnd * eff;
     const T = TK[C.rnd.tgt];
-    if (techBlock(S, C, T.id)) { C.rnd.tgt = null; }
+    if (techBlock(S, C, T.id)) { C.rnd.tgt = typeof techQueueNext === 'function' ? techQueueNext(S, C) : null; }
     else if (C.rnd.prog >= techCost(S, C, T.id)) {
-      C.rnd.prog -= techCost(S, C, T.id); C.techs[T.id] = S.t; C.rnd.tgt = null;
+      C.rnd.prog -= techCost(S, C, T.id); C.techs[T.id] = S.t; C.rnd.tgt = typeof techQueueNext === 'function' ? techQueueNext(S, C) : null;
       logMsg(S, 'biz', `연구 완료: ${T.n} — ${T.d}`, 1);
       if (T.fx && T.fx.opinion) C.opinion += T.fx.opinion;
     }
