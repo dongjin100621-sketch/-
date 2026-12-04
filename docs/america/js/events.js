@@ -270,7 +270,8 @@ const SPECIAL = {
       const P = P_(S); const out = [];
       if (bookOf(S, P) * 0.15 > Math.max(10, -P.cash)) out.push({t: '대규모 구조 조정', d: '자산 30%를 장부가 50%에 매각, 여론 −8', fx: (S, P) => { const got = sellShare(S, P, 0.3, 0.5); P.distress = 0; P.opinion -= 8; logMsg(S, 'warn', `구조 조정으로 ${fmtMoney(got)}을(를) 마련했습니다.`); }});
       if (P.gov >= 45) out.push({t: '정부에 구제 금융을 요청한다', d: '정책 대출로 빚 일부 전환, 창업 가문 지분 −30%, 정부 관계 −20', fx: (S, P) => { const v = Math.max(-P.cash, 0) + revOf(P) * 3; P.policy += v; P.policyR = Math.max(5, S.nat.rate - 2); P.cash += v; P.family *= 0.7; P.gov -= 20; P.distress = 0; }});
-      out.push({t: '부도를 받아들인다', d: '게임 끝', fx: (S, P) => { S.over = {why: 'bankrupt'}; P.alive = false; rankAll(S); }});
+      if (S.me && S.me.mode === 'person') out.push({t: '회사를 청산한다', d: '공장은 다른 기업에 넘어가고 지분은 사라짐. 개인 재산은 남음(유한 책임)', fx: (S) => { liquidateP(S); rankAll(S); }});
+      else out.push({t: '부도를 받아들인다', d: '게임 끝', fx: (S, P) => { S.over = {why: 'bankrupt'}; P.alive = false; rankAll(S); }});
       return out;
     }},
   auction: {
@@ -334,7 +335,7 @@ function runEvents(S) {
     S.evDone[e.id] = 1;
     if (e.on) e.on(S);
     logMsg(S, 'hist', `${y}년 ${m}월 ${e.title}`);
-    if (e.choices && (!e.cond || e.cond(S))) S.queue.push({id: e.id});
+    if (e.choices && P_(S).alive && (!e.cond || e.cond(S))) S.queue.push({id: e.id});
   });
   const P = P_(S);
   if (!P.alive) return;

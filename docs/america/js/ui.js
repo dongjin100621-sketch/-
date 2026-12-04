@@ -18,28 +18,30 @@ function coName(C) { return C.state ? '공기업' : C.n; }
 function coDot(C) { return `<i class="dot" style="background:${C.color}"></i>`; }
 
 const TABS = [
-  ['group', '회사'], ['region', '지역'], ['biz', '사업'], ['market', '시장'], ['finance', '재무'],
+  ['me', '개인'], ['stock', '증권'], ['group', '회사'], ['region', '지역'], ['biz', '사업'], ['market', '시장'], ['finance', '재무'],
   ['gov', '정부'], ['trade', '무역'], ['world', '세계'], ['pop', '인구'], ['deal', '수주'], ['tech', '연구'], ['rank', '순위'], ['log', '기록']
 ];
-const MODES = [['mine', '우리 공장'], ['owner', '기업 판도'], ['invest', '투자 지도'], ['pop', '밀도'], ['unemp', '실업'], ['wage', '임금'], ['infra', '기반 시설'], ['cx', '산업 단지']];
+const MODES = [['mine', '우리 공장'], ['owner', '기업 판도'], ['invest', '투자 지도'], ['pop', '밀도'], ['unemp', '실업'], ['wage', '임금'], ['infra', '기반 시설'], ['cx', '산업 단지'], ['land', '땅값']];
 
 /* ── 상단 막대 ─────────────────────────── */
 function renderTop() {
   const S = Game.S, P = S.cos.p;
   const F = P.f || {};
   const dr = debtOf(P) / Math.max(1, equityOf(S, P));
+  const pTop = typeof personTopHTML === 'function' ? personTopHTML(S) : '';
+  const coTop = P.unfounded ? `<span title="회사를 세우면 회사 지표가 나옵니다"><em>회사</em><b class="dim">없음</b></span>` : `
+      <span title="회사 현금"><em>${S.me ? '회사 현금' : '현금'}</em><b class="${P.cash < 0 ? 'bad' : ''}">${money(P.cash)}</b></span>
+      <span title="한 달 순이익"><em>순익/월</em><b class="${cls(F.net || 0)}">${money(F.net || 0)}</b></span>
+      <span title="부채(부채 비율)"><em>부채</em><b class="${dr > 4 ? 'bad' : dr > 2.5 ? 'warn' : ''}">${money(debtOf(P))}</b></span>
+      <span title="영향력 — 사업 인가·독점·브랜드에 쓴다"><em>영향력</em><b class="violet">${Math.floor(P.infl)}</b></span>
+      <span title="번영도(빅토리아 3의 회사 번영도)"><em>번영도</em><b class="${P.prosper >= 70 ? 'gold' : P.prosper < 20 ? 'bad' : ''}">${Math.round(P.prosper)}</b></span>
+      <span title="기업 순위(자산 총액)"><em>순위</em><b>${P.rank || '-'}위</b></span>`;
   $('#top').innerHTML = `
     <div class="t-date"><b>${START_YEAR + Math.floor(S.t / 12)}</b>년 <b>${S.t % 12 + 1}</b>월 <b class="t-day">${S.d || 1}</b>일</div>
     <div class="t-speed" role="group" aria-label="속도">
       ${['정지', '1×', '2×', '5×', '25×'].map((s, i) => `<button data-a="speed" data-v="${i}" class="${Game.speed === i ? 'on' : ''}" title="${i ? ['', '하루 0.2초', '하루 0.1초', '하루 0.04초', '하루 0.008초'][i] : '멈춤'} (${i === 0 ? 'Space' : i})">${s}</button>`).join('')}
     </div>
-    <div class="t-stats">
-      <span title="현금"><em>현금</em><b class="${P.cash < 0 ? 'bad' : ''}">${money(P.cash)}</b></span>
-      <span title="한 달 순이익"><em>순익/월</em><b class="${cls(F.net || 0)}">${money(F.net || 0)}</b></span>
-      <span title="부채(부채 비율)"><em>부채</em><b class="${dr > 4 ? 'bad' : dr > 2.5 ? 'warn' : ''}">${money(debtOf(P))}</b></span>
-      <span title="영향력 — 사업 인가·독점·브랜드에 쓴다"><em>영향력</em><b class="violet">${Math.floor(P.infl)}</b></span>
-      <span title="번영도(빅토리아 3의 회사 번영도)"><em>번영도</em><b class="${P.prosper >= 70 ? 'gold' : P.prosper < 20 ? 'bad' : ''}">${Math.round(P.prosper)}</b></span>
-      <span title="기업 순위(자산 총액)"><em>순위</em><b>${P.rank || '-'}위</b></span>
+    <div class="t-stats">${pTop}${coTop}
     </div>
     <button class="t-menu" data-a="menu" aria-label="메뉴">메뉴</button>`;
 }
@@ -85,6 +87,7 @@ function paintMap() {
         const now = complexesOf(r, yf).length, later = CX_ALL.some(c => (c.r === r || c.r === DG[r].u) && c.y > yf);
         return {fill: now ? lerpColor([112, 96, 196], [184, 152, 255], Math.min(1, now / 2)) : lerpColor(LAND, LAND, 0), hatch: !now && later};
       }
+      case 'land': { if (!S.me) break; const v = landColor(S, r); return {fill: lerpColor(LAND_D, [246, 204, 100], (v + 1.6) / 1.6)}; }
       case 'invest': {
         if (!UI.bt) return {fill: lerpColor(LAND, LAND, 0)};
         if (inv[r] == null) return {fill: 'rgb(26,44,70)', hatch: true};
@@ -113,7 +116,7 @@ function regionTip(r, lv, inv, level) {
   return s;
 }
 function legendHTML() {
-  const L = {mine: '금색이 짙을수록 우리 공장이 많음 · 본사 표식', owner: '가장 많은 공장을 가진 기업의 색', invest: UI.bt ? `${BT[UI.bt].n} 1단계 예상 연 수익률(초록 ≥10%)` : '지역 탭에서 업종의 "투자 지도"를 누르세요', pop: '인구 밀도', unemp: '주 실업률(빨강 = 전국보다 높음, 초록 = 낮음)', wage: '임금 수준(일손이 모자라면 오름)', infra: '기반 시설(도로·항만·철도)', cx: '보라 = 지정된 산업 단지, 빗금 = 나중에 지정'};
+  const L = {mine: '금색이 짙을수록 우리 공장이 많음 · 본사 표식', owner: '가장 많은 공장을 가진 기업의 색', invest: UI.bt ? `${BT[UI.bt].n} 1단계 예상 연 수익률(초록 ≥10%)` : '지역 탭에서 업종의 "투자 지도"를 누르세요', pop: '인구 밀도', unemp: '주 실업률(빨강 = 전국보다 높음, 초록 = 낮음)', wage: '임금 수준(일손이 모자라면 오름)', infra: '기반 시설(도로·항만·철도)', cx: '보라 = 지정된 산업 단지, 빗금 = 나중에 지정', land: '상업용 건물 값(도시권별, 밝을수록 비쌈) — 지역 탭에서 부동산을 사고팝니다'};
   return `<span>${L[UI.mode]}</span>`;
 }
 
@@ -271,6 +274,8 @@ function tabRegion() {
       ${mineT.map(t => { const blk = cxBlock(S, P, r, t), c = cxCost(S, P, r, t); return `<div class="bl"><div><b>${esc(P.n)} ${esc(BT[t].aff)} 단지</b> <span class="small dim">${esc(BT[t].n)}</span><br><span class="small">현금 ${money(c)} · 영향력 40${blk ? ` · <span class="dim">${esc(blk)}</span>` : ''}</span></div>
         <button class="btn sm" data-a="cx" data-v="${t}" ${blk || P.cash < c || P.infl < 40 ? 'disabled' : ''}>조성</button></div>`; }).join('')}</div>`;
   }
+  if (!ov && typeof reCardHTML === 'function') h += reCardHTML(S, r);
+  if (P.unfounded) return h + `<div class="card"><p class="dim">회사를 세우면 이곳에 공장을 지을 수 있습니다(개인 탭).</p></div>`;
   // 짓기
   h += `<div class="card"><h3>투자 <span class="dim small">1단계 예상(공사 중인 물량까지 반영한 가격)</span></h3>
     <p class="small dim">동시 공사 ${queuedLevels(S, 'p')}/${buildCap(S, 'p')}단계</p><div class="build-list">`;
@@ -734,7 +739,11 @@ function renderTabs() {
   $('#modes').innerHTML = MODES.map(([k, n]) => `<button data-a="mode" data-v="${k}" class="${UI.mode === k ? 'on' : ''}">${n}</button>`).join('');
 }
 function renderPanel() {
-  const fn = {group: tabGroup, region: tabRegion, biz: tabBiz, market: tabMarket, finance: tabFinance, gov: tabGov, trade: tabTrade, world: tabWorld, pop: tabPop, deal: tabDeal, tech: tabTech, rank: tabRank, log: tabLog}[UI.tab];
+  const S = Game.S;
+  if (S.cos.p.unfounded && ['group', 'biz', 'finance', 'gov', 'trade', 'deal', 'tech'].includes(UI.tab)) {
+    const view = $('#panel'); UI.charts = {}; view.innerHTML = `<div class="card"><p>아직 회사가 없습니다. 이 탭은 회사를 세운 뒤 쓸 수 있습니다.</p></div>` + foundCardHTML(S); return;
+  }
+  const fn = {me: tabMe, stock: tabStock, group: tabGroup, region: tabRegion, biz: tabBiz, market: tabMarket, finance: tabFinance, gov: tabGov, trade: tabTrade, world: tabWorld, pop: tabPop, deal: tabDeal, tech: tabTech, rank: tabRank, log: tabLog}[UI.tab];
   const view = $('#panel');
   const st = view.scrollTop;
   UI.charts = {};

@@ -225,6 +225,7 @@ function newGame(opt) {
   updateMacro(S);
   const ct = CT[opt.ct || 'trade'];
   const hq = mainSite(opt.hq || ct.hq);
+  const personMode = opt.mode === 'person';
   const P = newCompany(S, {id: 'p', n: opt.name || '애틀랜틱', color: '#f2c14e', ct: ct.id, hq, cash: opt.diff === 'easy' ? 1500 : opt.diff === 'hard' ? 300 : 700});
   P.ch = ct.types.slice();
   P.ceo = {n: opt.founder || personName(S), born: START_YEAR - 36 + Math.floor(rng(S) * 6), f: false, tr: opt.traits || randTraits(S, 2), ab: 3 + Math.floor(rng(S) * 2)};
@@ -246,7 +247,16 @@ function newGame(opt) {
   S.cos.gov = newCompany(S, {id: 'gov', n: '연방 정부', color: '#9aa4a8', ai: true, cash: 1e9});
   S.cos.gov.state = true;
   statePlan(S);
-  S.log.push({t: 0, k: 'hist', m: `${START_YEAR}년 1월. ${P.n} ${ct.n === '토건' ? '건설' : ct.id === 'rail' ? '철도' : '상사'}가 ${regionName(P.hq)}에서 문을 열었습니다.`});
+  if (typeof newMe === 'function') { // 개인(person.js)
+    S.me = newMe(S, {person: P.ceo, heirs: P.heirs, mode: personMode ? 'person' : 'company', goal: opt.goal || (personMode ? 'rich' : 'corp'),
+      cash: personMode ? (opt.diff === 'easy' ? 3000 : opt.diff === 'hard' ? 600 : 1500) : 50});
+    if (personMode) {
+      S.bld = S.bld.filter(b => b.o !== 'p');
+      unfoundedP(S, false);
+      S.log.push({t: 0, k: 'hist', m: `${START_YEAR}년 1월. ${S.me.person.n}이(가) 개인 재산 ${fmtMoney(S.me.cash)}을(를) 들고 ${regionName(hq)}에 왔습니다. 주식·부동산에 투자하거나 회사를 세울 수 있습니다.`});
+    } else S.me.pcost = Math.max(0, equityOf(S, P));
+  }
+  if (!S.me || S.me.mode !== 'person') S.log.push({t: 0, k: 'hist', m: `${START_YEAR}년 1월. ${P.n} ${ct.n === '토건' ? '건설' : ct.id === 'rail' ? '철도' : '상사'}가 ${regionName(P.hq)}에서 문을 열었습니다.`});
   // 시작 가격을 안정시키려 몇 번 시장만 돌린다
   for (let i = 0; i < 6; i++) { produce(S); market(S, true); }
   settle(S); rankAll(S);
@@ -307,6 +317,7 @@ function coFx(S, C) { // 회사에 걸린 효과 합계
   for (const k in C.techs) if (TK[k] && TK[k].fx) add(TK[k].fx);
   if (C.ct && C.prosper >= 70) add(CT[C.ct].fx);
   S.mods.forEach(m => { if (m.co === C.id || (!m.co && !m.reg)) add(m.cfx || {}); });
+  if (C.ex && typeof exFx === 'function') add(exFx(C));
   return fx;
 }
 function buildCost(S, C, t, r, pmI) {
@@ -329,6 +340,7 @@ function policyFor(S, C, t) {
   return POLICY.find(p => yf >= p.from && yf < p.to && p.types.includes(t)) || null;
 }
 function canBuild(S, C, t, r) {
+  if (C.unfounded) return {ok: false, why: '먼저 회사를 세우세요'};
   if (!C.ch.includes(t)) return {ok: false, why: '사업 인가가 없습니다'};
   if (!typeAvail(S, C, t)) return {ok: false, why: '아직 이 업종의 기술이 없습니다'};
   if (!regionOk(S, t, r)) return {ok: false, why: BT[t].coast ? '해안 지역에만 지을 수 있습니다' : BT[t].air ? '공항이 있는 도시권에만 지을 수 있습니다' : BT[t].res ? resName(BT[t].res) + '이(가) 발견된 곳에만 지을 수 있습니다' : '이 거점에는 지을 수 없습니다'};
@@ -767,7 +779,7 @@ function companyMonth(S, C) {
   // 본사 비용: 기업이 커질수록 관리 비용 비율이 오른다(대기업병)
   const lvAll = totalLevels(S, C.id);
   C.ohRate = 0.025 + 0.012 * Math.max(0, Math.log2(Math.max(1, lvAll) / 40));
-  F.overhead = F.rev * C.ohRate * (1 + (fx.overhead || 0)) * (C.holding ? 0.85 : 1) + (C.net && typeof netUpkeep === 'function' ? F.rev * netUpkeep(C) : 0);
+  F.overhead = F.rev * C.ohRate * (1 + (fx.overhead || 0)) * (C.holding ? 0.85 : 1) + (C.net && typeof netUpkeep === 'function' ? F.rev * netUpkeep(C) : 0) + (!C.ai && typeof exCost === 'function' ? exCost(S, C) : 0);
   F.rnd = C.ai || !C.rnd.tgt ? 0 : F.rev * C.rnd.pct / 100;
   F.donate = F.rev * C.donate / 100;
   F.polf = F.rev * C.polf / 100;
@@ -827,14 +839,15 @@ function companyMonth(S, C) {
     if (got > 0 && !C.ai && C.cash >= 0) logMsg(S, 'warn', `현금 부족으로 은행에서 ${fmtMoney(got)}을(를) 빌렸습니다.`);
   } else C.distress = Math.max(0, C.distress - 1);
   // 연말: 배당(인공지능은 남는 현금을 주주에게 돌려준다)
+  if (S.t % 12 === 11) C.divPaid = 0;
   if (S.t % 12 === 11 && C.ai) {
     const yr = C.ttm.reduce((a, b) => a + b, 0);
-    let out = Math.max(0, yr) * 0.3 + Math.max(0, C.cash - Math.max(C.f.rev, 1) * (C.real ? 4 : 10)) * 0.5;
-    if (out > 0) C.cash -= out;
+    let out = Math.max(0, yr) * (C.ctl && C.ctlPay != null ? C.ctlPay : 0.3) + Math.max(0, C.cash - Math.max(C.f.rev, 1) * (C.real ? 4 : 10)) * 0.5;
+    if (out > 0) { C.cash -= out; C.divPaid = out; }
   }
   if (S.t % 12 === 11 && C.payout > 0) {
     const yr = C.ttm.reduce((a, b) => a + b, 0);
-    if (yr > 0 && C.cash > yr * C.payout / 100) { C.cash -= yr * C.payout / 100; C.prosper = Math.min(100, C.prosper + 1); }
+    if (yr > 0 && C.cash > yr * C.payout / 100) { C.cash -= yr * C.payout / 100; C.divPaid = yr * C.payout / 100; C.prosper = Math.min(100, C.prosper + 1); }
   }
 }
 function marketCap(S, C) {
@@ -1025,7 +1038,7 @@ function aiMonth(S, C) {
   // 빚 관리: 목표보다 많으면 갚고, 이자 감당이 어려우면 공장을 판다
   const eq = equityOf(S, C);
   const opYr = Math.max(0, (C.f.op || 0) * 12);
-  const aggE = C.agg * Math.pow(C.hm || 1, 1.5); // 실제 규모 보정(history.js)
+  const aggE = C.agg * Math.pow(C.hm || 1, 1.5) * (C.ctl && C.ctlAgg ? C.ctlAgg : 1); // 실제 규모 보정(history.js)
   const targetDebt = Math.min(Math.max(0, eq) * (0.6 + 1.2 * C.agg) * (S.nat.lev / 4), opYr * (1.5 + 2 * C.agg));
   C.tDebt = targetDebt;
   const reserve = Math.max(10, (C.f.rev || 0) * 0.4);
@@ -1172,7 +1185,10 @@ function acquire(S, C, b, price) {
 function checkBankrupt(S, C) {
   if (C.state || !C.alive) return;
   const eq = equityOf(S, C);
-  if (!C.ai && C.cash < 0 && totalLevels(S, C.id) === 0 && !S.bld.some(b => b.o === C.id && b.q.length)) { if (!S.over) { S.over = {why: 'bankrupt'}; C.alive = false; } return; }
+  if (!C.ai && C.cash < 0 && totalLevels(S, C.id) === 0 && !S.bld.some(b => b.o === C.id && b.q.length)) {
+    if (S.me && S.me.mode === 'person' && typeof liquidateP === 'function') { liquidateP(S, '공장 없이 현금이 바닥났습니다'); return; }
+    if (!S.over) { S.over = {why: 'bankrupt'}; C.alive = false; } return;
+  }
   if (C.distress >= 4 || (C.distress >= 2 && eq < 0)) {
     if (C.ai && C.real && typeof hRestructure === 'function') { if (!C.restr || S.t - C.restr >= 18) { hRestructure(S, C); C.restr = S.t; } else C.distress = 1; } // 실제 기업은 대본에 없는 해체 대신 워크아웃
     else if (C.ai) collapse(S, C);
@@ -1233,7 +1249,7 @@ function monthStep(S) {
   if (yf >= 1911.4 && !S.flags.trustBust) { S.flags.trustBust = 1; Object.values(S.cos).forEach(C => { if (C.mono.length) { logMsg(S, 'hist', `반독점 판결: ${C.n}의 독점(${C.mono.map(t => BT[t].n).join('·')})이 풀렸습니다.`); C.mono = []; } }); }
   // 휴면 AI 깨우기
   Object.values(S.cos).forEach(C => {
-    if (C.dormant && yf >= C.from) {
+    if (C.dormant && C.ai && yf >= C.from) {
       C.dormant = false; C.alive = true; C.infl = 90;
       const a = AI_GROUPS.find(x => x.id === C.id);
       (a.start || []).forEach(([t, n]) => { if (!C.ch.includes(t)) C.ch.push(t); TECHS.forEach(T => { if (yf >= T.ai) C.techs[T.id] = S.t; }); addBuilding(S, C.id, t, bestRegion(S, C, t, true) || C.hq, n, true); });
@@ -1256,6 +1272,7 @@ function monthStep(S) {
   if (typeof finMonth === 'function') finMonth(S);
   if (typeof popMonth === 'function') popMonth(S);
   if (typeof mgMonth === 'function') mgMonth(S);
+  if (typeof personMonth === 'function') personMonth(S); // 개인 재산·증시·부동산(person.js)
   // 공장도 공사도 없이 1년 넘게 버틴 기업은 문을 닫는다
   if (S.t % 12 === 0) Object.values(S.cos).forEach(C => {
     if (!C.ai || C.state || !C.alive || C.dormant) return;
@@ -1325,5 +1342,6 @@ function loadStr(str) {
   if (typeof ZPM !== 'undefined') ZPM = S.pmul || null;
   updateMacro(S); produce(S); market(S, true);
   if (typeof popMonth === 'function' && !S.nat.st) popMonth(S);
+  if (typeof personMigrate === 'function') personMigrate(S);
   return S;
 }
