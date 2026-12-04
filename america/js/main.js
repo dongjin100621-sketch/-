@@ -8,23 +8,27 @@ const HQ_CHOICES = ['ny-manhattan', 'ma-boston', 'pa-philadelphia', 'md-baltimor
 /* ── 시작 화면 ─────────────────────────── */
 function titleScreen() {
   const has = (() => { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } })();
-  const st = {ct: 'trade', hq: 'ny-manhattan', diff: 'normal'};
+  const st = {ct: 'trade', hq: 'ny-manhattan', diff: 'normal', mode: 'person', goal: 'rich'};
   const html = () => `<div class="title">
     <div class="title-art" aria-hidden="true"></div>
     <h1>자본의 대륙</h1><p class="sub">1836 – 2026 · 미국 기업 경영 시뮬레이션</p>
-    <p class="lead">1836년, 운하와 첫 철도가 놓이던 젊은 공화국에서 작은 회사를 세웁니다. 사업 인가를 받아 업종을 늘리고, 런던과 월가에서 돈을 끌어다 공장을 짓고,
-    남북 전쟁과 대공황, 석유 파동과 금융 위기를 넘어 2026년 미국 최대 기업을 노리세요. <span class="dim">(빅토리아 3의 회사 체계에서 착안한 창작물입니다. 밴더빌트·카네기·스탠더드 오일·포드·GM·IBM·애플 등 실존 기업과 경영인, 역대 행정부와 정책, 세계 사건을 실제 연도대로 다루지만(근사), 기업의 성장과 순위는 게임 속 결과이며 실제와 다를 수 있습니다.)</span></p>
+    <p class="lead">1836년, 운하와 첫 철도가 놓이던 젊은 공화국. 한 사람의 투자자로 시작해 주식과 땅을 사고, 회사를 세우거나 사들이고, 팔고 합치며
+    남북 전쟁과 대공황, 석유 파동과 금융 위기를 넘어 2026년 미국 최고 부호 또는 최대 기업을 노리세요. <span class="dim">(빅토리아 3의 회사 체계와 경영 시뮬레이션 장르의 개인 투자·증권 체계에서 착안한 창작물입니다. 밴더빌트·카네기·스탠더드 오일·포드·GM·IBM·애플 등 실존 기업과 경영인, 역대 행정부와 정책, 세계 사건을 실제 연도대로 다루지만(근사), 기업의 성장과 순위는 게임 속 결과이며 실제와 다를 수 있습니다.)</span></p>
     ${has ? `<button class="btn big" data-t="continue">이어 하기</button>` : ''}
     <div class="setup">
-      <label>회사 이름<input id="tName" maxlength="10" value="애틀랜틱" autocomplete="off"></label>
-      <label>창업자<input id="tFounder" maxlength="16" placeholder="비우면 무작위" autocomplete="off"></label>
-      <h3>창업 업종</h3>
+      <h3>시작 방식</h3>
+      <div class="seg">${[['person', '개인으로 시작(회사 없이 개인 재산만)'], ['company', '회사로 시작(창업 업종 공장 포함)']].map(([k, n]) => `<button class="btn sm ${st.mode === k ? 'on' : 'ghost'}" data-t="mode" data-v="${k}">${n}</button>`).join('')}</div>
+      <h3>목표</h3>
+      <div class="seg">${Object.entries(GOALS).map(([k, g]) => `<button class="btn sm ${st.goal === k ? 'on' : 'ghost'}" data-t="goal" data-v="${k}" title="${g.d}">${g.n}</button>`).join('')}</div>
+      <label>${st.mode === 'person' ? '나중에 세울 회사 이름' : '회사 이름'}<input id="tName" maxlength="10" value="애틀랜틱" autocomplete="off"></label>
+      <label>${st.mode === 'person' ? '이름' : '창업자'}<input id="tFounder" maxlength="16" placeholder="비우면 무작위" autocomplete="off"></label>
+      <h3>${st.mode === 'person' ? '관심 업종(창업할 때 기본값)' : '창업 업종'}</h3>
       <div class="cts">${CTYPES.map(c => `<button class="ct ${st.ct === c.id ? 'on' : ''}" data-t="ct" data-v="${c.id}"><b>${c.n}</b><span>${c.desc}</span><span class="small gold">${c.bonus}</span><span class="small dim">처음 업종: ${c.types.map(t => BT[t].n).join('·')}</span></button>`).join('')}</div>
       <h3>본사</h3>
       <div class="seg">${HQ_CHOICES.map(r => `<button class="btn sm ${st.hq === r ? 'on' : 'ghost'}" data-t="hq" data-v="${r}">${MAP.units[r].n}</button>`).join('')}</div>
       <h3>난이도</h3>
-      <div class="seg">${[['easy', '쉬움(자본 1.5억 달러)'], ['normal', '보통(7,000만 달러)'], ['hard', '어려움(3,000만 달러)']].map(([k, n]) => `<button class="btn sm ${st.diff === k ? 'on' : 'ghost'}" data-t="diff" data-v="${k}">${n}</button>`).join('')}</div>
-      <button class="btn big" data-t="start">창업하기</button>
+      <div class="seg">${(st.mode === 'person' ? [['easy', '쉬움(개인 재산 3억 달러)'], ['normal', '보통(1.5억 달러)'], ['hard', '어려움(6,000만 달러)']] : [['easy', '쉬움(자본 1.5억 달러)'], ['normal', '보통(7,000만 달러)'], ['hard', '어려움(3,000만 달러)']]).map(([k, n]) => `<button class="btn sm ${st.diff === k ? 'on' : 'ghost'}" data-t="diff" data-v="${k}">${n}</button>`).join('')}</div>
+      <button class="btn big" data-t="start">${st.mode === 'person' ? '시작하기' : '창업하기'}</button>
       <button class="btn ghost sm" data-t="import">저장 문자열 불러오기</button>
     </div>
     <p class="small dim credit">지도: 미국 인구 조사국 카운티 경계(us-atlas, 2020년 인구)를 도시권과 주로 묶음. 경제 지표·수출 규모는 게임용 근사치(금액은 2020년 달러 가치).</p>
@@ -34,14 +38,16 @@ function titleScreen() {
   box.onclick = e => {
     const b = e.target.closest('[data-t]'); if (!b) return;
     const t = b.dataset.t;
-    if (t === 'ct' || t === 'hq' || t === 'diff') {
+    if (t === 'ct' || t === 'hq' || t === 'diff' || t === 'mode' || t === 'goal') {
       const keep = [$('#tName').value, $('#tFounder').value];
       st[t] = b.dataset.v; box.innerHTML = html(); $('#tName').value = keep[0]; $('#tFounder').value = keep[1];
       if (t === 'ct') st.hq = CT[st.ct].hq;
+      if (t === 'mode') { st.goal = st.mode === 'person' ? 'rich' : 'corp'; box.innerHTML = html(); $('#tName').value = keep[0]; $('#tFounder').value = keep[1]; }
     } else if (t === 'start') {
       const name = ($('#tName').value || '애틀랜틱').trim() || '애틀랜틱';
       const founder = ($('#tFounder').value || '').trim();
-      Game.S = newGame({name, founder: founder || undefined, ct: st.ct, hq: st.hq, diff: st.diff});
+      Game.S = newGame({name, founder: founder || undefined, ct: st.ct, hq: st.hq, diff: st.diff, mode: st.mode, goal: st.goal});
+      if (st.mode === 'person') UI.found = {ct: st.ct, hq: st.hq, cap: 0.6, n: name};
       startGame(true);
     } else if (t === 'continue') {
       try { Game.S = loadStr(localStorage.getItem(SAVE_KEY)); startGame(false); } catch (err) { toast('저장을 불러오지 못했습니다: ' + err.message); }
@@ -51,7 +57,7 @@ function titleScreen() {
 function startGame(fresh) {
   $('#titleBox').hidden = true; $('#game').hidden = false;
   if (!Game.mapReady) { MapView.init($('#map'), (r, level) => { const D = DG[r]; if (!D) return; UI.tab = 'region'; $('#panel').scrollTop = 0; if (level === 0) { UI.zone = D.z; UI.unit = null; UI.region = null; MapView.focus(D.z); } else if (level === 1) { UI.zone = D.z; UI.unit = D.u; UI.region = null; MapView.focus(D.u, 90); } else { UI.zone = D.z; UI.unit = D.u; UI.region = r; } UI.dirty = true; renderAll(); }); Game.mapReady = true; }
-  UI.region = null; UI.tab = 'group'; UI.mode = 'mine';
+  UI.region = null; UI.tab = Game.S.cos.p.unfounded ? 'me' : 'group'; UI.mode = 'mine';
   Game.speed = 0;
   renderAll();
   setTimeout(() => MapView.reset(), 30);
@@ -90,6 +96,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) save(
 /* ── 입력 ───────────────────────────────── */
 function act(a, d, el) {
   const S = Game.S, P = S && S.cos.p;
+  if (typeof personAct === 'function') { const r = personAct(a, d, el); if (r === 'modal') return; if (r) { UI.dirty = true; renderAll(); return; } }
+  if (P && P.unfounded && typeof PERSON_FREE !== 'undefined' && !PERSON_FREE.has(a)) { toast('먼저 회사를 세우세요(개인 탭)'); return; }
   switch (a) {
     case 'speed': setSpeed(+d.v); break;
     case 'tab': UI.tab = d.v; if (d.v === 'log') UI.newLog = false; $('#panel').scrollTop = 0; break;
@@ -203,8 +211,12 @@ function importDialog() {
   };
 }
 function helpDialog(first) {
-  showModal(`<h2>${first ? '창업을 축하합니다' : '도움말'}</h2><div class="help">
-    <p><b>목표</b> — 2026년 12월에 기업 순위(자산 총액) 1위. 부도가 나면 끝입니다.</p>
+  const me = Game.S && Game.S.me, pm = me && me.mode === 'person';
+  showModal(`<h2>${first ? (pm ? '1836년 1월, 뉴욕' : '창업을 축하합니다') : '도움말'}</h2><div class="help">
+    <p><b>목표</b> — ${me ? esc(GOALS[me.goal].d) : '2026년 12월에 기업 순위(자산 총액) 1위'}. ${pm ? '개인 파산(갚을 재산이 없는 빚)이면 끝납니다. 회사가 무너져도 개인 재산은 남습니다(유한 책임).' : '부도가 나면 끝입니다.'}</p>
+    <p><b>개인</b> — 개인 탭에서 순자산·소득·세금·부호 순위를 봅니다. 개인 현금으로 회사를 세우고(자본금), 출자하고, 대표 급여를 받고, 임원(생산·기술·마케팅·재무)을 영입하고, 회사를 통째로 팔 수 있습니다. 주식·부동산을 담보로 개인 대출을 받을 수 있으나 한도를 넘으면 마진 콜로 담보 주식이 팔립니다. 12월에 소득세·양도세를 냅니다(1913년 전에는 남북 전쟁 시기를 빼면 없음).</p>
+    <p><b>증권</b> — 상장 기업 주식을 사고팝니다. 주가는 기업 가치에 시장 심리를 곱한 값이고 1837·1873·1893·1907·1929·1987·2000·2008·2020년 같은 폭락이 실제 연도에 맞춰 일어납니다. 지분 51%를 공개 매수하면 경영권을 얻어 배당·투자 방침을 정하고, 우리 회사에 합병할 수 있습니다(1914년 클레이턴법 뒤에는 점유율 40% 초과 합병 금지). 우리 회사가 상장하면 우리 주식을 사고팔거나 자사주를 매입해 지분율을 바꿉니다.</p>
+    <p><b>부동산</b> — 지역 탭에서 도시권마다 농지·임대 주택·상업용 건물·고층 빌딩(1885년~)을 사고 임대료를 받습니다. 지도 보기 "땅값"으로 비싼 곳을 봅니다. 1837년 토지 투기 붕괴, 대공황, 2007년 주택 거품 붕괴 때 값이 떨어집니다.</p>
     <p><b>사업 인가</b> — 공장은 인가받은 업종만 지을 수 있습니다(빅토리아 3의 회사가 거느리는 건물 종류·산업 특허장). 영향력으로 인가를 받으세요. 항공(1926년~)·인터넷(1991년~)처럼 시대가 와야 열리는 업종도 있습니다.</p>
     <p><b>공장 짓기</b> — 지도에서 지역을 누르고 "투자"에서 +1. 예상 수익률은 공사 중인 다른 기업 물량까지 반영한 가격으로 계산합니다. "지도" 버튼은 그 업종의 지역별 수익률을 색으로 보여 줍니다. 산업 단지(◆)는 처리량 +20%.</p>
     <p><b>지도</b> — 공장은 카운티에 짓습니다. 땅값·기반 시설·항만·자원·산업 단지는 카운티·도시권마다 다르고, 일손과 임금은 주(굵은 경계) 단위로 정해집니다. 서부의 주·준주는 실제로 미국 영토가 된 해부터 지을 수 있습니다(어두운 곳은 아직 아님). 멀리서는 주, 가까이 확대하면 도시권·카운티 이름이 보입니다.</p>
@@ -224,12 +236,15 @@ function gameOver() {
   const end = S.over.why === 'end';
   const rank = P.alive ? P.rank : null;
   if (!end) P.assets = 0;
-  const grade = !P.alive ? 'F' : rank === 1 ? 'S' : rank <= 2 ? 'A' : rank <= 4 ? 'B' : 'C';
+  const me = S.me, goal = me ? me.goal : 'corp', rr = me ? richRank(S) : null;
+  let grade = !P.alive ? 'F' : rank === 1 ? 'S' : rank <= 2 ? 'A' : rank <= 4 ? 'B' : 'C';
+  if (me && goal !== 'corp') grade = S.over.why === 'personal' ? 'F' : rr === 1 ? 'S' : rr <= 3 ? 'A' : rr <= 10 ? 'B' : 'C';
   try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* 무시 */ }
   const hl = S.log.filter(l => l.k === 'biz' && /인가|브랜드|민영화|인수|취임|연구 완료/.test(l.m)).slice(-12);
   showModal(`<div class="over"><span class="grade g-${grade}">${grade}</span>
-    <h2>${end ? '2026년 12월 — 결산' : '부도 — 회사 청산'}</h2>
-    <p>${end ? `${esc(P.n)}은(는) 기업 순위 <b>${rank}위</b>로 ${END_YEAR - START_YEAR + 1}년을 마쳤습니다.` : `${esc(P.n)}이(가) ${dateStr(S.t)}에 무너졌습니다.`}</p>
+    <h2>${end ? '2026년 12월 — 결산' : S.over.why === 'personal' ? '개인 파산' : '부도 — 회사 청산'}</h2>
+    ${me ? `<p>${esc(mePerson(S).n)}(${me.gen}대)의 개인 순자산 <b>${money(netWorth(S))}</b>, 부호 순위 <b>${rr}위</b>. 목표: ${esc(GOALS[goal].n)}. 낸 개인 세금 ${money(me.taxPaid)}.</p>` : ''}
+    <p>${P.unfounded ? '끝날 때 회사는 없었습니다.' : end ? `${esc(P.n)}은(는) 기업 순위 <b>${rank}위</b>로 ${END_YEAR - START_YEAR + 1}년을 마쳤습니다.` : `${esc(P.n)}이(가) ${dateStr(S.t)}에 무너졌습니다.`}</p>
     <div class="kpis"><div><em>자산 총액</em><b>${money(P.assets || 0)}</b></div><div><em>매출/월</em><b>${money((P.f && P.f.rev) || 0)}</b></div><div><em>${P.listed ? '시가 총액' : '기업 가치'}</em><b>${money(marketCap(S, P))}</b></div>
       <div><em>계열사</em><b>${ownedTypes(S, P).length}곳</b></div><div><em>브랜드</em><b>${Object.keys(P.brands).length}개</b></div><div><em>경영 세대</em><b>${P.gen}대</b></div></div>
     <h3>기업 순위</h3><ol class="small">${ranks.filter(c => c.alive).slice(0, 8).map(c => `<li class="${c.id === 'p' ? 'gold' : ''}">${esc(c.n)} — ${money(c.assets)}</li>`).join('')}</ol>

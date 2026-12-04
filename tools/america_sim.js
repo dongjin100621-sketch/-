@@ -1,22 +1,38 @@
 /* 자본의 대륙 — 화면 없는 시험. 플레이어 회사도 인공지능처럼 운영해 1836~2026년을 돌린다.
-   node tools/america_sim.js [씨앗] [창업 업종 trade|textile|iron|food|rail|build|mining] [연도 간격] */
+   node tools/america_sim.js [씨앗] [창업 업종 trade|textile|iron|food|rail|build|mining] [연도 간격]
+   PERSON=1: 개인으로 시작해 투자·창업·공개 매수·합병·부동산을 굴리는 봇 */
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const dir = path.join(__dirname, '..', 'america', 'js');
-const files = ['mapdata.js', 'data.js', 'data2.js', 'sim.js', 'fin.js', 'trade.js', 'pop.js', 'events.js', 'biz.js', 'mgmt.js', 'content.js', 'history.js', 'regions.js', 'national.js'].filter(f => fs.existsSync(path.join(dir, f)));
-const src = files.map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n;\n') + '\n;this.__save = saveStr; this.__api = {newGame, step, rankAll, aiMonth, fmtMoney, debtOf, equityOf, yearF, GD, BT, CT, AI_GROUPS, GOODS, regionName, estLevel, bestPM, bestRegion, resolveEvent: typeof resolveEvent === "function" ? resolveEvent : null, evView: typeof evView === "function" ? evView : null};';
+const files = ['mapdata.js', 'data.js', 'data2.js', 'sim.js', 'fin.js', 'trade.js', 'pop.js', 'events.js', 'biz.js', 'mgmt.js', 'content.js', 'history.js', 'regions.js', 'national.js', 'person.js'].filter(f => fs.existsSync(path.join(dir, f)));
+const src = files.map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n;\n') + '\n;this.__save = saveStr; this.__api = {newGame, step, rankAll, aiMonth, fmtMoney, debtOf, equityOf, yearF, GD, BT, CT, AI_GROUPS, GOODS, regionName, estLevel, bestPM, bestRegion, resolveEvent: typeof resolveEvent === "function" ? resolveEvent : null, evView: typeof evView === "function" ? evView : null, foundCompany, buyStock, sellStock, tenderOffer, tenderBlock, controlledCos, mergeInto, mergeBlock, reBuy, reAvail, netWorth, richRank, listedCos, coVal, sellCompany, meBorrow, meRepay, UIDS, RE_KEYS, buyback, injectCap};';
 const ctx = {console, Math, JSON, Date};
 vm.createContext(ctx);
 vm.runInContext(src, ctx, {filename: 'america'});
 const A = ctx.__api;
 const seed = +(process.argv[2] || 7), ct = process.argv[3] || 'trade', every = +(process.argv[4] || 5);
-const S = A.newGame({seed, ct, name: '시험'});
-const P = S.cos.p; P.ai = true; P.agg = +(process.env.AGG || 1.0);
+const PERSON = !!process.env.PERSON;
+const S = A.newGame({seed, ct, name: '시험', mode: PERSON ? 'person' : 'company'});
+let P = S.cos.p; P.ai = true; P.agg = +(process.env.AGG || 1.0);
+function personBot() {
+  const me = S.me, yf = A.yearF(S);
+  P = S.cos.p;
+  if (P.unfounded && yf >= 1838 && me.cash > 200) { if (A.foundCompany(S, {n: '시험', ct, cap: me.cash * 0.6})) { P = S.cos.p; P.ai = true; P.agg = 1; P.plan = []; P.ex = {coo: 1, cto: 0, cmo: 1, cfo: 1}; me.salLv = 1; } }
+  if (S.t % 12 !== 6) return;
+  if (me.debt > 0 && me.cash > me.debt * 1.2) A.meRepay ? A.meRepay(S, me.debt) : 0;
+  const L = A.listedCos(S).filter(C => C.id !== 'p').sort((a, b) => A.coVal(S, b) - A.coVal(S, a));
+  if (me.cash > 100 && L.length) { const spend = me.cash * 0.3; L.slice(0, 3).forEach(C => A.buyStock(S, C, spend / 3)); }
+  if (me.cash > 50) { const u = A.UIDS[(S.t * 7) % A.UIDS.length]; const k = A.RE_KEYS[S.t % 3 + 1 > 2 ? 1 : S.t % 3]; if (A.reAvail(S, u, k)) A.reBuy(S, u, k, 1); }
+  if (S.t % 60 === 6 && L.length) { const C = L[L.length - 1]; if (!A.tenderBlock(S, C, 0.35)) { const r = A.tenderOffer(S, C, 0.35); if (r.ok) console.log('  공개 매수 성공', C.n, yf.toFixed(1)); } }
+  A.controlledCos(S).forEach(C => { if (!A.mergeBlock(S, C)) { A.mergeInto(S, C); console.log('  합병', C.n, yf.toFixed(1)); } });
+  if (process.env.SELL && yf > 1900 && yf < 1901 && !P.unfounded) console.log('  매각', A.fmtMoney(A.sellCompany(S)));
+}
 // 플레이어 대역 봇: PLAN=1이면 시대별 유망 업종 계획을 따른다
 P.plan = process.env.PLAN ? [[1845, 'railroad'], [1865, 'steel'], [1870, 'refinery'], [1880, 'telecom'], [1890, 'machinery'], [1908, 'auto'], [1930, 'aircraft'], [1950, 'electronics'], [1970, 'fab'], [1990, 'internet'], [2007, 'phone']] : [];
 const t0 = Date.now();
 let lastY = 0;
 while (!S.over) {
   A.step(S);
+  if (PERSON) personBot();
   // 사건은 첫 번째 선택지로
   let guard = 0;
   while (S.queue.length && guard++ < 50) {
@@ -42,6 +58,7 @@ while (!S.over) {
     });
     const gs = A.GOODS.filter(g => !g.importOnly && !g.util).map(g => { const M = S.mkt[g.id]; return `${g.n.slice(0, 4)} ${(M.p / M.ref).toFixed(2)}(${M.s.toFixed(0)}/${(M.d + M.X).toFixed(0)})`; });
     console.log(gs.join(' | '));
+    if (S.me) { const me = S.me; let bad = []; for (const k of ['cash', 'debt']) if (!isFinite(me[k])) bad.push(k); console.log(`개인 ${me.person.n} 순자산 ${A.fmtMoney(A.netWorth(S))} 현금 ${A.fmtMoney(me.cash)} 빚 ${A.fmtMoney(me.debt)} 주식 ${Object.keys(me.stk).length}종 부동산 ${me.re.length} 부호 ${A.richRank(S)}위 지수 ${me.idx.toFixed(0)} 회사 ${S.cos.p.unfounded ? '없음' : S.cos.p.n + ' 지분 ' + S.cos.p.family.toFixed(0) + '%'} ${bad.length ? 'NaN:' + bad : ''}`); }
   }
 }
 console.log('\n끝', S.over, (Date.now() - t0) + 'ms', '저장 크기', ctx.__save(S).length);

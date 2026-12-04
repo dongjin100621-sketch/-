@@ -12,6 +12,15 @@
 - [x] D. 무역(시장 9·협정 22·장벽 18), 해외 진출국 27곳(개방·폐쇄 기간), 금융(연준 1914~, 런던 파운드 차입), 인구(주 단위 10계층)
 - [x] E. UI 문자열, 지역 특성 33종, 국가 사업 23개, 아이콘·세계 지도(대서양 중심), 시험·빌드
 
+## 개인(투자자) 체계 — 요청(2026-12-04): "기업이 아니라 개인으로 시작, 경영 시뮬레이션 장르의 기타 기능 모두"
+- [x] `js/person.js`: `S.me`(사람·상속인·현금·빚·주식 지분·부동산·소득·기록), 증시(`stockMonth`: 평활 가치 `C.fv`, 심리 `me.sent`, 상장 `LIST_Y`, 분할, 지수),
+  사고팔기·공개 매수·경영권(`C.ctl/ctlPay/ctlAgg`)·합병(`mergeInto`), 창업(`foundCompany`)·매각(`sellCompany`)·청산(`liquidateP`)·출자, 개인 대출·마진 콜,
+  부동산(`RE_T`, `rePrice`), 임원(`EXECS`, `exFx`는 coFx, `exCost`는 본사 비용), 세금(`TAX_TOP`, `TAX_CG`), 상속(`me_heir` 사건, `estateOnPersonal`), 부호 순위, `stakeTrack`(분할·합병 추적)
+- [x] `js/personui.js`: 개인·증권 탭, 창업 카드(회사 없을 때 회사·사업·재무·정부·무역·수주·연구 탭), 지역 탭 부동산 카드, 지도 "땅값", 상단 막대, 공개 매수·매각 창
+- [x] 연결: newGame `opt.mode`('person'이면 P는 `unfounded`, 헤드리스 기본은 'company'), companyMonth `C.divPaid`, checkBankrupt·부도 사건(개인 모드는 청산), runEvents(회사 없으면 역사 선택 사건 생략), loadStr `personMigrate`
+- 시험: `PERSON=1 node tools/america_sim.js 5 iron 10`(봇), Playwright 개인·회사 모드 탭 15개·지도 8종·창업·매각·공개 매수·저장/불러오기
+- 한계: 상장 기업 가치는 시뮬레이션 기업 성장(19세기 실제보다 빠름)을 따르므로 지수가 실제 S&P보다 크게 오른다. 세율은 최고 세율 기반 단순화. 상품 단위 소매점 운영 없음.
+
 ## 구조 메모
 - 단위: 1 = 10만 달러(2020년 실질). `B2U = 1e9/12/1e5`(연 10억 달러 → 월 단위). `fmtMoney`는 만/억/조 달러.
 - 계층: DG[r] = {n, u, z, k}, `zoneOf(r)`, `unitOf(r)`, UD[u] = 도시권의 카운티. 주 도시화 `zoneU(z, yf)`.
