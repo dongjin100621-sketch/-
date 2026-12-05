@@ -145,6 +145,20 @@ function act(a, d, el) {
     case 'ipo': { const got = ipo(S, P); if (got) toast(`상장: ${money(got)}`); break; }
     case 'rights': { const got = rightsIssue(S, P); if (got) toast(`유상 증자: ${money(got)}`); break; }
     case 'research': P.rnd.tgt = d.v; if (P.rnd.pct <= 0) { P.rnd.pct = 2; toast('연구 개발비를 매출의 2%로 정했습니다'); } break;
+    case 'techClick': { // 기술 나무: 열린 기술은 바로 연구, 잠긴 기술은 경로를 대기열로
+      const id = d.v; if (P.techs[id] != null) break;
+      const path = techPath(P, id), blk = techBlock(S, P, path[0]);
+      if (blk) { toast(blk); break; }
+      if (P.rnd.tgt && P.rnd.tgt !== path[0] && !path.includes(P.rnd.tgt)) P.rnd.q = [P.rnd.tgt].concat((P.rnd.q || []).filter(x => x !== P.rnd.tgt)); // 하던 연구는 대기열 맨 앞으로
+      P.rnd.tgt = path[0];
+      P.rnd.q = path.slice(1).concat((P.rnd.q || []).filter(x => !path.includes(x)));
+      if (path.length > 1) toast(`경로 연구: ${path.map(x => TK[x].n).join(' → ')}`); else toast(`연구: ${TK[id].n}`);
+      if (P.rnd.pct <= 0) { P.rnd.pct = 2; toast('연구 개발비를 매출의 2%로 정했습니다'); }
+      break;
+    }
+    case 'techUnq': P.rnd.q = (P.rnd.q || []).filter(x => x !== d.v); break;
+    case 'techClr': P.rnd.q = []; break;
+    case 'techWide': UI.techWide = !UI.techWide; break;
     case 'retire': S.queue.push({id: 'succession', why: 'retire'}); break;
     case 'choose': { resolveEvent(S, +d.v); closeModal(); if (!renderEvent() && Game.speedBeforeEv) { Game.speed = Game.speedBeforeEv; Game.speedBeforeEv = 0; } if (S.over) gameOver(); break; }
     case 'menu': menuDialog(); return;
@@ -223,6 +237,7 @@ function helpDialog(first) {
     <p><b>수주·인수·단지</b> — 수주 탭에서 대륙 횡단 철도·전시 군수·주간 고속도로·우주 계획·반도체 공장 같은 사업에 이익률을 써 내 입찰합니다. 지역 탭에서 다른 기업 공장을 인수하거나, 우리 공장이 3단계 이상인 카운티에 우리 이름의 산업 단지를 조성할 수 있습니다. 1961년부터 12월마다 수출 실적으로 대통령 수출상을 받고, 기록 탭에서 업적을 모읍니다.</p>
     <p><b>시장</b> — 모든 상품 값은 수요와 공급으로 정해집니다(기준가 ±75%). 다들 같은 업종에 몰리면 값이 떨어집니다. 수출 여력은 시대마다 다릅니다(1840년대 목화, 1880년대 밀·석유, 1950년대 기계·항공기, 2000년대 반도체·소프트웨어…).</p>
     <p><b>생산 방식</b> — 실질 임금은 190년 동안 수십 배 오릅니다. 사업 탭에서 새 생산 방식으로 바꾸지 않으면 공장이 적자가 됩니다. 일부 생산 방식은 자체 기술(연구 탭)이 있어야 합니다.</p>
+    <p><b>기술 나무</b> — 연구 탭에서 9개 분야의 나무를 시대(I~V) 열로 봅니다. 모든 기술에는 선행 기술(다른 분야 포함)이 있고, 잠긴 기술을 누르면 빠진 선행 기술부터 대기열에 넣어 차례로 연구합니다. 연구 가능 연도보다 최대 10년 일찍 연구할 수 있으나 1년마다 비용 +12%이고, 일찍 얻은 기술의 생산 방식도 그만큼 일찍 씁니다. "넓게 보기"로 나무를 크게 봅니다.</p>
     <p><b>번영도</b> — 총자산 이익률이 높으면 오릅니다. 70 이상이면 창업 업종 보너스, 높을수록 모든 공장 처리량이 오릅니다.</p>
     <p><b>돈</b> — 금액은 2020년 가치입니다. 실질 금리(명목 금리 − 물가)만큼 이자를 냅니다. 물가가 떨어지던 19세기 말과 대공황에는 실질 금리가 높아 빚이 무거워지고, 1940년대·1970년대에는 빚이 저절로 줄어듭니다. 공황(1837·1857·1873·1893·1907·1929)과 2008년 금융 위기에는 대출 한도가 줄어드니 대비하세요.</p>
     <p><b>승계</b> — 창업자와 대표는 늙고 죽습니다. 후계자(가문 또는 전문 경영인)를 고르고 1916년부터는 연방 상속세를 내야 하며, 밀려난 야심가는 계열사를 들고 나갈 수 있습니다.</p>

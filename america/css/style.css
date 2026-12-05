@@ -120,6 +120,7 @@ p { margin: 6px 0; }
 #mapLegend { position: absolute; z-index: 3; left: 8px; bottom: 8px; max-width: 60%; font-size: 12px; background: rgba(15, 20, 25, .85); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; color: var(--dim); }
 .map-zoom { position: absolute; z-index: 3; right: 8px; bottom: 8px; display: flex; gap: 4px; }
 .map-zoom button { background: rgba(23, 30, 38, .92); border: 1px solid var(--line); border-radius: 6px; min-width: 30px; height: 30px; font-size: 14px; padding: 0 8px; }
+#side.wide { width: 1120px; max-width: 80vw; }
 #side { width: 460px; max-width: 46vw; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--bg); }
 #tabs { display: flex; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); background: var(--panel); }
 #tabs::-webkit-scrollbar { display: none; }
@@ -242,6 +243,7 @@ p { margin: 6px 0; }
   #main { flex-direction: column; }
   #mapWrap { flex: 0 0 40%; }
   #side { width: 100%; max-width: none; border-left: 0; border-top: 1px solid var(--line); flex: 1; min-height: 0; }
+  #side.wide { width: 100%; max-width: none; }
   .kpis { grid-template-columns: repeat(2, 1fr); }
   #modes { top: 6px; left: 6px; right: 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   #modes::-webkit-scrollbar { display: none; }
@@ -414,3 +416,30 @@ h4 { font-size: 12px; font-weight: 600; letter-spacing: .03em; color: var(--dim)
   #top .t-stats span { padding: 0 10px; flex: 0 0 auto; }
   .t-speed button { min-width: 30px; padding: 4px 6px; }
 }
+
+/* 기술 나무 */
+.seg.tf { flex-wrap: wrap; margin-bottom: 8px; }
+.tq { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 6px 0; }
+.tq .x { background: none; border: 0; color: var(--dim); cursor: pointer; padding: 0 0 0 3px; font-size: 13px; }
+.ttree-wrap { overflow-x: auto; overflow-y: hidden; padding-bottom: 6px; scrollbar-width: thin; }
+.ttree { position: relative; }
+.tera { position: absolute; top: 0; font-size: 11.5px; color: var(--dim); border-bottom: 1px solid var(--line); padding-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tera b { color: var(--text); margin-right: 3px; }
+.tera.now { color: var(--gold); border-color: #6c5a2a; } .tera.now b { color: var(--gold); }
+.tedges { position: absolute; left: 0; top: 0; pointer-events: none; }
+.tedges path { fill: none; stroke-width: 1.5; }
+.tedges .e-done { stroke: #2f6b52; } .tedges .e-ready { stroke: var(--info); } .tedges .e-lock { stroke: var(--line); stroke-dasharray: 3 3; }
+.tnode { position: absolute; display: flex; flex-direction: column; gap: 1px; text-align: left; background: var(--panel2); border: 1px solid var(--line); border-radius: 7px; padding: 5px 7px; color: var(--text); font: inherit; cursor: pointer; overflow: hidden; }
+.tnode b { font-size: 12.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 16px; }
+.tnode .tmeta { font-size: 11px; color: var(--dim); }
+.tnode .td { font-size: 11px; color: var(--dim); line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tnode .tx { font-size: 10.5px; color: var(--warn); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tnode .tx::before { content: '+ '; color: var(--faint); }
+.tnode .tx em { font-style: normal; margin-right: 4px; } .tnode .tx em.good { color: var(--good); }
+.tnode .tqn { position: absolute; right: 5px; top: 4px; font-style: normal; font-size: 10.5px; background: var(--acc-d); color: var(--text); border-radius: 999px; padding: 0 5px; }
+.tnode:hover { border-color: var(--acc); }
+.tnode.t-done { border-color: #2f6b52; background: #14261f; } .tnode.t-done .tmeta { color: var(--good); }
+.tnode.t-cur { border-color: var(--info); box-shadow: 0 0 0 1px var(--info) inset; }
+.tnode.t-open { border-color: #4a6f96; }
+.tnode.t-lock { opacity: .62; }
+.tnode.t-future { opacity: .32; }

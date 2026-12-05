@@ -3,7 +3,7 @@
    PERSON=1: 개인으로 시작해 투자·창업·공개 매수·합병·부동산을 굴리는 봇 */
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const dir = path.join(__dirname, '..', 'america', 'js');
-const files = ['mapdata.js', 'data.js', 'data2.js', 'sim.js', 'fin.js', 'trade.js', 'pop.js', 'events.js', 'biz.js', 'mgmt.js', 'content.js', 'history.js', 'regions.js', 'national.js', 'person.js'].filter(f => fs.existsSync(path.join(dir, f)));
+const files = ['mapdata.js', 'data.js', 'data2.js', 'techtree.js', 'sim.js', 'fin.js', 'trade.js', 'pop.js', 'events.js', 'biz.js', 'mgmt.js', 'content.js', 'history.js', 'regions.js', 'national.js', 'person.js'].filter(f => fs.existsSync(path.join(dir, f)));
 const src = files.map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n;\n') + '\n;this.__save = saveStr; this.__api = {newGame, step, rankAll, aiMonth, fmtMoney, debtOf, equityOf, yearF, GD, BT, CT, AI_GROUPS, GOODS, regionName, estLevel, bestPM, bestRegion, resolveEvent: typeof resolveEvent === "function" ? resolveEvent : null, evView: typeof evView === "function" ? evView : null, foundCompany, buyStock, sellStock, tenderOffer, tenderBlock, controlledCos, mergeInto, mergeBlock, reBuy, reAvail, netWorth, richRank, listedCos, coVal, sellCompany, meBorrow, meRepay, UIDS, RE_KEYS, buyback, injectCap};';
 const ctx = {console, Math, JSON, Date};
 vm.createContext(ctx);

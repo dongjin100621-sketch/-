@@ -654,28 +654,70 @@ function tabGov() {
   return h;
 }
 
-/* ── 탭: 연구 ─────────────────────────── */
+/* ── 탭: 연구(기술 나무) ─────────────────── */
+const TT = {w: 176, h: 78, gx: 34, gy: 10, top: 30}; // 나무 칸 크기
+function techState(S, P, X) {
+  if (P.techs[X.id] != null) return 'done';
+  if (P.rnd.tgt === X.id) return 'cur';
+  const miss = techMissing(P, X.id);
+  if (yearF(S) < X.y - TECH_AHEAD) return 'future';
+  return miss.length ? 'lock' : 'open';
+}
+function techLayout(list) { // 시대 열마다 연도순으로 쌓는다
+  const col = TECH_ERAS.map(() => []);
+  list.slice().sort((a, b) => a.y - b.y || a.n.localeCompare(b.n)).forEach(X => col[X.era].push(X));
+  const pos = {}; let rows = 1;
+  col.forEach((c, ci) => { c.forEach((X, ri) => { pos[X.id] = {x: ci * (TT.w + TT.gx), y: TT.top + ri * (TT.h + TT.gy)}; }); rows = Math.max(rows, c.length); });
+  return {pos, W: TECH_ERAS.length * (TT.w + TT.gx) - TT.gx, H: TT.top + rows * (TT.h + TT.gy)};
+}
 function tabTech() {
   const S = Game.S, P = S.cos.p, yf = yearF(S);
-  const T = P.rnd.tgt ? TK[P.rnd.tgt] : null;
-  let h = `<div class="card"><h3>연구 개발</h3>
-    ${T ? `<p>연구 중: <b>${esc(T.n)}</b> — ${esc(T.d)}</p>${bar(P.rnd.prog, techCost(S, P, T.id), 'var(--info)', `${money(P.rnd.prog)} / ${money(techCost(S, P, T.id))}`)}
-      <p class="small dim">달마다 ${money((P.f && P.f.rnd) || 0)} 투입${P.rnd.pct <= 0 ? ' — <b class="warn">재무 탭에서 연구 개발비를 정하세요</b>' : ''}</p>` : '<p class="dim">연구할 기술을 고르세요. 연구비는 재무 탭에서 매출의 %로 정합니다.</p>'}
+  const T = P.rnd.tgt ? TK[P.rnd.tgt] : null, q = P.rnd.q || [];
+  const f = UI.techF && (TECH_FIELDS[UI.techF] || UI.techF === 'open') ? UI.techF : 'proc';
+  const have = TECHS.filter(X => P.techs[X.id] != null).length;
+  let h = `<div class="card"><h3>연구 개발 <span class="dim small">기술 ${have}/${TECHS.length}</span></h3>
+    ${T ? `<p>연구 중: <b>${esc(T.n)}</b> <span class="dim small">${esc(TECH_FIELDS[T.f])} · ${techEra(T).n}시대</span> — ${esc(T.d)}</p>${bar(P.rnd.prog, techCost(S, P, T.id), 'var(--info)', `${money(P.rnd.prog)} / ${money(techCost(S, P, T.id))}`)}
+      <p class="small dim">달마다 ${money((P.f && P.f.rnd) || 0)} 투입${P.rnd.pct <= 0 ? ' — <b class="warn">연구 개발비를 정하세요</b>' : ''}${T.y > yf ? ` · <span class="warn">시대를 ${Math.ceil(T.y - yf)}년 앞선 연구(비용 +${Math.round(TECH_AHEAD_COST * (T.y - yf) * 100)}%)</span>` : ''}</p>` : '<p class="dim">기술 나무에서 연구할 기술을 누르세요. 잠긴 기술을 누르면 빠진 선행 기술부터 차례로 대기열에 넣습니다.</p>'}
+    ${q.length ? `<div class="tq"><span class="small dim">대기열</span> ${q.map((id, i) => `<span class="chip sm">${i + 1}. ${esc(TK[id].n)} <button class="x" data-a="techUnq" data-v="${id}" aria-label="빼기">×</button></span>`).join(' ')} <button class="btn xs ghost" data-a="techClr">비우기</button></div>` : ''}
     ${slider('rnd', '연구 개발비', P.rnd.pct, 0, 15, 0.5, '% of 매출')}
-    <p class="small dim">남은 진척은 기술을 바꿔도 이어진다. 경쟁 기업이 이미 가진 기술은 절반, 5년이 더 지나면 4분의 1 값이다.</p></div>
-  <div class="card"><h3>기술 <span class="dim small">${TECHS.filter(X => P.techs[X.id] != null).length}/${TECHS.length} 확보 · 분야별</span></h3>
-    <div class="seg">${['all'].concat(Object.keys(TECH_FIELDS)).map(f => `<button class="btn xs ${(UI.techF || 'all') === f ? 'on' : 'ghost'}" data-a="techF" data-v="${f}">${f === 'all' ? '전체' : TECH_FIELDS[f]}</button>`).join('')}</div><div class="techs">`;
-  TECHS.filter(X => (UI.techF || 'all') === 'all' || X.f === UI.techF).forEach(X => {
-    const done = P.techs[X.id] != null, blk = done ? null : techBlock(S, P, X.id);
-    const future = yf < X.y - 4;
-    if (future) return;
-    h += `<div class="tech ${done ? 'done' : blk ? 'lock' : ''} ${P.rnd.tgt === X.id ? 'on' : ''}">
-      <div><b>${esc(X.n)}</b> <span class="tag">${TECH_FIELDS[X.f] || ''}</span> <span class="dim small">${X.y}년~${X.req ? ' · 선행: ' + esc(TK[X.req].n) : ''}</span>${done ? ' <span class="tag good">완료</span>' : ''}<br><span class="small">${esc(X.d)}</span>
-      <br><span class="small dim">${done ? `${START_YEAR + Math.floor(P.techs[X.id] / 12)}년 확보` : `비용 ${money(techCost(S, P, X.id))} · 경쟁사 확보 무렵 ${X.ai}년`}</span></div>
-      ${!done ? `<button class="btn sm ${P.rnd.tgt === X.id ? 'on' : ''}" data-a="research" data-v="${X.id}" ${blk ? `disabled title="${esc(blk)}"` : ''}>${P.rnd.tgt === X.id ? '연구 중' : '연구'}</button>` : ''}</div>`;
-  });
-  h += `</div></div>`;
+    <p class="small dim">기술마다 선행 기술이 있습니다(다른 분야 선행 포함). 연구 가능 연도보다 최대 ${TECH_AHEAD}년 앞서 연구할 수 있으나 1년마다 비용 +${Math.round(TECH_AHEAD_COST * 100)}%이고, 일찍 얻은 기술의 생산 방식도 그만큼 일찍 쓸 수 있습니다. 경쟁 기업이 이미 가진 기술은 절반, 5년이 더 지나면 4분의 1 값입니다(기술 확산). 남은 진척은 기술을 바꿔도 이어집니다.</p></div>`;
+  h += `<div class="card"><div class="row-between"><h3>기술 나무</h3><button class="btn xs ghost" data-a="techWide">${UI.techWide ? '좁게 보기' : '넓게 보기'}</button></div><div class="seg tf">${Object.keys(TECH_FIELDS).concat(['open']).map(k => { const all = k === 'open' ? null : TECHS.filter(X => X.f === k); return `<button class="btn xs ${f === k ? 'on' : 'ghost'}" data-a="techF" data-v="${k}">${k === 'open' ? '지금 연구 가능' : TECH_FIELDS[k]}${all ? ` <span class="dim">${all.filter(X => P.techs[X.id] != null).length}/${all.length}</span>` : ''}</button>`; }).join('')}</div>`;
+  if (f === 'open') {
+    const open = TECHS.filter(X => techState(S, P, X) === 'open').sort((a, b) => techCost(S, P, a.id) - techCost(S, P, b.id));
+    h += `<div class="techs">${open.map(X => techRow(S, P, X)).join('') || '<p class="dim">지금 연구할 수 있는 기술이 없습니다.</p>'}</div></div>`;
+    return h;
+  }
+  const list = TECHS.filter(X => X.f === f), L = techLayout(list);
+  let svg = '';
+  list.forEach(X => X.reqs.forEach(r => {
+    const a = L.pos[r], b = L.pos[X.id]; if (!a) return;
+    const done = P.techs[r] != null, cls2 = done ? (P.techs[X.id] != null ? 'e-done' : 'e-ready') : 'e-lock';
+    let d;
+    if (a.x === b.x) { const x = a.x + 6; d = `M${x} ${a.y + TT.h / 2} C${x - 14} ${a.y + TT.h / 2} ${x - 14} ${b.y + TT.h / 2} ${x} ${b.y + TT.h / 2}`; }
+    else { const x1 = a.x + TT.w, y1 = a.y + TT.h / 2, x2 = b.x, y2 = b.y + TT.h / 2, m = (x1 + x2) / 2; d = `M${x1} ${y1} C${m} ${y1} ${m} ${y2} ${x2} ${y2}`; }
+    svg += `<path class="${cls2}" d="${d}"/>`;
+  }));
+  h += `<div class="ttree-wrap"><div class="ttree" style="width:${L.W}px;height:${L.H}px">
+    ${TECH_ERAS.map((E, i) => `<div class="tera ${yf >= E.y0 ? (yf < E.y1 ? 'now' : 'past') : ''}" style="left:${i * (TT.w + TT.gx)}px;width:${TT.w}px"><b>${E.n}</b> ${esc(E.d)} <span class="dim">${E.y0}~${Math.min(E.y1, END_YEAR + 1) - 1}</span></div>`).join('')}
+    <svg class="tedges" width="${L.W}" height="${L.H}" aria-hidden="true">${svg}</svg>
+    ${list.map(X => techNode(S, P, X, L.pos[X.id])).join('')}</div></div>
+    <p class="small dim">초록 = 확보 · 파랑 = 연구 중 · 밝은 테두리 = 지금 연구 가능 · 흐림 = 선행 기술이 필요 · 어두움 = 아직 이른 시대. 다른 분야의 선행 기술은 칸 아래에 적었습니다.</p></div>`;
   return h;
+}
+function techNode(S, P, X, p) {
+  const st = techState(S, P, X), qi = (P.rnd.q || []).indexOf(X.id);
+  const other = X.reqs.filter(r => TK[r].f !== X.f);
+  const tip = `${X.n} (${X.y}년~, 경쟁사 확보 무렵 ${X.ai}년)\n${X.d}${X.reqs.length ? '\n선행: ' + X.reqs.map(r => TK[r].n + (P.techs[r] != null ? '(확보)' : '')).join(', ') : ''}${st !== 'done' ? '\n비용 ' + fmtMoney(techCost(S, P, X.id)) : ''}`;
+  return `<button class="tnode t-${st}" style="left:${p.x}px;top:${p.y}px;width:${TT.w}px;height:${TT.h}px" data-a="techClick" data-v="${X.id}" title="${esc(tip)}">
+    <b>${esc(X.n)}</b>${qi >= 0 ? `<i class="tqn">${qi + 1}</i>` : ''}
+    <span class="tmeta">${X.y}년 · ${st === 'done' ? `${START_YEAR + Math.floor(P.techs[X.id] / 12)}년 확보` : money(techCost(S, P, X.id))}</span>
+    <span class="td">${esc(X.d)}</span>
+    ${other.length ? `<span class="tx">${other.map(r => `<em class="${P.techs[r] != null ? 'good' : ''}">${esc(TK[r].n)}</em>`).join(' ')}</span>` : ''}</button>`;
+}
+function techRow(S, P, X) {
+  return `<div class="tech ${P.rnd.tgt === X.id ? 'on' : ''}"><div><b>${esc(X.n)}</b> <span class="tag">${TECH_FIELDS[X.f] || ''}</span> <span class="dim small">${X.y}년~ · ${techEra(X).n}시대</span><br><span class="small">${esc(X.d)}</span>
+    <br><span class="small dim">비용 ${money(techCost(S, P, X.id))} · 경쟁사 확보 무렵 ${X.ai}년${X.y > yearF(S) ? ' · 시대를 앞섬' : ''}</span></div>
+    <button class="btn sm ${P.rnd.tgt === X.id ? 'on' : ''}" data-a="techClick" data-v="${X.id}">${P.rnd.tgt === X.id ? '연구 중' : '연구'}</button></div>`;
 }
 
 /* ── 탭: 순위 ─────────────────────────── */
@@ -744,6 +786,8 @@ function renderPanel() {
     const view = $('#panel'); UI.charts = {}; view.innerHTML = `<div class="card"><p>아직 회사가 없습니다. 이 탭은 회사를 세운 뒤 쓸 수 있습니다.</p></div>` + foundCardHTML(S); return;
   }
   const fn = {me: tabMe, stock: tabStock, group: tabGroup, region: tabRegion, biz: tabBiz, market: tabMarket, finance: tabFinance, gov: tabGov, trade: tabTrade, world: tabWorld, pop: tabPop, deal: tabDeal, tech: tabTech, rank: tabRank, log: tabLog}[UI.tab];
+  const wide = UI.tab === 'tech' && !!UI.techWide, sd = $('#side');
+  if (sd && sd.classList.contains('wide') !== wide) { sd.classList.toggle('wide', wide); setTimeout(() => window.dispatchEvent(new Event('resize')), 0); }
   const view = $('#panel');
   const st = view.scrollTop;
   UI.charts = {};
