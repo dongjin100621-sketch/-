@@ -12,9 +12,9 @@ const SAL_LV = ['무급', '소박하게', '보통', '넉넉하게'];
 function personTopHTML(S) {
   const me = S.me; if (!me) return '';
   const nw = netWorth(S);
-  return `<span title="개인 현금(대출 ${money(me.debt)})"><em>개인 현금</em><b class="${me.cash < 0 ? 'bad' : ''}">${money(me.cash)}</b></span>
-    <span title="개인 순자산 = 현금 + 주식 + 부동산 + 내 회사 지분 − 개인 빚"><em>순자산</em><b class="gold">${money(nw)}</b></span>
-    <span title="부호 순위(개인 순자산)"><em>부호</em><b>${richRank(S)}위</b></span>`;
+  return `<span title="개인 현금(대출 ${money(me.debt)})">${ico('purse')}<em>개인 현금</em><b class="${me.cash < 0 ? 'bad' : ''}">${money(me.cash)}</b></span>
+    <span title="개인 순자산 = 현금 + 주식 + 부동산 + 내 회사 지분 − 개인 빚">${ico('worth')}<em>순자산</em><b class="gold">${money(nw)}</b></span>
+    <span title="부호 순위(개인 순자산)">${ico('rank')}<em>부호</em><b>${richRank(S)}위</b></span>`;
 }
 
 /* ── 창업 카드(회사가 없을 때 회사 탭 등에 나온다) ── */
@@ -194,4 +194,4 @@ function personAct(a, d) {
   return false;
 }
 // 회사가 없을 때도 쓸 수 있는 동작
-const PERSON_FREE = new Set(['speed', 'tab', 'mode', 'region', 'unit', 'zone', 'sortR', 'good', 'logF', 'techF', 'wsel', 'mgOpen', 'choose', 'menu', 'close', 'invmap']);
+const PERSON_FREE = new Set(['speed', 'tab', 'tabClose', 'mode', 'region', 'unit', 'zone', 'sortR', 'good', 'logF', 'techF', 'wsel', 'mgOpen', 'choose', 'menu', 'close', 'invmap']);

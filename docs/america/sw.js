@@ -1,7 +1,7 @@
 'use strict';
 /* 오프라인에서도 열리도록 앱 파일을 보관한다. tools/build_pwa.py america 가 VERSION과 목록을 갱신한다. */
-const VERSION = 'america-d4b84b6a';
-const SHELL = ["./", "index.html", "manifest.webmanifest", "css/style.css", "js/biz.js", "js/content.js", "js/data.js", "js/data2.js", "js/events.js", "js/fin.js", "js/history.js", "js/main.js", "js/map.js", "js/mapdata.js", "js/mgmt.js", "js/national.js", "js/person.js", "js/personui.js", "js/pop.js", "js/popui.js", "js/regions.js", "js/sim.js", "js/techtree.js", "js/trade.js", "js/ui.js", "js/worlddata.js", "js/worldmap.js", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png"];
+const VERSION = 'america-5127ad0f';
+const SHELL = ["./", "index.html", "manifest.webmanifest", "css/style.css", "js/biz.js", "js/content.js", "js/data.js", "js/data2.js", "js/events.js", "js/fin.js", "js/history.js", "js/icons.js", "js/main.js", "js/map.js", "js/mapdata.js", "js/mgmt.js", "js/national.js", "js/person.js", "js/personui.js", "js/pop.js", "js/popui.js", "js/regions.js", "js/sim.js", "js/techtree.js", "js/trade.js", "js/ui.js", "js/worlddata.js", "js/worldmap.js", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png"];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });

@@ -29,21 +29,25 @@ function renderTop() {
   const F = P.f || {};
   const dr = debtOf(P) / Math.max(1, equityOf(S, P));
   const pTop = typeof personTopHTML === 'function' ? personTopHTML(S) : '';
-  const coTop = P.unfounded ? `<span title="회사를 세우면 회사 지표가 나옵니다"><em>회사</em><b class="dim">없음</b></span>` : `
-      <span title="회사 현금"><em>${S.me ? '회사 현금' : '현금'}</em><b class="${P.cash < 0 ? 'bad' : ''}">${money(P.cash)}</b></span>
-      <span title="한 달 순이익"><em>순익/월</em><b class="${cls(F.net || 0)}">${money(F.net || 0)}</b></span>
-      <span title="부채(부채 비율)"><em>부채</em><b class="${dr > 4 ? 'bad' : dr > 2.5 ? 'warn' : ''}">${money(debtOf(P))}</b></span>
-      <span title="영향력 — 사업 인가·독점·브랜드에 쓴다"><em>영향력</em><b class="violet">${Math.floor(P.infl)}</b></span>
-      <span title="번영도(빅토리아 3의 회사 번영도)"><em>번영도</em><b class="${P.prosper >= 70 ? 'gold' : P.prosper < 20 ? 'bad' : ''}">${Math.round(P.prosper)}</b></span>
-      <span title="기업 순위(자산 총액)"><em>순위</em><b>${P.rank || '-'}위</b></span>`;
-  $('#top').innerHTML = `
-    <div class="t-date"><b>${START_YEAR + Math.floor(S.t / 12)}</b>년 <b>${S.t % 12 + 1}</b>월 <b class="t-day">${S.d || 1}</b>일</div>
-    <div class="t-speed" role="group" aria-label="속도">
-      ${['정지', '1×', '2×', '5×', '25×'].map((s, i) => `<button data-a="speed" data-v="${i}" class="${Game.speed === i ? 'on' : ''}" title="${i ? ['', '하루 0.2초', '하루 0.1초', '하루 0.04초', '하루 0.008초'][i] : '멈춤'} (${i === 0 ? 'Space' : i})">${s}</button>`).join('')}
-    </div>
+  const coTop = P.unfounded ? `<span title="회사를 세우면 회사 지표가 나옵니다">${ico('company')}<em>회사</em><b class="dim">없음</b></span>` : `
+      <span title="회사 현금">${ico('cash')}<em>${S.me ? '회사 현금' : '현금'}</em><b class="${P.cash < 0 ? 'bad' : ''}">${money(P.cash)}</b></span>
+      <span title="한 달 순이익">${ico('net')}<em>순익/월</em><b class="${cls(F.net || 0)}">${money(F.net || 0)}</b></span>
+      <span title="부채(부채 비율)">${ico('debt')}<em>부채</em><b class="${dr > 4 ? 'bad' : dr > 2.5 ? 'warn' : ''}">${money(debtOf(P))}</b></span>
+      <span title="영향력 — 사업 인가·독점·브랜드에 쓴다">${ico('infl')}<em>영향력</em><b class="violet">${Math.floor(P.infl)}</b></span>
+      <span title="번영도(회사가 잘나갈수록 오른다)">${ico('prosper')}<em>번영도</em><b class="${P.prosper >= 70 ? 'gold' : P.prosper < 20 ? 'bad' : ''}">${Math.round(P.prosper)}</b></span>
+      <span title="기업 순위(자산 총액)">${ico('rank')}<em>순위</em><b>${P.rank || '-'}위</b></span>`;
+  const flag = P.unfounded ? `<div class="t-flag none" title="아직 회사가 없습니다">${ico('me')}</div>`
+    : `<div class="t-flag" style="--co:${P.color}" title="${esc(P.n)}"><b>${esc((P.n || '?').slice(0, 1))}</b></div>`;
+  $('#top').innerHTML = `${flag}
     <div class="t-stats">${pTop}${coTop}
     </div>
-    <button class="t-menu" data-a="menu" aria-label="메뉴">메뉴</button>`;
+    <div class="t-clock">
+      <div class="t-date"><b>${START_YEAR + Math.floor(S.t / 12)}</b>년 <b>${S.t % 12 + 1}</b>월 <b class="t-day">${S.d || 1}</b>일</div>
+      <div class="t-speed" role="group" aria-label="속도">
+        ${['정지', '1', '2', '3', '4'].map((s, i) => `<button data-a="speed" data-v="${i}" class="${Game.speed === i ? 'on' : ''}" title="${i ? ['', '하루 0.2초', '하루 0.1초', '하루 0.04초', '하루 0.008초'][i] : '멈춤'} (${i === 0 ? 'Space' : i})" aria-label="${i ? '속도 ' + i : '멈춤'}">${i ? '<i class="pip"></i>'.repeat(i) : ico('pause')}</button>`).join('')}
+      </div>
+    </div>
+    <button class="t-menu" data-a="menu" aria-label="메뉴" title="메뉴">${ico('menu')}</button>`;
 }
 
 /* ── 지도 ───────────────────────────────── */
@@ -777,11 +781,17 @@ function tabLog() {
 
 /* ── 그리기 ─────────────────────────── */
 function renderTabs() {
-  $('#tabs').innerHTML = TABS.map(([k, n]) => `<button data-a="tab" data-v="${k}" class="${UI.tab === k ? 'on' : ''}">${n}${k === 'log' && UI.newLog ? '<i class="nb"></i>' : ''}</button>`).join('');
-  $('#modes').innerHTML = MODES.map(([k, n]) => `<button data-a="mode" data-v="${k}" class="${UI.mode === k ? 'on' : ''}">${n}</button>`).join('');
+  $('#tabs').innerHTML = TABS.map(([k, n]) => `<button data-a="tab" data-v="${k}" class="${UI.tab === k ? 'on' : ''}" role="tab" aria-selected="${UI.tab === k}" title="${n}">${ico(k)}<span>${n}</span>${k === 'log' && UI.newLog ? '<i class="nb"></i>' : ''}</button>`).join('');
+  $('#modes').innerHTML = `<span class="lens-t">지도</span>` + MODES.map(([k, n]) => `<button data-a="mode" data-v="${k}" class="${UI.mode === k ? 'on' : ''}" title="${n}" aria-label="${n}">${ico(k)}<span>${n}</span></button>`).join('');
 }
 function renderPanel() {
-  const S = Game.S;
+  const S = Game.S, sd0 = $('#side');
+  // 패널이 닫혀 있으면(빅토리아식: 같은 단추를 다시 누르거나 닫기) 지도만 보인다
+  $('#game').classList.toggle('noside', !UI.tab);
+  if (!UI.tab) { if (!sd0.hidden) { sd0.hidden = true; setTimeout(() => window.dispatchEvent(new Event('resize')), 0); } return; }
+  if (sd0.hidden) { sd0.hidden = false; setTimeout(() => window.dispatchEvent(new Event('resize')), 0); }
+  const tn = TABS.find(x => x[0] === UI.tab);
+  $('#sideTitle').innerHTML = tn ? `${ico(tn[0])}<span>${tn[1]}</span>` : '';
   if (S.cos.p.unfounded && ['group', 'biz', 'finance', 'gov', 'trade', 'deal', 'tech'].includes(UI.tab)) {
     const view = $('#panel'); UI.charts = {}; view.innerHTML = `<div class="card"><p>아직 회사가 없습니다. 이 탭은 회사를 세운 뒤 쓸 수 있습니다.</p></div>` + foundCardHTML(S); return;
   }
