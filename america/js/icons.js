@@ -27,6 +27,9 @@ const ICON_PATHS = {
   infra: '<path d="M8 3L5 21M16 3l3 18M6.6 7h10.8M6 11.5h12M5.3 16h13.4"/>',
   cx: '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',
   land: '<path d="M3 11l9-7 9 7"/><path d="M5.5 9.5V20h13V9.5M10 20v-5.5h4V20"/>',
+  res: '<path d="M14.5 4.5l5 5M4 20l9.5-9.5"/><path d="M11 4.5c3-1.5 6-1 8.5 1.5M19.5 13c1.5-3 1-6-1.5-8.5"/><path d="M3 21l3-1.5L4.5 18z"/>',
+  outline: '<path d="M4 5h16M4 10h16M4 15h10M4 20h10"/><path d="M17 15l3 2.5-3 2.5"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>',
   // 위 막대 지표
   cash: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="5"/><path d="M12 9.5v5"/>',
   net: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
