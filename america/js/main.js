@@ -101,6 +101,11 @@ function act(a, d, el) {
   switch (a) {
     case 'speed': setSpeed(+d.v); break;
     case 'tabClose': UI.tab = null; break;
+    case 'resF': UI.resF = d.v || null; break;
+    case 'olTog': UI.olOpen = !UI.olOpen; break;
+    case 'olSec': (UI.olShut || (UI.olShut = {}))[d.v] = !(UI.olShut || {})[d.v]; break;
+    case 'evOpen': renderEvent(); return;
+    case 'invPick': invPickDialog(); return;
     case 'tab': UI.tab = UI.tab === d.v ? null : d.v; if (d.v === 'log') UI.newLog = false; $('#panel').scrollTop = 0; break;
     case 'mode': UI.mode = d.v; break;
     case 'region': UI.region = d.v || null; if (d.v && DG[d.v]) { UI.zone = DG[d.v].z; UI.unit = DG[d.v].u; } UI.tab = 'region'; $('#panel').scrollTop = 0; if (d.v && DG[d.v]) MapView.focus(d.v); break;
@@ -115,7 +120,7 @@ function act(a, d, el) {
       if (n) toast(`${regionName(r)} ${BT[d.v].n} ${n}단계 착공`); else toast(canBuild(S, P, d.v, r).why || '지을 수 없습니다');
       break;
     }
-    case 'invmap': UI.bt = d.v; UI.mode = 'invest'; MapView.reset(); toast(`투자 지도: ${BT[d.v].n}`); break;
+    case 'invmap': closeModal(); UI.bt = d.v; UI.mode = 'invest'; MapView.reset(); toast(`투자 지도: ${BT[d.v].n}`); break;
     case 'charter': if (buyCharter(S, P, d.v)) toast(`사업 인가: ${BT[d.v].n}`); else toast(charterBlock(S, P, d.v) || '영향력이 모자랍니다'); break;
     case 'mono': if (buyMono(S, P, d.v)) toast(`독점 인가: ${BT[d.v].n}`); else toast(monoBlock(S, P, d.v) || '영향력이 모자랍니다'); break;
     case 'brand': brandDialog(d.v); return;
@@ -192,6 +197,9 @@ document.addEventListener('keydown', e => {
   if ($('#modal').classList.contains('open')) { if (e.key === 'Escape' && !Game.S.queue.length) closeModal(); return; }
   if (e.code === 'Space') { e.preventDefault(); setSpeed(Game.speed ? 0 : Game.prevSpeed || 1); }
   else if (/^[1-4]$/.test(e.key)) setSpeed(+e.key);
+  else if (e.key === '/') { e.preventDefault(); if (!UI.olOpen) { UI.olOpen = true; renderMapUI(); } const i = $('#olSearch'); if (i) i.focus(); }
+  else if (e.key === 'o' || e.key === 'O') { UI.olOpen = !UI.olOpen; renderMapUI(); }
+  else if (e.key === 'r' || e.key === 'R') { UI.mode = UI.mode === 'res' ? 'mine' : 'res'; UI.dirty = true; renderAll(); }
   else if (e.key === 'Escape') { if (UI.region) UI.region = null; else if (!UI.unit && !UI.zone && UI.tab) UI.tab = null; else if (UI.unit) UI.unit = null; else UI.zone = null; UI.dirty = true; renderAll(); }
 });
 
@@ -230,6 +238,7 @@ function helpDialog(first) {
   showModal(`<h2>${first ? (pm ? '1836년 1월, 뉴욕' : '창업을 축하합니다') : '도움말'}</h2><div class="help">
     <p><b>목표</b> — ${me ? esc(GOALS[me.goal].d) : '2026년 12월에 기업 순위(자산 총액) 1위'}. ${pm ? '개인 파산(갚을 재산이 없는 빚)이면 끝납니다. 회사가 무너져도 개인 재산은 남습니다(유한 책임).' : '부도가 나면 끝입니다.'}</p>
     <p><b>화면</b> — 지도가 화면 전체를 씁니다. 왼쪽 세로 막대의 문양 단추로 패널을 지도 위에 열고, 같은 단추나 닫기(Esc)로 닫습니다. 오른쪽 위는 날짜·속도(Space 멈춤, 1~4), 오른쪽 아래는 지도 보기 막대입니다. 휴대폰에서는 패널 단추가 화면 아래에 있습니다.</p>
+    <p><b>지도 편의</b> — 지도 보기 "자원"(R)은 도시권별 탄전·철광석·유전·가스전·금속·삼림·석회석과 발견 연도를 보여 주고, 범례에서 자원 하나만 거를 수 있습니다. 지도 위 가운데 둥근 경보 단추는 적자 공장·낡은 생산 방식·현금 부족·수주 공고 같은 일을 알려 주며 누르면 해당 화면으로 갑니다. 오른쪽 개요(O)에는 공사 중 공장·연구·계열사·부동산이 모여 있고, 맨 위 찾기 칸(/)에 주·도시권·카운티·자원 이름을 넣으면 지도가 그곳으로 갑니다. 투자 지도는 범례의 "업종 고르기"로 바로 업종을 바꿉니다.</p>
     <p><b>개인</b> — 개인 탭에서 순자산·소득·세금·부호 순위를 봅니다. 개인 현금으로 회사를 세우고(자본금), 출자하고, 대표 급여를 받고, 임원(생산·기술·마케팅·재무)을 영입하고, 회사를 통째로 팔 수 있습니다. 주식·부동산을 담보로 개인 대출을 받을 수 있으나 한도를 넘으면 마진 콜로 담보 주식이 팔립니다. 12월에 소득세·양도세를 냅니다(1913년 전에는 남북 전쟁 시기를 빼면 없음).</p>
     <p><b>증권</b> — 상장 기업 주식을 사고팝니다. 주가는 기업 가치에 시장 심리를 곱한 값이고 1837·1873·1893·1907·1929·1987·2000·2008·2020년 같은 폭락이 실제 연도에 맞춰 일어납니다. 지분 51%를 공개 매수하면 경영권을 얻어 배당·투자 방침을 정하고, 우리 회사에 합병할 수 있습니다(1914년 클레이턴법 뒤에는 점유율 40% 초과 합병 금지). 우리 회사가 상장하면 우리 주식을 사고팔거나 자사주를 매입해 지분율을 바꿉니다.</p>
     <p><b>부동산</b> — 지역 탭에서 도시권마다 농지·임대 주택·상업용 건물·고층 빌딩(1885년~)을 사고 임대료를 받습니다. 지도 보기 "땅값"으로 비싼 곳을 봅니다. 1837년 토지 투기 붕괴, 대공황, 2007년 주택 거품 붕괴 때 값이 떨어집니다.</p>

@@ -21,7 +21,7 @@ const TABS = [
   ['me', '개인'], ['stock', '증권'], ['group', '회사'], ['region', '지역'], ['biz', '사업'], ['market', '시장'], ['finance', '재무'],
   ['gov', '정부'], ['trade', '무역'], ['world', '세계'], ['pop', '인구'], ['deal', '수주'], ['tech', '연구'], ['rank', '순위'], ['log', '기록']
 ];
-const MODES = [['mine', '우리 공장'], ['owner', '기업 판도'], ['invest', '투자 지도'], ['pop', '밀도'], ['unemp', '실업'], ['wage', '임금'], ['infra', '기반 시설'], ['cx', '산업 단지'], ['land', '땅값']];
+const MODES = [['mine', '우리 공장'], ['owner', '기업 판도'], ['invest', '투자 지도'], ['pop', '밀도'], ['unemp', '실업'], ['wage', '임금'], ['infra', '기반 시설'], ['cx', '산업 단지'], ['land', '땅값'], ['res', '자원']];
 
 /* ── 상단 막대 ─────────────────────────── */
 function renderTop() {
@@ -91,6 +91,7 @@ function paintMap() {
         const now = complexesOf(r, yf).length, later = CX_ALL.some(c => (c.r === r || c.r === DG[r].u) && c.y > yf);
         return {fill: now ? lerpColor([112, 96, 196], [184, 152, 255], Math.min(1, now / 2)) : lerpColor(LAND, LAND, 0), hatch: !now && later};
       }
+      case 'res': return resColor(r, yf);
       case 'land': { if (!S.me) break; const v = landColor(S, r); return {fill: lerpColor(LAND_D, [246, 204, 100], (v + 1.6) / 1.6)}; }
       case 'invest': {
         if (!UI.bt) return {fill: lerpColor(LAND, LAND, 0)};
@@ -106,13 +107,14 @@ function paintMap() {
   const colorOf2 = r => zoneOpen(DG[r].z, yf) ? colorOf(r) : {fill: 'rgb(30,36,44)'}; // 아직 미국 영토가 아닌 곳
   MapView.paint(colorOf2, UI.region, marks, (r, level) => regionTip(r, lv, inv, level));
   const leg = $('#mapLegend');
-  if (leg) leg.innerHTML = legendHTML();
+  if (leg) { const h = legendHTML(); if (leg._h !== h) { leg._h = h; leg.innerHTML = h; } const kp = UI.mode === 'res' || UI.mode === 'invest'; leg.classList.toggle('keep', kp); $('#game').classList.toggle('lgkeep', kp); }
 }
 function regionTip(r, lv, inv, level) {
   const S = Game.S, yf = yearF(S), D = DG[r], R = S.reg[D.z], L = lv[r] || {tot: 0, o: {}};
   let top = null, tv = 0; for (const o in L.o) if (L.o[o] > tv) { tv = L.o[o]; top = o; }
   if (!zoneOpen(D.z, yf)) return `<b>${esc(D.n)}</b><br><span class="warn">${Math.floor(REGIONS[D.z].from)}년에 미국 영토(주·준주)가 됩니다</span>`;
   let s = `<b>${esc(D.n)}</b> <span class="dim">${esc(zoneName(D.z))}주</span><br>카운티 인구 ${fmtPop(unitPop(r, yf))} · 기반 시설 ${Math.round(infraOf(r, yf))} · 임금 ×${R.wm.toFixed(2)}${R.unemp != null ? ' · 실업 ' + pct(R.unemp, 1) : ''}${portOf(r, yf) ? ' · 항만 ' + portOf(r, yf) + '급' : ''}`;
+  s += resTipLine(r, yf);
   s += `<br>우리 공장 ${L.o.p || 0}단계 / 전체 ${L.tot}단계`;
   if (top) s += `<br>최대: ${esc(coName(S.cos[top]))} ${tv}단계`;
   const cx = complexesOf(r, yearF(S)); if (cx.length) s += `<br><span class="violet">${cx.map(c => esc(c.n)).join(', ')}</span>`;
@@ -121,6 +123,8 @@ function regionTip(r, lv, inv, level) {
 }
 function legendHTML() {
   const L = {mine: '금색이 짙을수록 우리 공장이 많음 · 본사 표식', owner: '가장 많은 공장을 가진 기업의 색', invest: UI.bt ? `${BT[UI.bt].n} 1단계 예상 연 수익률(초록 ≥10%)` : '지역 탭에서 업종의 "투자 지도"를 누르세요', pop: '인구 밀도', unemp: '주 실업률(빨강 = 전국보다 높음, 초록 = 낮음)', wage: '임금 수준(일손이 모자라면 오름)', infra: '기반 시설(도로·항만·철도)', cx: '보라 = 지정된 산업 단지, 빗금 = 나중에 지정', land: '상업용 건물 값(도시권별, 밝을수록 비쌈) — 지역 탭에서 부동산을 사고팝니다'};
+  if (UI.mode === 'res') return resLegendHTML();
+  if (UI.mode === 'invest') return `<span>${L.invest}</span> <button class="lg-b" data-a="invPick">업종 고르기</button>`;
   return `<span>${L[UI.mode]}</span>`;
 }
 
@@ -811,7 +815,7 @@ function renderTicker() {
   $('#ticker').innerHTML = l ? `<span class="dim">${START_YEAR + Math.floor(l.t / 12)}.${l.t % 12 + 1}</span> ${esc(l.m)}` : '';
 }
 function renderAll() {
-  renderTop(); renderTabs(); worldToggle(); if (UI.tab === 'world') paintWorld(); else paintMap(); renderTicker();
+  renderTop(); renderTabs(); worldToggle(); if (UI.tab === 'world') paintWorld(); else paintMap(); renderTicker(); renderMapUI();
   const a = document.activeElement;
   if (!(a && a.type === 'range' && $('#panel').contains(a))) renderPanel();
 }

@@ -194,4 +194,4 @@ function personAct(a, d) {
   return false;
 }
 // 회사가 없을 때도 쓸 수 있는 동작
-const PERSON_FREE = new Set(['speed', 'tab', 'tabClose', 'mode', 'region', 'unit', 'zone', 'sortR', 'good', 'logF', 'techF', 'wsel', 'mgOpen', 'choose', 'menu', 'close', 'invmap']);
+const PERSON_FREE = new Set(['speed', 'tab', 'tabClose', 'mode', 'resF', 'olTog', 'olSec', 'evOpen', 'invPick', 'region', 'unit', 'zone', 'sortR', 'good', 'logF', 'techF', 'wsel', 'mgOpen', 'choose', 'menu', 'close', 'invmap']);
