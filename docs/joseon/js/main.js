@@ -132,6 +132,11 @@ function act(a, d) {
     case 'marry': err = marry(S, c, d.v); if (!err) toast('혼인했다'); break;
     case 'rate': setAllRent(S, +d.v); break;
     case 'buy': err = buyLand(S, UI.region, +d.v); break;
+    case 'buyMax': err = buyMax(S, UI.region); break;
+    case 'farmAll': { const n = farmAll(S, d.k, d.v === 'far' ? 'far' : +d.v); toast(`${n}곳에 적용했다`); break; }
+    case 'auto': autoCfg(S)[d.k] = +d.v; if (d.k === 'edu' && +d.v) eduAll(S, +d.v); break;
+    case 'seekAll': { const R = seekAll(S, +d.v); toast(R.msg); break; }
+    case 'marryAll': { const R = marryAll(S); toast(R.msg); break; }
     case 'sell': err = sellLand(S, UI.region, +d.v); break;
     case 'reclaim': err = reclaimLand(S, UI.region, +d.v); break;
     case 'pond': err = buildPond(S, UI.region); break;
@@ -198,6 +203,8 @@ function helpDialog() {
     <p><b>농사와 조세</b> — 사유지 탭에서 고을마다 경작 방식(병작·도지·직영)·작물·이앙법·마름·거름·은결을 정하고, 개간 종류와 일꾼 규모를 고른다. 세금은 결수로 매겨 12월에 낸다.</p>
     <p><b>유전과 특성</b> — 지력·체격·용모는 타고나며 자식에게 이어진다(부모 평균을 닮되 무작위로 달라진다). 다산·불임·말더듬 같은 단일 특성도 유전된다. 성격은 가풍으로 부모를 닮기도 한다. 혼처를 고를 때 상대의 바탕을 보라.</p>
     <p><b>교유</b> — 교유 탭에서 명문가 종손·자제와 시를 주고받아 벗(지기)을 사귀고, 시회를 열고, 임금께 시를 바치거나 진상해 왕실 호감을 얻는다. 기방에서 기생에게 시와 선물을 주어 정을 쌓으면 정인·소실(첩)이 되고, 그 자식은 서얼이다. 명문가 탭에는 가문 관계도가 있다. 가문 탭에서 본가를 옮길 수 있다.</p>
+    <p><b>땅의 한계</b> — 고을마다 농지에 끝이 있다. 한 집안은 한 고을 농지의 5%까지, 한 해에는 그 고을 매물(0.5%)만큼만 산다. 많이 가질수록 비싸지고, 큰 살림은 관리비가 들고, 쌓아 둔 곡식은 묵는다. 곡창 지대(호남·호서 평야 등)는 땅이 넓다.</p>
+    <p><b>집사</b> — 가문 탭에서 모두 천거·모두 혼담을 한 번에 하고, 과거 응시·천거·혼인·교육·결과 알림을 맡겨 둘 수 있다. 사유지 탭에서 모든 땅에 농법을 한 번에 적용한다.</p>
     <p><b>문중</b> — 제사·사당·족보·서원·구휼로 명망을 쌓는다. 명망은 혼인과 천거를 돕는다.</p>
     <p><b>역사</b> — 왕자의 난부터 6·25까지 실제 사건이 실제 연도에 일어난다. 1953년 8월, 가문의 재산을 가지고 근대 경제 단계(빅토리아풍 기업 경영)로 넘어간다.</p>
     <p class="small dim">게임 속 수치(소출·땅값·확률)는 근사다. 군현 경계는 현대 행정 구역을 바탕으로 한 근사다.</p></div>

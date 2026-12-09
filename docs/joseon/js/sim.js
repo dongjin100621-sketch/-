@@ -412,7 +412,7 @@ function yearEnd(S) {
   if (E.seowon) { S.fam.pres += 1; S.facAdj = S.facAdj || {}; }
   // 명망 자연 감소(높을수록 유지가 어렵다)
   S.fam.pres = Math.max(0, S.fam.pres - Math.max(0, (S.fam.pres - 20) * 0.07));
-  const spoil = Math.max(0, E.rice - 3000) * 0.04 * (typeof bldSpoil === 'function' ? bldSpoil(S) : 1); E.rice -= spoil; // 묵은 곡식·관리 비용
+  const spoil = typeof riceSpoil === 'function' ? riceSpoil(S) : Math.max(0, E.rice - 3000) * 0.04 * (typeof bldSpoil === 'function' ? bldSpoil(S) : 1); E.rice -= spoil; // 묵은 곡식·관리 비용
   E.ledger.push({y: yearOf(S.t), inc: E.lastInc || 0, sal, bz, upkeep, tax, edu, lab: E.lastLab || 0, liv: E.lastLiv || 0});
   if (E.ledger.length > 60) E.ledger.shift();
   if (E.rice < 0) { // 빚: 땅을 판다
