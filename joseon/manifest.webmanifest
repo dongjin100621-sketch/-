@@ -1,0 +1,30 @@
+{
+  "name": "조선 가문기 — 1394~2026 양반 가문·근대 경제 시뮬레이션",
+  "short_name": "조선 가문기",
+  "description": "1394년 양반 가문의 가주로 시작해 1953년 근대 기업 경영까지 이어지는 가문 경영 전략 게임",
+  "lang": "ko",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#14161b",
+  "theme_color": "#14161b",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
