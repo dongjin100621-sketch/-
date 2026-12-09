@@ -1,0 +1,29 @@
+'use strict';
+/* 오프라인에서도 열리도록 앱 파일을 보관한다. tools/build_pwa.py joseon 가 VERSION과 목록을 갱신한다. */
+const VERSION = 'joseon-101435d2';
+const SHELL = ["./", "index.html", "manifest.webmanifest", "css/style.css", "js/data.js", "js/events.js", "js/icons.js", "js/main.js", "js/map.js", "js/mapdata.js", "js/sim.js", "js/ui.js", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "modern/index.html", "modern/css/style.css", "modern/js/biz.js", "modern/js/content.js", "modern/js/data.js", "modern/js/data2.js", "modern/js/events.js", "modern/js/fin.js", "modern/js/history.js", "modern/js/main.js", "modern/js/map.js", "modern/js/mapdata.js", "modern/js/mgmt.js", "modern/js/national.js", "modern/js/pop.js", "modern/js/popui.js", "modern/js/regions.js", "modern/js/sim.js", "modern/js/trade.js", "modern/js/ui.js", "modern/js/worlddata.js", "modern/js/worldmap.js"];
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('joseon-') && k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', e => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin === location.origin) {
+    // 네트워크 우선, 실패하면 보관본
+    e.respondWith(fetch(req).then(r => {
+      const copy = r.clone();
+      caches.open(VERSION).then(c => c.put(req, copy));
+      return r;
+    }).catch(() => caches.match(req, { ignoreSearch: true }).then(m => m || caches.match('index.html'))));
+  } else if (/fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) {
+    e.respondWith(caches.match(req).then(m => m || fetch(req).then(r => {
+      const copy = r.clone();
+      caches.open(VERSION).then(c => c.put(req, copy));
+      return r;
+    }).catch(() => m)));
+  }
+});

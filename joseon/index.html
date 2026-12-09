@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>조선 가문기</title>
+<meta name="description" content="1394년 양반 가문의 가주로 시작해 1953년 근대 기업 경영까지 이어지는 가문 경영 전략 게임">
+<meta name="theme-color" content="#14161b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="조선 가문기">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="joseon">
+<div id="titleBox" hidden></div>
+<div id="game" hidden>
+  <header id="top"></header>
+  <main id="main">
+    <section id="mapWrap" aria-label="지도">
+      <nav id="modes" aria-label="지도 보기"></nav>
+      <div id="map"></div>
+      <div id="mapLegend"></div>
+      <div class="map-zoom"><button onclick="MapView.zoomAt(1/1.4)" aria-label="확대">+</button><button onclick="MapView.zoomAt(1.4)" aria-label="축소">−</button><button onclick="MapView.reset()" aria-label="전체">전체</button><button onclick="MapView.focus(Game.S.fam.seat, 120)" title="본가로">본가</button></div>
+    </section>
+    <nav id="tabs" role="tablist" aria-label="패널"></nav>
+    <section id="side" aria-labelledby="sideTitle">
+      <div id="sideHead"><h2 id="sideTitle"></h2><button class="side-x" data-a="tabClose" aria-label="패널 닫기" title="패널 닫기 (Esc)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <div id="panel"></div>
+    </section>
+  </main>
+  <footer id="ticker" aria-live="polite"></footer>
+</div>
+<div id="modal"></div>
+<div id="toast" aria-live="polite"></div>
+
+<script src="js/mapdata.js"></script>
+<script src="js/data.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/events.js"></script>
+<script src="js/map.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+<script>
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+}
+</script>
+</body>
+</html>
