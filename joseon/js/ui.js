@@ -6,7 +6,7 @@ const UI = {tab: 'person', ch: null, mode: 'do8', region: null, logF: 'all', dir
 const pct = v => Math.round(v * 100) + '%';
 const n1 = v => (Math.round(v * 10) / 10).toLocaleString();
 
-const TABS = [['person', '인물'], ['fam', '가문'], ['estate', '사유지'], ['munjung', '문중'], ['court', '조정'], ['exam', '과거'], ['clans', '명문가'], ['log', '연대기']];
+const TABS = [['person', '인물'], ['fam', '가문'], ['estate', '사유지'], ['munjung', '문중'], ['court', '조정'], ['social', '교유'], ['exam', '과거'], ['clans', '명문가'], ['log', '연대기']];
 const MODES = [['do8', '8도'], ['land', '사유지'], ['fac', '가문 세력'], ['war', '전란·흉년'], ['daedong', '대동법'], ['price', '땅값']];
 const DO_COL = {gg: [150, 128, 84], cc: [118, 138, 92], jl: [138, 112, 70], gs: [112, 120, 96], gw: [96, 118, 112], hh: [140, 104, 86], pa: [104, 108, 128], hg: [120, 110, 136]};
 const rgb = a => `rgb(${a[0]},${a[1]},${a[2]})`;
@@ -18,6 +18,8 @@ function relation(S, c) {
   const H0 = head(S); if (!H0) return '';
   if (c.id === H0.id) return '가주';
   if (c.id === H0.sp) return '안주인';
+  if (c.cheop) return c.cheop === H0.id ? '소실' : '소실(일가)';
+  if (c.seoeol && (c.fa === H0.id)) return c.sex === 'm' ? '서자' : '서녀';
   if (c.id === H0.mo) return '어머니'; if (c.id === H0.fa) return '아버지';
   if (c.fa === H0.id || c.mo === H0.id) return c.sex === 'm' ? '아들' : '딸';
   const p = S.chars[c.fa]; if (p && (p.fa === H0.id)) return c.sex === 'm' ? '손자' : '손녀';
@@ -143,7 +145,8 @@ function tabPerson() {
   let h = `<div class="card hl"><div class="row-between"><h3>${esc(fullName(S, c))} <span class="dim small">${rel} · ${a}세${c.adopted ? ' · 양자' : ''}</span></h3>${c.id === S.fam.head ? chip('가주', 'gold') : ''}</div>
     <p class="small">${c.rank ? `<b>${rankName(c.rank)}</b> ` : ''}${st ? esc(st) : '<span class="dim">벼슬 없음</span>'}${c.loc ? ` · <span class="dim">${esc(regionName(c.loc))}</span>` : ''}</p>
     ${statBars(S, c)}
-    <div class="traits">${c.tr.map(t => TRAITS[t] ? chip(TRAITS[t].n, TRAITS[t].born ? 'gold' : TRAITS[t].temp ? 'bad' : '', TRAITS[t].d) : '').join('')}${c.gw.map(g => chip(GWN[g], 'good')).join('')}</div>
+    <div class="traits">${c.tr.map(t => TRAITS[t] ? chip(typeof trName === 'function' ? trName(c, t) : TRAITS[t].n, TRAITS[t].born ? 'gold' : TRAITS[t].temp ? 'bad' : TRAITS[t].cat === 'life' || TRAITS[t].cat === 'fame' ? 'violet' : '', TRAITS[t].d) : '').join('')}${c.gw.map(g => chip(GWN[g], 'good')).join('')}</div>
+    ${typeof personSocial === 'function' ? personSocial(Game.S, c) : ''}
     ${c.edu && c.edu.lvl ? `<p class="small dim">교육: ${EDU[c.edu.k][c.edu.lvl - 1]} (${STATS.find(s => s.k === c.edu.k).n} +${c.edu.lvl * 2})</p>` : ''}
     <p class="small">${fa ? '아버지 ' + clinkAny(S, fa) + ' ' : ''}${mo ? '어머니 ' + clinkAny(S, mo) + ' ' : ''}${sp ? (c.sex === 'm' ? '부인 ' : '남편 ') + clinkAny(S, sp) + (isAlive(sp) ? '' : '(고)') : ''}</p>
     ${kids.length ? `<p class="small">자녀: ${kids.map(k => clinkAny(S, k) + (isAlive(k) ? `(${ageOf(S, k)})` : '(고)')).join(', ')}</p>` : ''}</div>`;
@@ -191,8 +194,9 @@ function tabPerson() {
   if (a >= 14 && !(sp && isAlive(sp)) && c.fam === 'p') {
     const L = matchList(S, c).slice(0, 10);
     h += `<div class="card"><h3>혼처</h3><p class="small dim">명문가와 혼인하면 명망과 연줄이 생긴다. 가능성은 우리 가문의 명망·품계·처세에 달렸다.</p>
-      <table class="tbl"><tr><th>가문</th><th>당파</th><th class="r">세력</th><th class="r">가능성</th><th class="r">혼수</th><th></th></tr>
-      ${L.map(m => `<tr><td>${esc(m.n)}</td><td class="small">${esc(facN(m.fac))}</td><td class="r">${Math.round(m.pw)}</td><td class="r">${pct(m.p)}</td><td class="r">${m.cost}석</td><td><button class="btn xs" data-a="marry" data-v="${m.id}">청혼</button></td></tr>`).join('')}</table></div>`;
+      <p class="small dim">상대의 지력·체격·용모는 자식에게 이어진다(유전). 가문 관계가 좋을수록 가능성이 높다.</p>
+      <table class="tbl"><tr><th>가문·상대</th><th>당파</th><th class="r">세력</th><th class="r">가능성</th><th class="r">혼수</th><th></th></tr>
+      ${L.map(m => `<tr><td>${esc(m.n)}${m.cand && typeof candLine === 'function' ? `<br><span class="small dim">${esc(candLine(S, m))}</span>` : ''}</td><td class="small">${esc(facN(m.fac))}</td><td class="r">${Math.round(m.pw)}</td><td class="r">${pct(m.p)}</td><td class="r">${m.cost}석</td><td><button class="btn xs" data-a="marry" data-v="${m.id}">청혼</button></td></tr>`).join('')}</table></div>`;
   }
   return h;
 }
@@ -210,6 +214,7 @@ function tabFam() {
     ${list.map(c => `<tr class="click ${c.id === H0.id ? 'mine' : ''}" data-a="ch" data-v="${c.id}"><td>${esc(fullName(S, c))}</td><td class="small">${relation(S, c)}</td><td class="r">${ageOf(S, c)}</td><td class="small">${c.rank ? rankName(c.rank) + ' ' : ''}${esc(status(S, c))}${c.gw.length ? ' ' + c.gw.map(g => GWN[g]).join('·') : ''}</td></tr>`).join('')}</table></div>`;
   const heads = (S.fam.heads || []).map(i => S.chars[i]).filter(Boolean);
   h += `<div class="card"><h3>역대 가주</h3><ol class="small">${heads.map(c => `<li>${esc(fullName(S, c))} <span class="dim">${yearOf(c.b)}~${c.dt != null ? yearOf(c.dt) : ''}</span>${c.rank ? ' · ' + rankName(c.rank) : ''}${c.gw.length ? ' · ' + c.gw.map(g => GWN[g]).join('·') : ''}</li>`).join('')}</ol></div>`;
+  if (typeof seatCard === 'function') h += seatCard(S);
   if (!hr) h += `<div class="card"><h3>양자</h3><p class="small">아들이 없으면 가주가 죽을 때 일가에서 양자를 들인다(명망 −5). 미리 들이면 능력을 고를 수 없지만 대를 잇는 불안이 사라진다.</p><button class="btn sm" data-a="adopt">일가에서 양자를 들인다(50석)</button></div>`;
   return h;
 }
@@ -240,7 +245,7 @@ function tabEstate() {
     h += `<div class="card"><h3>${esc(DG[r].n)} <span class="dim small">${DO_INFO[z].n} · 논 ${pct(NON_SHARE[z])} · ${LAND_GRADE[z]}등전(1결 ≈ ${Math.round(majPerGyeol(z))}마지기)</span></h3>
       <p class="small">땅값 <b>${n1(pr)}석</b>/마지기 · 우리 땅 <b>${n}</b>마지기 · 수리 ${POND_N[E.pond[r] || 0]}${daedong(S, r) ? ' · 대동법' : ''} · 본가에서 ${Math.round(distSeat(S, r))}리(근사)</p>
       <div class="btns">${[10, 50].map(k => `<button class="btn sm" data-a="buy" data-v="${k}">${k}마지기 사기(${fmtRice(S, k * pr * 1.05)})</button>`).join('')}
-      ${n ? `<button class="btn sm ghost" data-a="sell" data-v="10">10마지기 팔기</button>` : ''}${n && (E.pond[r] || 0) < (y >= 1920 ? 3 : 2) ? `<button class="btn sm ghost" data-a="pond">${POND_N[(E.pond[r] || 0) + 1]} 갖추기(${120 * ((E.pond[r] || 0) + 1)}석)</button>` : ''}</div>`;
+      ${n ? `<button class="btn sm ghost" data-a="sell" data-v="10">10마지기 팔기</button>` : ''}${n && (E.pond[r] || 0) < (y >= 1920 ? 3 : 2) ? `<button class="btn sm ghost" data-a="pond">${POND_N[(E.pond[r] || 0) + 1]} 갖추기(${120 * ((E.pond[r] || 0) + 1)}석)</button>` : ''}${r !== S.fam.seat && typeof seatMoveCost === 'function' ? `<button class="btn sm ghost" data-a="moveSeat" data-v="${r}" ${seatMoveBlock(S, r) ? `disabled title="${esc(seatMoveBlock(S, r))}"` : ''}>본가를 이곳으로(${fmtRice(S, seatMoveCost(S, r))})</button>` : ''}</div>`;
     if (n) {
       const f = fmOf(S, r), Q = P[r];
       h += `<div class="kpis"><div><em>소출</em><b>${fmtRice(S, Q.g)}</b></div><div><em>우리 몫</em><b class="good">${fmtRice(S, Q.inc)}</b></div><div><em>소작인 몫</em><b>${fmtRice(S, Q.ten)}</b></div><div><em>새는 몫</em><b class="${Q.leak > 0.1 ? 'bad' : ''}">${pct(Q.leak)}</b></div><div><em>지력</em><b>${pct(f.fert)}</b></div><div><em>고을 민심</em><b class="${f.mood < 30 ? 'bad' : ''}">${Math.round(f.mood)}</b></div></div>
@@ -379,7 +384,7 @@ function renderPanel() {
   if (sd.hidden) { sd.hidden = false; setTimeout(() => window.dispatchEvent(new Event('resize')), 0); }
   const tn = TABS.find(x => x[0] === UI.tab);
   $('#sideTitle').innerHTML = tn ? `${ico(tn[0])}<span>${tn[1]}</span>` : '';
-  const fn = {person: tabPerson, fam: tabFam, estate: tabEstate, munjung: tabMunjung, court: tabCourt, exam: tabExam, clans: tabClans, log: tabLog}[UI.tab];
+  const fn = {person: tabPerson, fam: tabFam, estate: tabEstate, munjung: tabMunjung, court: tabCourt, exam: tabExam, clans: tabClans, log: tabLog, social: typeof tabSocial === 'function' ? tabSocial : tabLog}[UI.tab];
   const v = $('#panel'), st = v.scrollTop;
   v.innerHTML = fn(); v.scrollTop = st;
 }

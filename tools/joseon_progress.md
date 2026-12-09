@@ -24,7 +24,13 @@
 - `joseon/js/farmbld.js`: BLD(시설 10종, 3단계)·LIV(가축 4종)·NONGBEOP(농서 8종). est.bld·est.herd·est.bq(공사)·est.tech. farm.js의 grossOf·plotYear·laborCost·condOf·dayTick·farmMonth와 sim.js의 묵는 곡식·재산·장부(liv)에 typeof 검사로 연결.
 - 균형: 부업 시설은 들인 돈의 연 10~14%, 곳간은 묵는 곡식을 최대 4분의 1만 줄인다. 시험 스크립트(해마다 시설·가축·농서를 다 사는 극단 플레이) 기준 1900년 곳간이 예전보다 1.5~2배.
 
+## 유전·가문 관계·왕실·교유·기방·본가 이전(2026-12)
+- `joseon/js/social.js`: 특성 추가(TRAITS cat: gene·pers·life·fame·health), 유전(c.gn = {ji, che, yong}, genesInit·inheritGenes·syncGenes), 서얼·부마 규정(examEligible·officeChoices·promote·seekOffice 덧씌움), 적자 우선 heirOf, 명문가 인물(S.clans[id].hd·yg, fam = 가문 id, np), 가문 관계(S.fam.rel, ties), 왕실(S.fam.roy, oecheok), 시(poemQ, poemNpc, sihoe, heonsi), 기방(S.soc.gi, 기생 fam 'gi', g.af 정), 본가 이전(moveSeat), 사건(q.k 'soc'), socialMonth. sim.js에는 typeof 고리만 넣었다(newChar·bornChild·growUp·eduMonth·birthMonth·monthTick·newGame·loadStr·fullName).
+- `joseon/js/socialui.js`: 교유 탭, 명문가 탭(관계도 SVG로 다시 씀), 인물 탭 바탕 줄, 가문 탭 본가 카드.
+- 특성 분류는 사용자가 준 인물 중심 대전략 게임의 특성 색인(ID·범주·단계)을 참고했다. 색인에 수치가 없으므로 효과 수치는 모두 이 게임용으로 새로 정했다.
+- 시험: 시드 1~12 rand 완주(헌시·시회·기방·속량·서얼·본가 이전·간택 경로 실행), 저장 약 300KB. Playwright 1400·390px 콘솔 오류 0.
+
 ## 남은 일·생각
 - 근대 단계는 1953년 1월부터 시작(조선 단계는 1953년 8월에 끝남). 1953~59년 전용 사건·정부(이승만 정부 원조 경제 외)는 원본 자료를 그대로 쓴다.
-- 플레이어 외 인물(명문가 인물)은 개별 인물로 시뮬레이션하지 않는다(가문 단위 세력만).
+- 명문가 인물은 가문마다 종손·자제 둘만 개별 인물로 둔다(관직은 품계만, 혼인·자녀는 시뮬레이션하지 않음).
 - 균형: 수동적으로 두면 곳간이 쌓이므로 3,000석 넘는 곡식은 해마다 4%씩 묵는다. 명망은 20 넘는 몫의 7%가 해마다 준다.

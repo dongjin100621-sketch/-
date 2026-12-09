@@ -47,6 +47,7 @@ const ICON_PATHS = {
   munjung: '<path d="M2.5 10L12 4l9.5 6"/><path d="M5 9v11M19 9v11M3 20h18M9.5 20v-6h5v6"/><path d="M4 10.5c2.5-.5 13.5-.5 16 0"/>',
   court: '<path d="M2 9l10-5 10 5"/><path d="M3.5 9c3 1 14 1 17 0M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 18h18M2 21h20"/>',
   exam: '<path d="M6 3h10l3 3v15H6z"/><path d="M9 8h7M9 11h7M9 14h4"/><path d="M14 17.5l1.6 1.6 3-3.4"/>',
+  social: '<path d="M4 21l6.5-6.5"/><path d="M10.5 14.5C12 9 16 5 20.5 3.5 19 8 15 12 10.5 14.5z"/><path d="M13 11l-2-2M3 21h7"/>',
   clans: '<path d="M4 21V6l4-3 4 3v15M12 21V9l4-3 4 3v12M2 21h20"/><path d="M7 10h2M7 14h2M15 12h2M15 16h2"/>',
   // 지도 보기
   do8: '<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/><path d="M7.5 7.5h0M16.5 16.5h0"/>',
