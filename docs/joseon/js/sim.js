@@ -122,6 +122,8 @@ function newGame(o) {
   s1.edu = {k: 'hak', t: 1, xp: 0};
   logMsg(S, 'hist', `${S.fam.n} ${jo(fullName(S, H), '이', '가')} 가주가 되다. 한양 천도의 해(${ganji(1394)}년).`);
   examSchedule(S);
+  S.d = 1;
+  if (typeof farmInit === 'function') farmInit(S);
   return S;
 }
 
@@ -240,7 +242,7 @@ function officeChoices(S, c) {
 function seekChance(S, c) {
   if (!officeOpen(S) && yearF(S) < 1945) return 0;
   const fs = playerFacOk(S) ? facShare(S, S.fam.fac) : 0.2;
-  let p = 0.16 + (statOf(S, c, 'cheo') - 8) * 0.025 + clamp((S.fam.pres - 25) * 0.003, -0.05, 0.15) + (fs - 0.4) * 0.3 + (c.gw.includes('mun') ? 0.08 : 0) + (c.merit || 0) * 0.002;
+  let p = 0.16 + (statOf(S, c, 'cheo') - 8) * 0.025 + clamp((S.fam.pres - 25) * 0.003, -0.05, 0.15) + (fs - 0.4) * 0.3 + (c.gw.includes('mun') ? 0.08 : 0) + (c.merit || 0) * 0.002 + (c.fav || 0) * 0.002;
   const king = rulerAt(yearF(S)).t;
   if (king === '탕평') p += (statOf(S, c, 'jeong') - 10) * 0.015;
   if (king === '세도') p += (S.fam.rel.andong_kim || 0) * 0.004 - 0.05;
@@ -251,8 +253,12 @@ function seekChance(S, c) {
 function appoint(S, c, o) {
   c.off = o.id; c.offT = S.t; c.merit = 0;
   if (c.rank < o.r0) c.rank = o.r0;
-  if (o.type === 'ji' || o.type === 'mu') c.post = pick(S, RIDS.filter(r => o.type === 'mu' ? (DG[r].z === 'hg' || DG[r].z === 'pa' || DG[r].z === 'gs' || DG[r].z === 'jl') : true));
+  // 상피제: 수령은 본관·우리 땅이 있는 고을로 보내지 않는다
+  const ok = r => typeof sangpiOk !== 'function' || o.type !== 'ji' || sangpiOk(S, r);
+  if (o.type === 'ji' || o.type === 'mu') c.post = pick(S, RIDS.filter(r => (o.type === 'mu' ? (DG[r].z === 'hg' || DG[r].z === 'pa' || DG[r].z === 'gs' || DG[r].z === 'jl') : true) && ok(r) && (!S.flags.northLost || DG[r].sk)));
   else c.post = CAPITAL;
+  c.m0 = 0; c.pp = []; c.take = 0; if (c.pol) c.pol = null;
+  if (typeof offInit === 'function') offInit(S, c);
   logMsg(S, 'off', `${jo(fullName(S, c), '이', '가')} ${offName(S, o)}(${rankName(c.rank)})에 제수되다${c.post !== CAPITAL ? ' — ' + regionName(c.post) : ''}.`);
 }
 function dismiss(S, c, why, exile) {
@@ -384,29 +390,33 @@ function yearEnd(S) {
   const E = S.est, y = yearF(S), fam = famChars(S);
   const upkeep = fam.length * 10 + (S.flags.nobiFree ? 0 : E.nobi * 1.5) + (E.jesa === 2 ? 30 : E.jesa === 1 ? 12 : 4);
   let tax = 0;
-  for (const r in E.land) tax += E.land[r] * (daedong(S, r) ? 0.12 : 0.05);
-  if (!anyDaedong(S)) tax += 25; // 공납(호별 현물 부담)
-  if (y >= 1910) tax += totalLand(S) * 0.1; // 지세
+  if (typeof taxCalc === 'function') { const T = taxCalc(S); tax = T.total; E.taxLog = T; }
+  else {
+    for (const r in E.land) tax += E.land[r] * (daedong(S, r) ? 0.12 : 0.05);
+    if (!anyDaedong(S)) tax += 25; // 공납(호별 현물 부담)
+    if (y >= 1910) tax += totalLand(S) * 0.1; // 지세
+  }
   let edu = 0; fam.forEach(c => { const a = ageOf(S, c); if (c.edu && a >= 5 && a < 16) edu += TUTOR[c.edu.t || 0].c; });
   // 녹봉
-  let sal = 0; fam.forEach(c => { if (c.off) sal += OFF[c.off].sal; });
+  let sal = 0, salPaid = typeof salaryQuarter === 'function';
+  if (salPaid) { sal = E.salYr || 0; E.salYr = 0; } else fam.forEach(c => { if (c.off) sal += OFF[c.off].sal; });
   // 상업·근대 사업
   let bz = 0; E.biz.forEach(b => { const K = BIZ[b.k]; const rr = K.r + (rnd(S) - 0.5) * K.v + (S.war ? -0.1 : 0); const g = b.amt * rr; b.amt = Math.max(0, b.amt + g * 0.3); bz += g * 0.7; if (rr < -0.15 && rnd(S) < 0.3) logMsg(S, 'warn', `${K.n} 사업이 큰 손해를 보다.`); });
-  E.rice += sal + bz - upkeep - tax - edu;
+  E.rice += (salPaid ? 0 : sal) + bz - upkeep - tax - edu;
   if (E.jesa) S.fam.pres += E.jesa === 2 ? 0.8 : 0.3;
   if (E.sadang) S.fam.pres += 0.3;
   if (E.seowon) { S.fam.pres += 1; S.facAdj = S.facAdj || {}; }
   // 명망 자연 감소(높을수록 유지가 어렵다)
   S.fam.pres = Math.max(0, S.fam.pres - Math.max(0, (S.fam.pres - 20) * 0.07));
   const spoil = Math.max(0, E.rice - 3000) * 0.04; E.rice -= spoil; // 묵은 곡식·관리 비용
-  E.ledger.push({y: yearOf(S.t), inc: E.lastInc || 0, sal, bz, upkeep, tax, edu});
+  E.ledger.push({y: yearOf(S.t), inc: E.lastInc || 0, sal, bz, upkeep, tax, edu, lab: E.lastLab || 0});
   if (E.ledger.length > 60) E.ledger.shift();
   if (E.rice < 0) { // 빚: 땅을 판다
     const r = Object.keys(E.land).sort((a, b) => E.land[a] - E.land[b])[0];
     if (r) { const n = Math.min(E.land[r], Math.ceil(-E.rice / landPrice(S, r) * 1.2)); sellLand(S, r, n, true); logMsg(S, 'warn', `빚을 갚으려 ${regionName(r)} 땅 ${n}마지기를 헐값에 팔다.`); }
   }
   // 개간 완료
-  E.reclaim = E.reclaim.filter(x => { if (S.t >= x.done) { E.land[x.r] = (E.land[x.r] || 0) + x.n; logMsg(S, 'est', `${regionName(x.r)} 개간 ${x.n}마지기 완료.`); return false; } return true; });
+  if (typeof dayTick !== 'function') E.reclaim = E.reclaim.filter(x => { if (S.t >= x.done) { E.land[x.r] = (E.land[x.r] || 0) + x.n; logMsg(S, 'est', `${regionName(x.r)} 개간 ${x.n}마지기 완료.`); return false; } return true; });
   S.hist.push({t: S.t, w: wealth(S), pres: S.fam.pres, land: totalLand(S)});
 }
 
@@ -535,7 +545,7 @@ function marry(S, c, clanId, force) {
 }
 
 /* ── 관직 행동 ── */
-function seekOffice(S, c, bribe) {
+function seekOffice(S, c, bribe, target) {
   if (c.off) return '이미 관직에 있습니다';
   if (c.mourn && S.t < c.mourn) return '상중입니다(삼년상)';
   if (!officeOpen(S)) return yearF(S) >= 1910 ? '일제 강점기에는 조선 왕조의 관직이 없습니다' : '지금은 관직에 나갈 수 없습니다';
@@ -544,10 +554,13 @@ function seekOffice(S, c, bribe) {
   if (bribe > S.est.rice) return '곳간이 모자랍니다';
   S.est.rice -= bribe;
   (S.cool = S.cool || {})[c.id] = S.t + 6;
-  const p = clamp(seekChance(S, c) + bribe / 400 * (rulerAt(yearF(S)).t === '세도' ? 1.6 : 1), 0, 0.92);
+  const tg = target && ch.find(x => x.id === target);
+  // 청요직(삼사·홍문관·이조 전랑)은 바라는 사람이 많아 어렵고, 외직(지방관)은 쉽다
+  const tm = !tg ? 1 : tg.key || tg.duty === 'censor' || tg.duty === 'scholar' ? 0.55 : tg.type === 'ji' ? 1.2 : tg.top ? 0.2 : 0.9;
+  const p = clamp((seekChance(S, c) + bribe / 400 * (rulerAt(yearF(S)).t === '세도' ? 1.6 : 1)) * tm, 0, 0.92);
   if (bribe > 0 && rnd(S) < 0.12 && !c.tr.includes('tam')) { S.fam.pres -= 3; logMsg(S, 'warn', '청탁 사실이 알려져 체면을 구기다.'); }
   if (rnd(S) < p) {
-    const o = ch.filter(x => !x.top).sort((a, b) => b.r0 - a.r0)[0] || ch[0];
+    const o = tg || ch.filter(x => !x.top).sort((a, b) => b.r0 - a.r0)[0] || ch[0];
     appoint(S, c, o); return '';
   }
   return `이번에는 자리가 나지 않았습니다(가능성 ${Math.round(p * 100)}%)`;
@@ -579,11 +592,13 @@ function monthTick(S) {
   famChars(S).forEach(c => {
     if (!c.off) return;
     if (!officeOpen(S)) { dismiss(S, c, yearF(S) >= 1910 ? '나라를 잃음' : '관제 개편'); return; }
+    if (typeof officeMonth === 'function') { officeMonth(S, c); return; }
     if ((S.t - c.offT) % 12 === 11) review(S, c);
     let imp = 0.003 + (c.tr.includes('tam') ? 0.005 : 0) - (c.tr.includes('cheong') ? 0.002 : 0) + (facPow(S, S.fam.fac) < 30 ? 0.008 : 0) - statOf(S, c, 'mo') * 0.0002;
     if (rnd(S) < Math.max(0.0005, imp)) dismiss(S, c, '탄핵', rnd(S) < 0.25 ? 24 : 0);
     else if (rnd(S) < 1 / 16 && typeof dutyEvent === 'function') dutyEvent(S, c);
   });
+  if (m % 3 === 1 && typeof salaryQuarter === 'function') salaryQuarter(S);
   // 귀양 끝
   famChars(S).forEach(c => { if (c.ex && S.t === c.ex) logMsg(S, 'fam', `${jo(fullName(S, c), '이', '가')} 유배에서 풀려나 돌아오다.`); });
   // 과거
@@ -591,8 +606,8 @@ function monthTick(S) {
   if (!S.sched.exam && y < 1894) examSchedule(S);
   if (m === 7 && y < 1894 && rnd(S) < 0.3) S.queue.push({k: 'exam', n: pick(S, ['증광시', '별시', '알성시'])});
   // 흉년: 해마다 봄에 도별로
-  if (m === 4) { S.famine = {}; Object.keys(DO_INFO).forEach(z => { if (rnd(S) < 0.05) S.famine[z] = 0.2 + rnd(S) * 0.3; }); }
-  if (m === 10) harvest(S);
+  if (m === 4 && typeof farmHarvest !== 'function') { S.famine = {}; Object.keys(DO_INFO).forEach(z => { if (rnd(S) < 0.05) S.famine[z] = 0.2 + rnd(S) * 0.3; }); }
+  if (m === 10) { if (typeof farmHarvest === 'function') farmHarvest(S); else harvest(S); }
   if (m === 12) yearEnd(S);
   // 전란
   if (S.war) {
@@ -620,4 +635,4 @@ function clanRank(S) {
 /* ── 저장 ── */
 const SAVE_KEY = 'joseon-save-v1';
 const saveStr = S => JSON.stringify(S);
-function loadStr(s) { const S = JSON.parse(s); return S && S.chars && S.fam ? S : null; }
+function loadStr(s) { const S = JSON.parse(s); if (!(S && S.chars && S.fam)) return null; if (typeof farmInit === 'function') farmInit(S); return S; }

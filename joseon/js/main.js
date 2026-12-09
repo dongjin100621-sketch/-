@@ -2,7 +2,7 @@
 /* 조선 가문기 — 시작 화면·진행·입력·저장·근대 단계 넘기기 */
 
 const Game = {S: null, speed: 0, prevSpeed: 1, last: 0, acc: 0, lastSave: 0, lastRender: 0};
-const SPEED_MS = [0, 1600, 800, 350, 90]; // 한 달에 걸리는 시간(ms)
+const SPEED_MS = [0, 240, 100, 35, 6]; // 하루에 걸리는 시간(ms). 한 달 = 30일
 const HANDOFF_KEY = 'joseon-handoff';
 const BGS = [['scholar', '선비', '학문 12 — 과거와 문관의 길'], ['steward', '살림꾼', '정사 12 — 땅과 곳간을 불린다'], ['warrior', '무반', '무예 12 — 무과와 군공'], ['courtier', '세객', '처세 11·모략 9 — 연줄과 정치']];
 
@@ -58,11 +58,15 @@ function loop(ts) {
   if (S.queue.length && !$('#modal').classList.contains('open')) { if (Game.speed) Game.resume = Game.speed; Game.speed = 0; renderEvent(); renderTop(); }
   if (Game.speed > 0 && !S.queue.length && !(S.over && (S.over.go || S.over.end))) {
     Game.acc += dt;
-    if (Game.acc >= SPEED_MS[Game.speed]) { Game.acc = 0; monthTick(S); UI.dirty = true; if (S.queue.length) { Game.resume = Game.speed; Game.speed = 0; renderEvent(); } }
+    // 빠른 속도에서는 한 프레임에 여러 날을 진행한다(사건이 생기면 멈춤)
+    let n = 0;
+    while (Game.acc >= SPEED_MS[Game.speed] && n < 40) { Game.acc -= SPEED_MS[Game.speed]; n++; dayTick(S); if (S.queue.length || S.over) break; }
+    if (n) { UI.dirty = true; if (S.queue.length) { Game.acc = 0; Game.resume = Game.speed; Game.speed = 0; renderEvent(); } }
   } else Game.acc = 0;
   if (S.over && S.over.go && !Game.leaving) { Game.leaving = true; goModern(); }
   else if (S.over && S.over.end && !Game.ended) { Game.ended = true; gameOver(); }
-  if (UI.dirty && ts - Game.lastRender > 150) { Game.lastRender = ts; UI.dirty = false; renderAll(); }
+  // 달이 바뀌거나 사건이 있을 때만 전체를 다시 그린다. 날짜만 바뀌면 위 막대만
+  if (UI.dirty && ts - Game.lastRender > 120) { Game.lastRender = ts; UI.dirty = false; if (S.t !== Game.lastT || UI.force || S.queue.length) { Game.lastT = S.t; UI.force = false; renderAll(); } else renderTop(); }
   if (ts - Game.lastSave > 15000) { Game.lastSave = ts; save(); }
 }
 function save() { try { if (Game.S) localStorage.setItem(SAVE_KEY, saveStr(Game.S)); } catch (e) { /* 저장 공간 없음 */ } }
@@ -107,11 +111,21 @@ function act(a, d) {
     case 'eduK': c.edu.k = d.v; break;
     case 'eduT': c.edu.t = +d.v; break;
     case 'focus': c.focus = d.v; break;
-    case 'seek': err = seekOffice(S, c, +d.v); if (!err) toast('벼슬을 얻었다'); break;
+    case 'seek': err = seekOffice(S, c, +d.v, UI.offT || ''); if (!err) { toast('벼슬을 얻었다'); UI.offT = ''; } break;
+    case 'offT': UI.offT = d.v; break;
+    case 'pol': err = setPolicy(S, c, 's', d.v); break;
+    case 'chilsa': err = setPolicy(S, c, 'f', d.v); break;
+    case 'offAct': err = officeAct(S, c); if (!err) toast('직무를 수행했다'); break;
+    case 'fm': err = setFarm(S, UI.region, d.k, d.v); break;
+    case 'rentAll': setAllRent(S, +d.v); break;
+    case 'rk': UI.rk = d.v; break;
+    case 'rcrew': UI.rcrew = d.v; break;
+    case 'reclaim2': err = startReclaim(S, UI.region, UI.rk || 'gaegan', +d.v, UI.rcrew || 'norm'); break;
+    case 'hwan': err = borrowHwan(S, +d.v); break;
     case 'resign': err = resign(S, c); break;
     case 'petition': err = petition(S, c); break;
     case 'marry': err = marry(S, c, d.v); if (!err) toast('혼인했다'); break;
-    case 'rate': S.est.rate = +d.v; break;
+    case 'rate': setAllRent(S, +d.v); break;
     case 'buy': err = buyLand(S, UI.region, +d.v); break;
     case 'sell': err = sellLand(S, UI.region, +d.v); break;
     case 'reclaim': err = reclaimLand(S, UI.region, +d.v); break;
@@ -170,11 +184,12 @@ function importDialog() {
 }
 function helpDialog() {
   showModal(`<h2>도움말</h2><div class="help">
-    <p><b>시간</b> — 한 달씩 흐른다. Space로 멈추고 1~4로 속도를 바꾼다. 사건이 나면 저절로 멈춘다.</p>
+    <p><b>시간</b> — 하루씩 흐른다(한 달 = 30일). 3~9월에는 날마다 도별 날씨가 작황을 바꾼다. Space로 멈추고 1~4로 속도를 바꾼다. 사건이 나면 저절로 멈춘다.</p>
     <p><b>가주</b> — 플레이어는 가주다. 가주가 죽으면 맏아들 → 맏손자 → 다른 아들 → 양자 순으로 잇는다. 대가 끊기지 않게 혼인시키고 자식을 길러라.</p>
     <p><b>능력치</b> — 학문(과거·학자 직무), 정사(수확·지방관), 무예(무과·전란), 처세(천거·혼인), 모략(사화를 피함). 아이는 5~15세에 교육(분야·스승)으로, 어른은 수양으로 키운다.</p>
     <p><b>사유지</b> — 가을(10월)에 거둔다. 소작료율·노비·보와 저수지·흉년·전란이 수확을 바꾼다. 지도에서 군현을 눌러 땅을 사고판다. 12월에 살림·세금·교육비를 치른다.</p>
-    <p><b>과거와 벼슬</b> — 식년시는 3년마다, 별시는 수시로 열린다. 소과·문과·무과에 붙으면 벼슬을 구할 수 있다. 고과가 쌓이면 승진하고, 당파 세력이 약하면 탄핵·사화를 당한다.</p>
+    <p><b>과거와 벼슬</b> — 식년시는 3년마다, 별시는 수시로 열린다. 소과·문과·무과에 붙으면 벼슬을 구할 수 있다. 6·12월 포폄에서 상을 받으면 승진 심사, 하를 두 번 받으면 파직. 인물 탭에서 직무 방침(수령칠사 등)을 고르고, 지방관은 임기(과만)가 차면 자리를 옮긴다. 당파 세력이 약하면 탄핵·사화를 당한다.</p>
+    <p><b>농사와 조세</b> — 사유지 탭에서 고을마다 경작 방식(병작·도지·직영)·작물·이앙법·마름·거름·은결을 정하고, 개간 종류와 일꾼 규모를 고른다. 세금은 결수로 매겨 12월에 낸다.</p>
     <p><b>문중</b> — 제사·사당·족보·서원·구휼로 명망을 쌓는다. 명망은 혼인과 천거를 돕는다.</p>
     <p><b>역사</b> — 왕자의 난부터 6·25까지 실제 사건이 실제 연도에 일어난다. 1953년 8월, 가문의 재산을 가지고 근대 경제 단계(빅토리아풍 기업 경영)로 넘어간다.</p>
     <p class="small dim">게임 속 수치(소출·땅값·확률)는 근사다. 군현 경계는 현대 행정 구역을 바탕으로 한 근사다.</p></div>
