@@ -3,7 +3,7 @@ const fs = require('fs'), vm = require('vm'), path = require('path');
 const dir = path.join(__dirname, '..', 'joseon', 'js');
 const ctx = {console, Math, JSON, Date, Object, Array, String, Number, Set, Map};
 vm.createContext(ctx);
-for (const f of ['mapdata.js', 'data.js', 'sim.js', 'events.js', 'farm.js', 'farmbld.js', 'office.js']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8').replace(/^(const|let) /gm, 'var '), ctx, {filename: f});
+for (const f of ['mapdata.js', 'data.js', 'sim.js', 'events.js', 'farm.js', 'farmbld.js', 'office.js', 'social.js']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8').replace(/^(const|let) /gm, 'var '), ctx, {filename: f});
 const seed = +(process.argv[2] || 7), pol = process.argv[3] || 'first';
 vm.runInContext(`
 var S = newGame({seed: ${seed}, clan: ${seed % 20}, bg: 'scholar', name: '시험'});
@@ -33,6 +33,13 @@ while (!S.over && n < 30 * 12 * 700) {
     if (S.est.rice > 800 && S.est.reclaim.length < 2) startReclaim(S, rs[0], ['jinjeon', 'gaegan', 'hwajeon', 'ganchok'][Math.floor(rnd(S) * 4)], 50, 'norm');
     if (yearF(S) < 1894 && S.est.rice < 100) borrowHwan(S, 50);
     if (S.est.rice > 400) { const r0 = rs[Math.floor(rnd(S) * rs.length)]; if (r0) { startBuild(S, r0, BLD_K[Math.floor(rnd(S) * BLD_K.length)]); ['ox', 'pig', 'chick', 'horse'].forEach(a => buyLiv(S, r0, a, a === 'chick' ? 20 : 3)); } Object.keys(NONGBEOP).forEach(k => learnTech(S, k)); }
+    // 교유·기방·왕실·가문 관계
+    const men = S.est.rice > 500 ? famChars(S).filter(c => c.sex === 'm' && ageOf(S, c) >= 16) : [];
+    const ns = npcList(S);
+    men.forEach(a => { poemNpc(S, a, ns[Math.floor(rnd(S) * ns.length)].id); heonsi(S, a); });
+    if (men[0]) { sihoe(S, men[0]); const tw = giTowns(); const L = giRoster(S, tw[Math.floor(rnd(S) * tw.length)]); const g = L[0]; giVisit(S, men[0], g.id); giPoem(S, men[0], g.id); giGift(S, men[0], g.id); if (S.est.rice > 900) giTake(S, men[0], g.id); }
+    if (S.est.rice > 500) { jinsang(S); clanGift(S, CLANS[Math.floor(rnd(S) * CLANS.length)].id); CLANS.forEach(C => clanMend(S, C.id)); }
+    if (S.est.rice > 3000 && rnd(S) < 0.05) { const r = RIDS[Math.floor(rnd(S) * RIDS.length)]; moveSeat(S, r); }
     famChars(S).filter(c => c.off).forEach(c => { const g = grpOf(c); setPolicy(S, c, 's', Object.keys(POLICY[g])[Math.floor(rnd(S) * 3)]); setPolicy(S, c, 'f', Object.keys(CHILSA)[Math.floor(rnd(S) * 7)]); officeAct(S, c); });
   }
   const y = yearOf(S.t);
@@ -49,4 +56,9 @@ const kinds = {}; S.log.forEach(l => { const m = l.m.match(/완공|우역|징발
 console.log('kinds', JSON.stringify(kinds));
 console.log('ledger', JSON.stringify(S.est.ledger.slice(-3).map(l => [l.y, Math.round(l.inc), Math.round(l.sal), Math.round(l.tax), Math.round(l.lab||0)])));
 console.log('tax', JSON.stringify(S.est.taxLog));
+const sk = {}; S.log.forEach(l => { const m = l.m.match(/벗을 맺다|지기가|시인으로|문장가|헌시|응제시|시회|정을 나누는|소실로|서자|서녀|거두다|풍류객|난봉|간택|부마|외척|본가를|예물|화해|천거|진상|상사병|한품서용|서자 .*대를/); if (m) sk[m[0]] = (sk[m[0]]||0)+1; });
+console.log('social', JSON.stringify(sk));
+const allTr = {}; Object.values(S.chars).forEach(c => c.tr.forEach(t => { if (TRAITS[t] && TRAITS[t].cat === 'gene') allTr[t] = (allTr[t]||0)+1; }));
+console.log('genes', JSON.stringify(allTr), 'roy', Math.round(S.fam.roy), 'npc', npcList(S).length, 'chars', Object.keys(S.chars).length, 'save KB', Math.round(JSON.stringify(S).length/1024));
+console.log('rel', JSON.stringify(Object.fromEntries(Object.entries(S.fam.rel).map(([k,v])=>[k,Math.round(v)]))));
 `, ctx);

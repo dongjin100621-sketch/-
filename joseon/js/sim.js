@@ -37,6 +37,7 @@ function statOf(S, c, k) {
   return Math.max(0, v);
 }
 function fullName(S, c) {
+  if (c.gi) return c.cheop ? `소실 ${c.n}` : c.n; // 기생은 기명으로 부른다
   if (c.sex === 'f') return `${c.sur || '?'}씨 ${c.n}`;
   return (c.sur || '') + c.n;
 }
@@ -55,6 +56,7 @@ function newChar(S, o) {
     const r = rnd(S); if (r < 0.06) c.tr.push('chong'); else if (r < 0.10) c.tr.push('u');
     const h = rnd(S); if (h < 0.08) c.tr.push('ganggeon'); else if (h < 0.15) c.tr.push('heoyak');
   }
+  if (typeof genesInit === 'function') genesInit(S, c, true); // 유전 바탕(social.js)
   S.chars[id] = c;
   return c;
 }
@@ -67,13 +69,14 @@ function bornChild(S, mo, fa) {
   born('chong', 0.25); if (!tr.includes('chong')) born('u', 0.25); born('ganggeon', 0.3); if (!tr.includes('ganggeon')) born('heoyak', 0.3);
   if (!tr.length) { const r = rnd(S); if (r < 0.05) tr.push('chong'); else if (r < 0.08) tr.push('u'); }
   const c = newChar(S, {sex, b: S.t, fa: fa ? fa.id : null, mo: mo.id, st, tr, fam: 'p', sur: S.fam.s, kid: 1});
+  if (typeof inheritGenes === 'function') inheritGenes(S, c, mo, fa); // 지력·체격·용모·단일 특성 유전
   mo.kids.push(c.id); if (fa) fa.kids.push(c.id);
   return c;
 }
 // 성인이 될 때(16세) 성격 특성 두 개를 얻는다
 function growUp(S, c) {
   if (c.tr.some(t => PERSONALITY.includes(t))) return;
-  const t1 = pick(S, PERSONALITY); let t2 = pick(S, PERSONALITY);
+  const t1 = typeof famTraitPick === 'function' ? famTraitPick(S, c) : pick(S, PERSONALITY); let t2 = pick(S, PERSONALITY);
   while (t2 === t1 || TRAITS[t1].opp === t2) t2 = pick(S, PERSONALITY);
   c.tr.push(t1, t2);
   if (c.edu) { // 교육 등급: 집중 분야 능력치와 스승 수준
@@ -124,6 +127,7 @@ function newGame(o) {
   examSchedule(S);
   S.d = 1;
   if (typeof farmInit === 'function') farmInit(S);
+  if (typeof socInit === 'function') socInit(S);
   return S;
 }
 
@@ -332,7 +336,7 @@ function birthMonth(S) {
     // 가주와 후계 계열만 자식을 따로 기른다(방계는 분가)
     if (h.id !== S.fam.head && h.fa !== S.fam.head && !(heirOf(S) && heirOf(S).id === h.id)) return;
     const n = w.kids.filter(i => isAlive(S.chars[i])).length;
-    const p = (a < 35 ? 0.3 : 0.15) * (n >= 6 ? 0.4 : 1) / 12;
+    const p = (a < 35 ? 0.3 : 0.15) * (n >= 6 ? 0.4 : 1) / 12 * (typeof fertMul === 'function' ? fertMul(w, h) : 1);
     if (rnd(S) < p) {
       const k = bornChild(S, w, h);
       k.loc = h.loc || S.fam.seat;
@@ -349,7 +353,7 @@ function eduMonth(S) {
     const a = ageOf(S, c);
     if (a >= 5 && a < 16 && c.edu) {
       const T = TUTOR[c.edu.t || 0];
-      c.edu.xp = (c.edu.xp || 0) + T.xp * (c.tr.includes('chong') ? 1.3 : 1) * (c.tr.includes('u') ? 0.7 : 1);
+      c.edu.xp = (c.edu.xp || 0) + T.xp * (typeof learnMul === 'function' ? learnMul(c) : (c.tr.includes('chong') ? 1.3 : 1) * (c.tr.includes('u') ? 0.7 : 1));
       if (S.t % 12 === 0) { const k = c.edu.k || 'hak'; if (rnd(S) < 0.25 + T.xp * 0.15) c.st[k] = Math.min(20, c.st[k] + 1); }
     }
     if (a === 16 && (S.t - c.b) % 12 === 0) growUp(S, c);
@@ -620,6 +624,8 @@ function monthTick(S) {
   if (typeof histMonth === 'function') histMonth(S);
   // 무작위 집안 사건
   if (typeof randMonth === 'function') randMonth(S);
+  // 가문 관계·왕실·교유·기방(social.js)
+  if (typeof socialMonth === 'function' && y < HANDOFF_YEAR) socialMonth(S);
   // 단계 끝: 1953년 8월(휴전 직후)
   if (S.t >= (HANDOFF_YEAR - START_YEAR) * 12 + 7 && !S.over) { S.over = {why: 'handoff'}; S.queue.push({k: 'handoff'}); }
   if (!head(S)) succession(S);
@@ -635,4 +641,4 @@ function clanRank(S) {
 /* ── 저장 ── */
 const SAVE_KEY = 'joseon-save-v1';
 const saveStr = S => JSON.stringify(S);
-function loadStr(s) { const S = JSON.parse(s); if (!(S && S.chars && S.fam)) return null; if (typeof farmInit === 'function') farmInit(S); return S; }
+function loadStr(s) { const S = JSON.parse(s); if (!(S && S.chars && S.fam)) return null; if (typeof farmInit === 'function') farmInit(S); if (typeof socInit === 'function') socInit(S); return S; }
