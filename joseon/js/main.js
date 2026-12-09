@@ -122,6 +122,11 @@ function act(a, d) {
     case 'rcrew': UI.rcrew = d.v; break;
     case 'reclaim2': err = startReclaim(S, UI.region, UI.rk || 'gaegan', +d.v, UI.rcrew || 'norm'); break;
     case 'hwan': err = borrowHwan(S, +d.v); break;
+    case 'bld': err = startBuild(S, UI.region, d.v); break;
+    case 'demo': err = demolish(S, UI.region, d.v); break;
+    case 'livB': err = buyLiv(S, UI.region, d.v, +d.n); break;
+    case 'livS': err = sellLiv(S, UI.region, d.v, +d.n); break;
+    case 'tech': err = learnTech(S, d.v); break;
     case 'resign': err = resign(S, c); break;
     case 'petition': err = petition(S, c); break;
     case 'marry': err = marry(S, c, d.v); if (!err) toast('혼인했다'); break;

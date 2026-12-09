@@ -1,7 +1,7 @@
 'use strict';
 /* 오프라인에서도 열리도록 앱 파일을 보관한다. tools/build_pwa.py joseon 가 VERSION과 목록을 갱신한다. */
-const VERSION = 'joseon-da350f11';
-const SHELL = ["./", "index.html", "manifest.webmanifest", "css/style.css", "js/data.js", "js/events.js", "js/farm.js", "js/icons.js", "js/main.js", "js/map.js", "js/mapdata.js", "js/office.js", "js/sim.js", "js/ui.js", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "modern/index.html", "modern/css/style.css", "modern/js/biz.js", "modern/js/content.js", "modern/js/data.js", "modern/js/data2.js", "modern/js/events.js", "modern/js/fin.js", "modern/js/history.js", "modern/js/main.js", "modern/js/map.js", "modern/js/mapdata.js", "modern/js/mgmt.js", "modern/js/national.js", "modern/js/pop.js", "modern/js/popui.js", "modern/js/regions.js", "modern/js/sim.js", "modern/js/trade.js", "modern/js/ui.js", "modern/js/worlddata.js", "modern/js/worldmap.js"];
+const VERSION = 'joseon-1c604f06';
+const SHELL = ["./", "index.html", "manifest.webmanifest", "css/style.css", "js/data.js", "js/events.js", "js/farm.js", "js/farmbld.js", "js/icons.js", "js/main.js", "js/map.js", "js/mapdata.js", "js/office.js", "js/sim.js", "js/ui.js", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "modern/index.html", "modern/css/style.css", "modern/js/biz.js", "modern/js/content.js", "modern/js/data.js", "modern/js/data2.js", "modern/js/events.js", "modern/js/fin.js", "modern/js/history.js", "modern/js/main.js", "modern/js/map.js", "modern/js/mapdata.js", "modern/js/mgmt.js", "modern/js/national.js", "modern/js/pop.js", "modern/js/popui.js", "modern/js/regions.js", "modern/js/sim.js", "modern/js/trade.js", "modern/js/ui.js", "modern/js/worlddata.js", "modern/js/worldmap.js"];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });

@@ -217,7 +217,7 @@ function tabFam() {
 /* ── 탭: 사유지 ── */
 function tabEstate() {
   const S = Game.S, E = S.est, y = yearF(S), m = monthOf(S.t);
-  if (!E.fm || !S.crop) farmInit(S);
+  if (!E.fm || !S.crop || !E.bld) farmInit(S);
   const lands = Object.keys(E.land).sort((a, b) => E.land[b] - E.land[a]);
   const P = {}; let estInc = 0; lands.forEach(x => { P[x] = plotYear(S, x); estInc += P[x].inc; });
   const lab = laborCost(S), T = taxCalc(S);
@@ -253,6 +253,13 @@ function tabEstate() {
           <button class="btn xs ${f.manure ? 'on' : 'ghost'}" data-a="fm" data-k="manure" data-v="${f.manure ? 0 : 1}" title="거름: 마지기당 해마다 0.1석, 지력이 해마다 회복">거름 ${f.manure ? '냄' : '안 냄'}</button></div>
         ${y < 1910 ? `<h4>은결(양안에서 빼돌린 땅)</h4><div class="seg">${[0, 0.1, 0.2, 0.3].map(v => `<button class="btn xs ${Math.abs((f.hide || 0) / n - v) < 0.04 ? 'on' : 'ghost'}" data-a="fm" data-k="hide" data-v="${v}">${v ? pct(v) : '없음'}</button>`).join('')}</div><p class="small dim">세금을 덜 내지만 양전(1634 갑술양전·1720 경자양전·1898 광무양전, 호조의 양전 추진) 때 드러나면 밀린 세금을 세 배로 문다.</p>` : ''}`;
     }
+    // 농지 시설·가축
+    if (n) {
+      const b = bldOf(S, r), hd = herdOf(S, r);
+      h += `<h4>농지 시설 <span class="dim small">(짓기·증축 3단계, 공사는 한 번에 세 곳)</span></h4>${BLD_K.map(k => { const B = BLD[k], lv = b[k] || 0, q = E.bq.find(x => x.r === r && x.k === k), e = bldOk(S, r, k); return `<div class="bl"><div class="bl-main"><b>${esc(bldName(S, k))} ${lv ? `<span class="gold">${'■'.repeat(lv)}${'□'.repeat(3 - lv)}</span>` : '<span class="dim">없음</span>'}</b><span class="small dim" style="display:block">${esc(B.d)}${lv ? ` · 유지 ${B.up * lv}석/년` : ''}${q ? ` · <b>공사 중 ${pct(q.prog / q.days)}</b>` : ''}${k === 'gwasu' && lv && S.t - (b.gwT || 0) < B.grow ? ` · 열매까지 ${B.grow - (S.t - (b.gwT || 0))}개월` : ''}</span></div><div class="bl-btns">${lv < 3 && !q ? `<button class="btn xs" data-a="bld" data-v="${k}" ${e ? `disabled title="${esc(e)}"` : ''}>${lv ? '증축' : '짓기'} ${B.cost[lv]}석</button>` : ''}${lv && !q ? `<button class="btn xs ghost" data-a="demo" data-v="${k}" title="한 단계 헐기(돈은 돌려받지 못함)">헐기</button>` : ''}</div></div>`; }).join('')}
+      <h4>가축</h4><table class="tbl small"><tr><th>가축</th><th class="r">마리</th><th class="r">한도</th><th class="r">값</th><th></th></tr>${Object.entries(LIV).map(([a, L]) => { const cap = capOf(S, r, a); return `<tr title="${esc(L.d)}"><td>${L.n}</td><td class="r">${hd[a] || 0}</td><td class="r">${cap}</td><td class="r">${n1(L.price * livPriceMul(S))}</td><td class="r">${cap ? `<button class="btn xs" data-a="livB" data-v="${a}" data-n="${a === 'chick' ? 20 : a === 'pig' ? 5 : 2}" ${(hd[a] || 0) >= cap ? 'disabled' : ''}>+${a === 'chick' ? 20 : a === 'pig' ? 5 : 2}</button>` : `<span class="dim">${esc(BLD[L.b].n)} 필요</span>`}${hd[a] ? ` <button class="btn xs ghost" data-a="livS" data-v="${a}" data-n="${a === 'chick' ? 20 : a === 'pig' ? 5 : 1}">팔기</button>` : ''}</td></tr>`; }).join('')}</table>
+      <p class="small dim">소는 15마지기마다 한 마리면 이 고을 곡식 소출 +10%, 두엄으로 지력이 회복된다. 해마다 11월에 사료값·새끼·판매 수입을 결산한다. 우역이 돌면 소가 죽고, 전란 때는 말을 징발당한다. 조선은 소 도축을 자주 금했기에(우금령) 소는 싸게 팔린다.</p>`;
+    }
     // 개간
     const rk = UI.rk || 'gaegan', crew = UI.rcrew || 'norm', R = RECLAIM[rk], disc = S.flags.cheapReclaim > S.t ? 0.5 : 1;
     const okR = !R.dos || R.dos.includes(z);
@@ -266,6 +273,11 @@ function tabEstate() {
     ${lands.map(x => { const f = fmOf(S, x); return `<tr class="click ${x === r ? 'on' : ''}" data-a="region" data-v="${x}"><td>${esc(DG[x].n)} <span class="dim small">${DO_INFO[DG[x].z].n.slice(0, 2)}</span></td><td class="r">${E.land[x]}${f.hide ? `<span class="dim small">(은${f.hide})</span>` : ''}</td><td class="small">${MN[f.mode]}${f.mode === 'byeong' ? ' ' + pct(f.rent) : ''}${f.ian ? '·이앙' : ''}${f.maeum ? '·마름' : ''}</td><td class="small">${esc(CROPS[f.crop].n.replace(/\(.*/, ''))}</td><td class="r">${pct(f.fert)}</td><td class="r">${Math.round(f.mood)}</td><td class="r">${Math.round(P[x].inc)}</td></tr>`; }).join('')}</table>
     ${lab ? `<p class="small">직영지 일손: 노비로 모자라 머슴 품삯 해마다 ${fmtRice(S, lab)}</p>` : ''}
     ${E.reclaim.length ? `<h4>개간 진행</h4>${E.reclaim.map(x => { const X = RECLAIM[x.k] || RECLAIM.gaegan, pg = clamp((x.prog || 0) / (x.days || 1), 0, 1); return `<div class="facrow"><span>${esc(DG[x.r].n)} ${esc(X.n)} ${x.n}마지기</span><span class="bar"><i style="width:${pg * 100}%"></i></span><b>${pct(pg)}</b></div>`; }).join('')}` : ''}</div>`;
+  // 농서·목축 요약
+  const D = E.lastLivD;
+  h += `<div class="card"><h3>농서·농법 <span class="dim small">한 번 익히면 모든 땅에</span></h3>${Object.entries(NONGBEOP).map(([k, T]) => { const on = hasTech(S, k), lock = y < T.y0; return `<div class="bl"><div class="bl-main"><b>${esc(T.n)} ${on ? '<span class="good">익힘</span>' : lock ? `<span class="dim">${T.y0}년~</span>` : ''}</b><span class="small dim" style="display:block">${esc(T.d)} · 가주 학문 ${T.hak} 이상</span></div><div class="bl-btns">${on || lock ? '' : `<button class="btn xs" data-a="tech" data-v="${k}">${T.cost}석</button>`}</div></div>`; }).join('')}
+    ${D ? `<p class="small">지난해 목축·부업: 가축 ${fmtRice(S, D.liv)} · 명주·과일·소금 ${fmtRice(S, D.side)} · 사료 −${fmtRice(S, D.feed)} · 시설 유지 −${fmtRice(S, D.up)} = <b>${fmtRice(S, E.lastLiv)}</b></p>` : ''}
+    ${E.bq.length ? `<h4>공사 중</h4>${E.bq.map(q => `<div class="facrow"><span>${esc(DG[q.r].n)} ${esc(bldName(S, q.k))} ${q.lv}단계</span><span class="bar"><i style="width:${clamp(q.prog / q.days, 0, 1) * 100}%"></i></span><b>${pct(clamp(q.prog / q.days, 0, 1))}</b></div>`).join('')}` : ''}</div>`;
   // 조세
   const eraTx = y < 1444 ? '과전법 수조(1결 30두의 근사)' : y < 1635 ? '공법 — 연분 9등(풍흉에 따라 1결 4~20두)' : y < 1894 ? '영정법 — 1결 4두' : y < 1910 ? '갑오개혁 결세(돈으로 걷음)' : y < 1950 ? '토지 조사 사업 뒤 지세(지가의 1.7%)' : '농지 개혁 뒤 토지 수득세(근사)';
   const row = (n, v, d) => v > 0.05 ? `<tr><td>${n}</td><td class="r">${fmtRice(S, v)}</td><td class="small dim">${d}</td></tr>` : '';
@@ -282,8 +294,8 @@ function tabEstate() {
       ${av.map(k => `<div class="bl"><div class="bl-main"><b>${esc(BIZ[k].n)}</b><span class="small dim">${esc(BIZ[k].d)} · 기대 수익 ${pct(BIZ[k].r)}/년</span></div><div class="bl-btns"><button class="btn xs" data-a="invest" data-v="${k}" data-m="100">100석</button><button class="btn xs" data-a="invest" data-v="${k}" data-m="500">500석</button></div></div>`).join('')}</div>`;
   }
   const L = E.ledger.slice(-10).reverse();
-  if (L.length) h += `<div class="card"><h3>장부</h3>${sparkSVG(S.hist.map(x => x.w))}<table class="tbl small"><tr><th>해</th><th class="r">수확</th><th class="r">녹봉</th><th class="r">사업</th><th class="r">살림</th><th class="r">세금</th><th class="r">교육</th></tr>
-    ${L.map(l => `<tr><td>${l.y}</td><td class="r">${Math.round(l.inc)}</td><td class="r">${Math.round(l.sal)}</td><td class="r">${Math.round(l.bz)}</td><td class="r">−${Math.round(l.upkeep)}</td><td class="r">−${Math.round(l.tax)}</td><td class="r">−${Math.round(l.edu)}</td></tr>`).join('')}</table><p class="small dim">단위: 석</p></div>`;
+  if (L.length) h += `<div class="card"><h3>장부</h3>${sparkSVG(S.hist.map(x => x.w))}<table class="tbl small"><tr><th>해</th><th class="r">수확</th><th class="r">녹봉</th><th class="r">사업</th><th class="r">살림</th><th class="r">세금</th><th class="r">교육</th><th class="r">목축</th></tr>
+    ${L.map(l => `<tr><td>${l.y}</td><td class="r">${Math.round(l.inc)}</td><td class="r">${Math.round(l.sal)}</td><td class="r">${Math.round(l.bz)}</td><td class="r">−${Math.round(l.upkeep)}</td><td class="r">−${Math.round(l.tax)}</td><td class="r">−${Math.round(l.edu)}</td><td class="r">${Math.round(l.liv || 0)}</td></tr>`).join('')}</table><p class="small dim">단위: 석</p></div>`;
   return h;
 }
 function sparkSVG(arr) {
