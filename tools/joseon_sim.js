@@ -3,7 +3,7 @@ const fs = require('fs'), vm = require('vm'), path = require('path');
 const dir = path.join(__dirname, '..', 'joseon', 'js');
 const ctx = {console, Math, JSON, Date, Object, Array, String, Number, Set, Map};
 vm.createContext(ctx);
-for (const f of ['mapdata.js', 'data.js', 'sim.js', 'events.js', 'farm.js', 'office.js']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8').replace(/^(const|let) /gm, 'var '), ctx, {filename: f});
+for (const f of ['mapdata.js', 'data.js', 'sim.js', 'events.js', 'farm.js', 'farmbld.js', 'office.js']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8').replace(/^(const|let) /gm, 'var '), ctx, {filename: f});
 const seed = +(process.argv[2] || 7), pol = process.argv[3] || 'first';
 vm.runInContext(`
 var S = newGame({seed: ${seed}, clan: ${seed % 20}, bg: 'scholar', name: '시험'});
@@ -32,10 +32,11 @@ while (!S.over && n < 30 * 12 * 700) {
     rs.forEach((r, i) => { setFarm(S, r, 'ian', 1); setFarm(S, r, 'maeum', distSeat(S, r) > 40 ? 1 : 0); if (i === 1) setFarm(S, r, 'mode', yearF(S) >= 1650 ? 'doji' : 'jik'); if (i === 0) setFarm(S, r, 'crop', yearF(S) >= 1620 ? 'tobacco' : 'cotton'); if (i === 2) setFarm(S, r, 'hide', 0.1); });
     if (S.est.rice > 800 && S.est.reclaim.length < 2) startReclaim(S, rs[0], ['jinjeon', 'gaegan', 'hwajeon', 'ganchok'][Math.floor(rnd(S) * 4)], 50, 'norm');
     if (yearF(S) < 1894 && S.est.rice < 100) borrowHwan(S, 50);
+    if (S.est.rice > 400) { const r0 = rs[Math.floor(rnd(S) * rs.length)]; if (r0) { startBuild(S, r0, BLD_K[Math.floor(rnd(S) * BLD_K.length)]); ['ox', 'pig', 'chick', 'horse'].forEach(a => buyLiv(S, r0, a, a === 'chick' ? 20 : 3)); } Object.keys(NONGBEOP).forEach(k => learnTech(S, k)); }
     famChars(S).filter(c => c.off).forEach(c => { const g = grpOf(c); setPolicy(S, c, 's', Object.keys(POLICY[g])[Math.floor(rnd(S) * 3)]); setPolicy(S, c, 'f', Object.keys(CHILSA)[Math.floor(rnd(S) * 7)]); officeAct(S, c); });
   }
   const y = yearOf(S.t);
-  if (y % 50 === 0 && y !== lastY) { lastY = y; const Hh = head(S); console.log(y, 'gen', S.ach.gens||1, 'head', fullName(S,Hh), ageOf(S,Hh), rankName(Hh.rank), Hh.off||'-', 'fac', S.fam.fac, 'pres', S.fam.pres.toFixed(1), 'rice', Math.round(S.est.rice), 'land', totalLand(S), 'fam', famChars(S).length, 'wealth', fmtWealth(S, wealth(S))); }
+  if (y % 50 === 0 && y !== lastY) { lastY = y; const Hh = head(S); console.log(y, 'gen', S.ach.gens||1, 'head', fullName(S,Hh), ageOf(S,Hh), rankName(Hh.rank), Hh.off||'-', 'fac', S.fam.fac, 'pres', S.fam.pres.toFixed(1), 'rice', Math.round(S.est.rice), 'land', totalLand(S), 'fam', famChars(S).length, 'wealth', fmtWealth(S, wealth(S)), 'inc', Math.round(S.est.lastInc||0), 'liv', Math.round(S.est.lastLiv||0), 'bld', Math.round(bldValue(S))); }
 }
 console.log('END', dateStr(S.t), 'days', n, S.over, 'events', evN, 'exams', examN, 'log', S.log.length, 'chars', Object.keys(S.chars).length);
 console.log('gw', Object.values(S.chars).filter(c=>c.fam==='p').map(c=>c.gw.join('/')).filter(x=>x).length, 'offices ever', S.log.filter(l=>l.k==='off').length);
@@ -44,7 +45,7 @@ console.log(S.log.slice(-8).map(l=>dateStr(l.t)+' '+l.m).join('\\n'));
 vm.runInContext(`
 const pp = Object.values(S.chars).filter(c => c.pp && c.pp.length);
 console.log('pokpyeom people', pp.length, 'grades', JSON.stringify(pp.slice(0,5).map(c=>c.pp)));
-const kinds = {}; S.log.forEach(l => { const m = l.m.match(/포폄|과만|체직|암행|파직|진휼|탄핵|가뭄|큰물|병충해|보리|환곡|개간|양전|영전|상피|은결|숨긴/); if (m) kinds[m[0]] = (kinds[m[0]]||0)+1; });
+const kinds = {}; S.log.forEach(l => { const m = l.m.match(/완공|우역|징발|목축|들이다|과만|체직|암행|파직|진휼|탄핵|가뭄|큰물|병충해|보리|환곡|개간|양전|영전|상피|은결|숨긴/); if (m) kinds[m[0]] = (kinds[m[0]]||0)+1; });
 console.log('kinds', JSON.stringify(kinds));
 console.log('ledger', JSON.stringify(S.est.ledger.slice(-3).map(l => [l.y, Math.round(l.inc), Math.round(l.sal), Math.round(l.tax), Math.round(l.lab||0)])));
 console.log('tax', JSON.stringify(S.est.taxLog));

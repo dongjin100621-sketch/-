@@ -208,7 +208,8 @@ function officeAct(S, c) {
 
 /* ── 암행어사 사건 ── */
 function amhaengView(S, q) {
-  const c = S.chars[q.c]; if (!c || !isAlive(c) || !c.off) return null;
+  const c = S.chars[q.c]; if (!c || !isAlive(c) || !c.off || grpOf(c) !== 'su') return null;
+  offInit(S, c);
   const ga = c.pol.s === 'ga', gw = c.pol.f === 'ganhwal';
   const clean = () => { if (!ga && (gw || rnd(S) < 0.7 + statOf(S, c, 'jeong') * 0.01)) { c.merit += 5; S.fam.pres += 2; if (c.pol.s === 'cheong') { c.rank = Math.min(18, c.rank + 1); return '어사가 치적을 높이 사 품계를 올려 주도록 아뢰었다(선정 포상).'; } return '어사는 흠을 찾지 못했다.'; }
     const ex = ga ? 24 : 0; dismiss(S, c, ga ? '암행어사의 봉고파직' : '아전의 비리로 문책', ex); if (ga) S.est.rice -= Math.min(S.est.rice * 0.5, (c.take || 0) * 0.5); S.fam.pres = Math.max(0, S.fam.pres - (ga ? 6 : 2)); return ga ? '창고를 봉하고(봉고) 파직되었다. 거둔 재물 일부를 토해 냈다.' : '아전의 농간이 드러나 책임을 졌다.'; };

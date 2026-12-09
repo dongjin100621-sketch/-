@@ -46,6 +46,7 @@ function farmInit(S) {
   E.taxLog = E.taxLog || null;
   if (!Array.isArray(E.reclaim)) E.reclaim = [];
   if (S.d == null) S.d = 1;
+  if (typeof bldInit === 'function') bldInit(S);
 }
 function fmOf(S, r) {
   const E = S.est; E.fm = E.fm || {};
@@ -71,6 +72,7 @@ function condOf(S, r) {
   const f = fmOf(S, r), z = doOf(r), c0 = S.crop[z] ? S.crop[z].cond : 1;
   let c = 1 - (1 - c0) * (1 - 0.25 * (S.est.pond[r] || 0));
   if (f.ian) c = 1 - (1 - c) * 1.3;
+  if (typeof bldFam === 'function') c = 1 - (1 - c) * bldFam(S);
   return clamp(c, 0.1, 1.15);
 }
 // 한 고을의 한 해 소출(석): 논과 밭
@@ -80,26 +82,27 @@ function grossOf(S, r, cond) {
   const c = cond == null ? condOf(S, r) : cond;
   let m = c * eraMul(S) * f.fert * (1 + 0.06 * (S.est.pond[r] || 0));
   if (S.war && S.war.dos.includes(z)) m *= 1 - S.war.sev;
-  const non = n * NON_SHARE[z] * D.yld * m * (f.ian ? 1.25 : 1);
+  const B = typeof bldYield === 'function' ? bldYield(S, r) : {mul: 1, bat: 1};
+  const non = n * NON_SHARE[z] * D.yld * m * B.mul * (f.ian ? 1.25 : 1);
   const C = CROPS[cropOk(S, r, f.crop) ? 'grain' : f.crop];
-  const bat = n * (1 - NON_SHARE[z]) * D.yld * 0.75 * m * C.v * (S.cpx[f.crop] || 1);
+  const bat = n * (1 - NON_SHARE[z]) * D.yld * 0.75 * m * B.mul * B.bat * C.v * (S.cpx[f.crop] || 1);
   return {non, bat, g: non + bat};
 }
 // 직영 일손: 노비 1명이 6마지기, 모자라면 머슴을 산다(석/년)
 function laborNeed(S) { let w = 0; for (const r in S.est.land) { const f = fmOf(S, r); if (f.mode === 'jik') w += S.est.land[r] / 6 * (CROPS[f.crop] ? (1 - NON_SHARE[doOf(r)]) * (CROPS[f.crop].lab - 1) + 1 : 1); } return w; }
 const wageMeoseum = S => lerpKeys([[1394, 2.5], [1700, 3], [1850, 3.5], [1910, 4], [1950, 4.5]], yearF(S));
-function laborCost(S) { const need = laborNeed(S), free = S.flags.nobiFree ? 0 : S.est.nobi; return Math.max(0, need - free) * wageMeoseum(S); }
+function laborCost(S) { const need = laborNeed(S), free = (S.flags.nobiFree ? 0 : S.est.nobi) + (typeof bldLabor === 'function' ? bldLabor(S) : 0); return Math.max(0, need - free) * wageMeoseum(S); }
 
 /* ── 땅 한 곳의 한 해 예상(화면·수확 공용) ── */
 function plotYear(S, r, cond) {
   const n = S.est.land[r] || 0, f = fmOf(S, r), G = grossOf(S, r, cond);
   const H0 = head(S), stew = H0 ? statOf(S, H0, 'jeong') : 8;
-  const leak = f.mode === 'jik' ? 0 : leakOf(S, r);
+  const leak = f.mode === 'jik' ? 0 : leakOf(S, r) * (typeof bldLeakMul === 'function' ? bldLeakMul(S, r) : 1);
   let inc = 0, ten = 0;
   if (f.mode === 'byeong') { inc = G.g * f.rent; ten = G.g - inc; }
   else if (f.mode === 'doji') { const fix = n * DO_INFO[doOf(r)].yld * eraMul(S) * f.fert * 0.42; inc = Math.min(G.g * 0.9, fix); ten = G.g - inc; }
   else { const eff = (0.8 + stew * 0.02) * Math.max(0.45, 1 - distSeat(S, r) / 280); inc = G.g * eff; }
-  inc *= 1 - leak;
+  inc *= (1 - leak) * (typeof bldIncMul === 'function' ? bldIncMul(S, r) : 1);
   if (f.maeum && f.mode !== 'jik') inc *= 0.94; // 마름 몫
   if (f.manure) inc -= n * 0.1;
   return {n, g: G.g, non: G.non, bat: G.bat, inc, ten, leak};
@@ -153,6 +156,7 @@ function dayTick(S) {
   }
   // 개간
   E_reclaimDay(S);
+  if (typeof bldDay === 'function') bldDay(S);
   // 보리 수확(5월 그믐): 이앙·그루갈이 고을
   if (m === 5 && d === DAYS_IN_MONTH) barley(S);
   // 환곡 갚기(10월 그믐)
@@ -209,6 +213,8 @@ function farmMonth(S) {
   [[1634, '갑술양전', ['cc', 'jl', 'gs']], [1720, '경자양전', ['cc', 'jl', 'gs']], [1898, '광무양전', null]].forEach(([yy, n, dos]) => {
     if (yearOf(S.t) === yy && m === 9 && !S.flags['yj' + yy]) { S.flags['yj' + yy] = 1; logMsg(S, 'hist', `${n}: 나라가 토지를 다시 재어 양안을 고치다.`); logMsg(S, 'est', yangjeon(S, dos, n)); }
   });
+  if (m === 11 && typeof bldYear === 'function') bldYear(S);
+  if (m === 1 && typeof bldFert === 'function') bldFert(S);
   if (m === 1) { // 지력: 거름이면 회복, 간척지는 소금기가 빠진다
     for (const r in E.land) { const f = fmOf(S, r); if (f.manure) f.fert = Math.min(1.2, f.fert + 0.03); else if (f.fert < 0.9) f.fert += 0.01; if (f.salt) { f.fert = Math.min(1, f.fert + 0.08); f.salt = Math.max(0, f.salt - (E.land[r] || 0) * 0.25); } }
   }
