@@ -3,7 +3,7 @@ const fs = require('fs'), vm = require('vm'), path = require('path');
 const dir = path.join(__dirname, '..', 'joseon', 'js');
 const ctx = {console, Math, JSON, Date, Object, Array, String, Number, Set, Map};
 vm.createContext(ctx);
-for (const f of ['mapdata.js', 'data.js', 'sim.js', 'events.js', 'farm.js', 'farmbld.js', 'office.js', 'social.js']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8').replace(/^(const|let) /gm, 'var '), ctx, {filename: f});
+for (const f of ['mapdata.js', 'data.js', 'sim.js', 'events.js', 'farm.js', 'farmbld.js', 'office.js', 'social.js', 'balance.js']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8').replace(/^(const|let) /gm, 'var '), ctx, {filename: f});
 const seed = +(process.argv[2] || 7), pol = process.argv[3] || 'first';
 vm.runInContext(`
 var S = newGame({seed: ${seed}, clan: ${seed % 20}, bg: 'scholar', name: '시험'});
@@ -27,6 +27,7 @@ while (!S.over && n < 30 * 12 * 700) {
   if (monthOf(S.t) === 3) {
     famChars(S).filter(c => c.sex === 'm' && ageOf(S, c) >= 18).forEach(c => { if (!c.off) seekOffice(S, c, 0); if (!c.sp && ageOf(S, c) >= 17) { const m = matchList(S, c)[Math.floor(rnd(S)*5)+5]; if (m) marry(S, c, m.id); } });
     if (S.est.rice > 1500) { const r = Object.keys(S.est.land)[0]; if (r) buyLand(S, r, 20); }
+    if ('${pol}' === 'greedy') { S.auto = {exam: 2, seek: 1, marry: 1, edu: 1, msg: 1, reserve: 1000}; RIDS.slice().sort((a, b) => DO_INFO[doOf(b)].yld / landPrice(S, b) - DO_INFO[doOf(a)].yld / landPrice(S, a)).forEach(r => { if (S.est.rice > 1500) buyMax(S, r); }); }
     // 농사·관직 행동도 시험한다
     const rs = Object.keys(S.est.land);
     rs.forEach((r, i) => { setFarm(S, r, 'ian', 1); setFarm(S, r, 'maeum', distSeat(S, r) > 40 ? 1 : 0); if (i === 1) setFarm(S, r, 'mode', yearF(S) >= 1650 ? 'doji' : 'jik'); if (i === 0) setFarm(S, r, 'crop', yearF(S) >= 1620 ? 'tobacco' : 'cotton'); if (i === 2) setFarm(S, r, 'hide', 0.1); });
@@ -43,7 +44,7 @@ while (!S.over && n < 30 * 12 * 700) {
     famChars(S).filter(c => c.off).forEach(c => { const g = grpOf(c); setPolicy(S, c, 's', Object.keys(POLICY[g])[Math.floor(rnd(S) * 3)]); setPolicy(S, c, 'f', Object.keys(CHILSA)[Math.floor(rnd(S) * 7)]); officeAct(S, c); });
   }
   const y = yearOf(S.t);
-  if (y % 50 === 0 && y !== lastY) { lastY = y; const Hh = head(S); console.log(y, 'gen', S.ach.gens||1, 'head', fullName(S,Hh), ageOf(S,Hh), rankName(Hh.rank), Hh.off||'-', 'fac', S.fam.fac, 'pres', S.fam.pres.toFixed(1), 'rice', Math.round(S.est.rice), 'land', totalLand(S), 'fam', famChars(S).length, 'wealth', fmtWealth(S, wealth(S)), 'inc', Math.round(S.est.lastInc||0), 'liv', Math.round(S.est.lastLiv||0), 'bld', Math.round(bldValue(S))); }
+  if (y % 50 === 0 && y !== lastY) { lastY = y; const Hh = head(S); console.log(y, 'gen', S.ach.gens||1, 'head', fullName(S,Hh), ageOf(S,Hh), rankName(Hh.rank), Hh.off||'-', 'fac', S.fam.fac, 'pres', S.fam.pres.toFixed(1), 'rice', Math.round(S.est.rice), 'land', totalLand(S), 'fam', famChars(S).length, 'wealth', fmtWealth(S, wealth(S)), 'inc', Math.round(S.est.lastInc||0), 'liv', Math.round(S.est.lastLiv||0), 'bld', Math.round(bldValue(S)), 'mg', Math.round(estateMgmt(S)), 'maxshare', Math.max(0, ...Object.keys(S.est.land).map(r => S.est.land[r] / landCap(S, r))).toFixed(2), 'nreg', Object.keys(S.est.land).length); }
 }
 console.log('END', dateStr(S.t), 'days', n, S.over, 'events', evN, 'exams', examN, 'log', S.log.length, 'chars', Object.keys(S.chars).length);
 console.log('gw', Object.values(S.chars).filter(c=>c.fam==='p').map(c=>c.gw.join('/')).filter(x=>x).length, 'offices ever', S.log.filter(l=>l.k==='off').length);
@@ -60,5 +61,8 @@ const sk = {}; S.log.forEach(l => { const m = l.m.match(/벗을 맺다|지기가
 console.log('social', JSON.stringify(sk));
 const allTr = {}; Object.values(S.chars).forEach(c => c.tr.forEach(t => { if (TRAITS[t] && TRAITS[t].cat === 'gene') allTr[t] = (allTr[t]||0)+1; }));
 console.log('genes', JSON.stringify(allTr), 'roy', Math.round(S.fam.roy), 'npc', npcList(S).length, 'chars', Object.keys(S.chars).length, 'save KB', Math.round(JSON.stringify(S).length/1024));
+const shr = Object.keys(S.est.land).map(r => [regionName(r), S.est.land[r], landCap(S, r)]).sort((a, b) => b[1] / b[2] - a[1] / a[2]);
+console.log('landcap', 'regions', shr.length, 'top', JSON.stringify(shr.slice(0, 4)), 'mg', Math.round(estateMgmt(S)), 'ledger mg', JSON.stringify(S.est.ledger.slice(-2).map(l => Math.round(l.mg || 0))));
+console.log('jinju farm', regionFarm(ridByName('진주')), 'gyeol', Math.round(regionGyeol(ridByName('진주'))), 'cap', landCap(S, ridByName('진주')), 'gimje', regionFarm(ridByName('김제')), 'total farm', RIDS.reduce((a, r) => a + regionFarm(r), 0), 'total gyeol', Math.round(RIDS.reduce((a, r) => a + regionGyeol(r), 0)));
 console.log('rel', JSON.stringify(Object.fromEntries(Object.entries(S.fam.rel).map(([k,v])=>[k,Math.round(v)]))));
 `, ctx);
