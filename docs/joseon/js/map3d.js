@@ -75,8 +75,8 @@ const Map3D = (function () {
     void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`;
   const FS = `
     precision highp float;
-    uniform sampler2D tRel, tWide, tId, tPal, tLand;
-    uniform vec4 ext, wext; uniform vec2 idSz; uniform float palW, tint, sel, hov, time, detail, fogN, fogF;
+    uniform sampler2D tRel, tWide, tId, tPal, tLand, tHi, tNoise;
+    uniform vec4 ext, wext, hext; uniform float hiOn; uniform vec2 idSz; uniform float palW, tint, sel, hov, time, detail, fogN, fogF;
     uniform vec3 haze, sun;
     varying vec3 vW; varying vec3 vN;
     float idAt(vec2 uv){ if (uv.x<0.0||uv.y<0.0||uv.x>1.0||uv.y>1.0) return 0.0; vec4 c = texture2D(tId, uv); return floor(c.r*255.0+0.5) + floor(c.g*255.0+0.5)*256.0; }
@@ -86,20 +86,57 @@ const Map3D = (function () {
       return sin(dot(p, vec2(0.83, 0.55)) * 1.0 + t * 1.1) * 0.45 + sin(dot(p, vec2(-0.42, 0.91)) * 1.37 - t * 0.9) * 0.3
            + sin(dot(p, vec2(0.97, -0.24)) * 2.3 + t * 1.7) * 0.17 + sin(dot(p, vec2(-0.7, -0.71)) * 3.1 - t * 2.3) * 0.08;
     }
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    // 가까이 볼 때만 더하는 잔무늬: 논밭 필지·숲 그늘·바위 결·잔 굴곡(지형 그림의 해상도보다 잘게)
+    vec3 microDetail(vec3 base, vec3 N, float nd, float low, inout vec3 Nd){
+      vec4 n1 = texture2D(tNoise, vW.xz * 0.045), n2 = texture2D(tNoise, vW.xz * 0.37 + 0.37), n3 = texture2D(tNoise, vW.xz * 1.9 + 0.71);
+      float lum = dot(base, vec3(0.3, 0.5, 0.2));
+      float green = base.g - max(base.r, base.b);
+      float forest = smoothstep(0.015, 0.07, green) * (1.0 - smoothstep(0.24, 0.42, lum));
+      float flt = smoothstep(0.955, 0.99, N.y), steep = 1.0 - smoothstep(0.8, 0.93, N.y);
+      vec3 c = base * (0.9 + 0.2 * n2.b);
+      // 논밭: 큰 칸마다 방향이 다른 필지 격자, 필지마다 빛깔이 조금 다르고 둑(어두운 선)이 있다
+      float farm = flt * low * (1.0 - forest) * smoothstep(0.35, 0.55, n1.g);
+      if (farm > 0.01) {
+        vec2 big = floor(vW.xz / 7.0); float a = hash(big) * 3.1416;
+        mat2 R = mat2(cos(a), -sin(a), sin(a), cos(a));
+        vec2 sz = vec2(0.75 + hash(big + 3.1) * 0.5, 0.45 + hash(big + 7.7) * 0.3);
+        vec2 p = R * vW.xz / sz, id = floor(p), f = fract(p);
+        float h = hash(id + big * 13.0);
+        vec3 tintF = h < 0.3 ? vec3(1.08, 1.04, 0.78) : h < 0.55 ? vec3(0.9, 1.06, 0.82) : h < 0.8 ? vec3(1.0, 0.95, 0.85) : vec3(1.12, 1.0, 0.72);
+        vec2 e = min(f, 1.0 - f) * sz; float ew = fwidth(p.x) * sz.x * 1.2;
+        float bund = 1.0 - smoothstep(0.02, 0.02 + ew + 0.02, min(e.x, e.y));
+        vec3 fc = c * tintF * (0.94 + 0.12 * n3.r);
+        fc = mix(fc, c * 0.68, bund * 0.7);
+        c = mix(c, fc, farm * nd);
+      }
+      // 숲: 나무 갓 그늘 얼룩
+      c = mix(c, c * (0.62 + 0.62 * n3.g) * (0.85 + 0.3 * n2.r), forest * nd * 0.85);
+      // 비탈: 바위 결
+      c = mix(c, c * (0.78 + 0.4 * n3.b), steep * nd * 0.6);
+      Nd = normalize(N + vec3(n2.r - 0.5, 0.0, n2.g - 0.5) * 0.45 * nd + vec3(n3.r - 0.5, 0.0, n3.b - 0.5) * 0.25 * nd);
+      return mix(base, c, nd);
+    }
     void main(){
       vec2 uv = (vW.xz - ext.xy) / (ext.zw - ext.xy);
       vec2 wuv = (vW.xz - wext.xy) / (wext.zw - wext.xy);
       vec3 w = texture2D(tWide, wuv).rgb;
       vec4 r = detail > 0.5 ? texture2D(tRel, uv) : vec4(0.0);
+      // 가까이 보는 곳은 고해상 조각(4096 그림을 1024로 나눈 것)
+      vec2 huv = (vW.xz - hext.xy) / (hext.zw - hext.xy);
+      if (hiOn > 0.5 && huv.x >= 0.0 && huv.y >= 0.0 && huv.x <= 1.0 && huv.y <= 1.0) r = texture2D(tHi, huv);
       vec3 base = mix(w, r.rgb, r.a);
       float seaW = smoothstep(0.02, 0.12, w.b - w.r);
       float seaD = detail > 0.5 ? 1.0 - texture2D(tLand, uv).r : 0.0;
       float sea = mix(seaW, seaD, r.a);
       float land = 1.0 - smoothstep(0.35, 0.65, sea);
       vec3 N = normalize(vN);
-      float lam = max(dot(N, sun), 0.0);
-      vec3 col = base * mix(0.62 + 0.55 * lam, 1.0, sea);
       float dist = length(cameraPosition - vW);
+      float nd = detail > 0.5 ? (1.0 - smoothstep(35.0, 240.0, dist)) * (1.0 - smoothstep(0.3, 0.6, sea)) : 0.0;
+      vec3 Nd = N;
+      if (nd > 0.01) base = microDetail(base, N, nd, 1.0 - smoothstep(0.5, 2.2, vW.y), Nd);
+      float lam = max(dot(Nd, sun), 0.0);
+      vec3 col = base * mix(0.62 + 0.55 * lam, 1.0, sea);
       if (sea > 0.01) {
         float near = 1.0 - smoothstep(60.0, 420.0, dist), nearF = 1.0 - smoothstep(20.0, 120.0, dist);
         vec2 p = vW.xz * 0.45; float e = 0.04;
@@ -222,7 +259,76 @@ const Map3D = (function () {
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.computeVertexNormals();
-    return new THREE.Mesh(g, mat);
+    const nrm = g.getAttribute('normal').array;
+    // 고해상 조각(hi/i_j)마다 땅을 나눈다. 법선은 전체에서 구해 이음매가 없다.
+    const grp = new THREE.Group();
+    const tw = T.tile / T.w * (T.x1 - T.x0), th = T.tile / T.h * (T.y1 - T.y0);
+    const gx = x => Math.round((x - T.x0) / (T.x1 - T.x0) * (HW - 1) / step), gy = y => Math.round((y - T.y0) / (T.y1 - T.y0) * (HH - 1) / step);
+    for (let j = 0; j < T.ny; j++) for (let i = 0; i < T.nx; i++) {
+      const x0 = T.x0 + i * tw, y0 = T.y0 + j * th, x1 = Math.min(T.x1, x0 + tw), y1 = Math.min(T.y1, y0 + th);
+      const i0 = Math.max(0, gx(x0)), i1 = Math.min(nx - 1, gx(x1)), j0 = Math.max(0, gy(y0)), j1 = Math.min(ny - 1, gy(y1));
+      const cw = i1 - i0 + 1, chh = j1 - j0 + 1;
+      if (cw < 2 || chh < 2) continue;
+      const P = new Float32Array(cw * chh * 3), Nn = new Float32Array(cw * chh * 3), I = new Uint32Array((cw - 1) * (chh - 1) * 6);
+      for (let b = 0; b < chh; b++) for (let a = 0; a < cw; a++) { const src = ((j0 + b) * nx + i0 + a) * 3, dst = (b * cw + a) * 3; for (let c = 0; c < 3; c++) { P[dst + c] = pos[src + c]; Nn[dst + c] = nrm[src + c]; } }
+      let qq = 0;
+      for (let b = 0; b < chh - 1; b++) for (let a = 0; a < cw - 1; a++) { const A = b * cw + a, B = A + 1, C = A + cw, D = C + 1; I[qq++] = A; I[qq++] = C; I[qq++] = B; I[qq++] = B; I[qq++] = C; I[qq++] = D; }
+      const cg = new THREE.BufferGeometry();
+      cg.setAttribute('position', new THREE.BufferAttribute(P, 3)); cg.setAttribute('normal', new THREE.BufferAttribute(Nn, 3)); cg.setIndex(new THREE.BufferAttribute(I, 1));
+      cg.computeBoundingSphere();
+      // 조각 셰이더 값: 공유 값(시간·선택 등)은 같은 객체를 쓰고 조각 그림만 따로
+      const m = new THREE.ShaderMaterial({uniforms: Object.assign({}, mat.uniforms, {tHi: {value: null}, hiOn: {value: 0}, hext: {value: new THREE.Vector4(x0, y0, x1, y1)}}),
+        vertexShader: VS, fragmentShader: FS, extensions: {derivatives: true}});
+      const me = new THREE.Mesh(cg, m);
+      grp.add(me);
+      chunks.push({i, j, x0, y0, x1, y1, m, tex: null, loading: false, used: 0});
+    }
+    g.dispose();
+    return grp;
+  }
+  // 가까이 보는 곳의 고해상 조각을 불러 붙이고, 멀어지면 내려놓는다(GPU 기억 절약)
+  const chunks = [];
+  const HI_MAX = small() ? 6 : 12;
+  function hiUpdate(now) {
+    if (!chunks.length) return;
+    const near = cam.d < 330, R = cam.d * 1.9 + 60;
+    chunks.forEach(c => {
+      const cx = Math.max(c.x0, Math.min(c.x1, cam.x)), cz = Math.max(c.y0, Math.min(c.y1, cam.z));
+      c.want = near && Math.hypot(cx - cam.x, cz - cam.z) < R;
+      if (c.want) c.used = now;
+      if (c.want && !c.tex && !c.loading) {
+        c.loading = true;
+        new THREE.TextureLoader().load(`img/terrain/hi/${c.i}_${c.j}.webp`, t => {
+          t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+          t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true;
+          c.tex = t; c.loading = false; c.m.uniforms.tHi.value = t; c.m.uniforms.hiOn.value = 1; dirty = true;
+        }, undefined, () => { c.loading = false; c.failed = true; });
+      }
+    });
+    const loaded = chunks.filter(c => c.tex);
+    if (loaded.length > HI_MAX || !near) loaded.filter(c => !c.want).sort((a, b) => a.used - b.used).slice(0, near ? loaded.length - HI_MAX : loaded.length).forEach(c => {
+      c.m.uniforms.hiOn.value = 0; c.m.uniforms.tHi.value = null; c.tex.dispose(); c.tex = null;
+    });
+  }
+  // 잔무늬용 이어지는 잡음 그림(256², 네 채널이 서로 다른 잡음)
+  function noiseTex() {
+    const N = 256, d = new Uint8Array(N * N * 4);
+    for (let ch = 0; ch < 4; ch++) {
+      const oct = [[8, 0.5], [16, 0.25], [32, 0.15], [64, 0.1]];
+      const lat = oct.map(([f]) => { const a = new Float32Array(f * f); for (let k = 0; k < a.length; k++) a[k] = rnd(); return a; });
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        let v = 0;
+        oct.forEach(([f, w], o) => {
+          const fx = x / N * f, fy = y / N * f, i = Math.floor(fx), j = Math.floor(fy), a = fx - i, b = fy - j, sa = a * a * (3 - 2 * a), sb = b * b * (3 - 2 * b);
+          const L = lat[o], at = (p, q) => L[(q % f) * f + (p % f)];
+          v += w * ((at(i, j) * (1 - sa) + at(i + 1, j) * sa) * (1 - sb) + (at(i, j + 1) * (1 - sa) + at(i + 1, j + 1) * sa) * sb);
+        });
+        d[(y * N + x) * 4 + ch] = Math.max(0, Math.min(255, Math.round((v - 0.5) * 1.6 * 255 + 128)));
+      }
+    }
+    const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+    return t;
   }
   const texWait = [];
   function tex(src, nearest) {
@@ -381,6 +487,7 @@ const Map3D = (function () {
       tId: {value: tex('img/terrain/regionid.png', true)}, tPal: {value: palTex}, tLand: {value: tex('img/terrain/landmask.png')},
       ext: {value: new THREE.Vector4(T.x0, T.y0, T.x1, T.y1)}, wext: {value: new THREE.Vector4(T.wide[0], T.wide[1], T.wide[2], T.wide[3])},
       idSz: {value: new THREE.Vector2(ri.width, ri.height)}, palW: {value: palW}, tint: {value: 0.4}, sel: {value: 0}, hov: {value: 0}, time: {value: 0}, detail: {value: 1},
+      tHi: {value: null}, hiOn: {value: 0}, hext: {value: new THREE.Vector4(0, 0, 1, 1)}, tNoise: {value: noiseTex()},
       fogN: {value: 800}, fogF: {value: 3000}, haze: {value: haze}, sun: {value: new THREE.Vector3(-0.55, 0.72, -0.42).normalize()}
     };
     mat = new THREE.ShaderMaterial({uniforms: U, vertexShader: VS, fragmentShader: FS, extensions: {derivatives: true}});
@@ -609,6 +716,7 @@ const Map3D = (function () {
     requestAnimationFrame(frame);
     if (document.hidden || canvas.clientWidth < 2) return;
     if (anim) anim(now);
+    if (dirty || anim) hiUpdate(now);
     // 움직임이 없으면 물결만 초당 30장 정도로 그린다
     if (!dirty && !anim && now - lastDraw < 32) return;
     lastDraw = now;
