@@ -4,10 +4,12 @@
    표식은 흑백 문양(icons.js)으로 그린다. */
 const MapView = (function () {
   const NS = 'http://www.w3.org/2000/svg';
-  let svg, gRegions, gLabels, gMarks, view, host, tip;
+  let svg, gRegions, gLabels, gMarks, view, host, tip, gHi = null;
+  const hiTiles = {};
   const paths = {};
   const full = {x: 0, y: 0, w: MAP.w, h: MAP.h};
   let onPick = null, unit = 1, lastPaint = null, level = 0; // 0 도 · 1 권역 · 2 군현
+  let m3 = false; // 입체 지도(map3d.js)를 보고 있는가
   const dlabels = [], ulabels = [], zlabels = [];
   const DB = {}; // 카운티 경계 상자
   // arc 풀기: [x0, y0, dx, dy, ...] (×10 정수)
@@ -32,7 +34,22 @@ const MapView = (function () {
     host = container; onPick = pick;
     svg = el('svg', {viewBox: `0 0 ${MAP.w} ${MAP.h}`, class: 'map-svg', role: 'img', 'aria-label': '한반도 지도'});
     el('rect', {x: -2000, y: -2000, width: 6000, height: 6000, class: 'map-sea'}, svg);
+    // 지형 그림(tools/joseon_terrain.py): 고도 음영·평야·산지·바다 깊이. 군현 색은 그 위에 반투명으로 덮는다.
+    // 먼 바탕(wide) → 전체 그림(relief) → 가까이 볼 때만 보이는 곳의 고해상 조각(hi/i_j)
+    if (typeof TERRAIN === 'object') {
+      const T = TERRAIN;
+      svg.querySelector('.map-sea').style.fill = T.sea;
+      const small = Math.min(screen.width, screen.height) < 600;
+      el('image', {href: 'img/terrain/wide.webp', x: T.wide[0], y: T.wide[1], width: T.wide[2] - T.wide[0], height: T.wide[3] - T.wide[1], preserveAspectRatio: 'none', class: 'map-relief'}, svg);
+      el('image', {href: small ? 'img/terrain/relief_s.webp' : 'img/terrain/relief.webp', x: T.x0, y: T.y0, width: T.x1 - T.x0, height: T.y1 - T.y0, preserveAspectRatio: 'none', class: 'map-relief'}, svg);
+      gHi = el('g', {class: 'map-hi'}, svg);
+      // 군현 색과 경계는 실제 해안선 안에만(지도 자료의 경계는 단순화되어 만·섬이 뭉개져 있다)
+      const defs = el('defs', {}, svg), mk = el('mask', {id: 'landm', maskUnits: 'userSpaceOnUse', x: T.x0, y: T.y0, width: T.x1 - T.x0, height: T.y1 - T.y0}, defs);
+      el('image', {href: 'img/terrain/landmask.png', x: T.x0, y: T.y0, width: T.x1 - T.x0, height: T.y1 - T.y0, preserveAspectRatio: 'none'}, mk);
+      svg.classList.add('terrain');
+    }
     gRegions = el('g', {class: 'map-regions'}, svg);
+    if (typeof TERRAIN === 'object') gRegions.setAttribute('mask', 'url(#landm)');
     MAP.dongs.forEach(d => {
       const id = 'd' + d[0];
       let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -44,6 +61,7 @@ const MapView = (function () {
     const ub = lines(MAP.ub), zb = lines(MAP.zb);
     el('path', {d: ub, class: 'map-unit-sh'}, svg); el('path', {d: ub, class: 'map-unit-hl'}, svg); el('path', {d: ub, class: 'map-unit'}, svg);
     el('path', {d: zb, class: 'map-zone-sh'}, svg); el('path', {d: zb, class: 'map-zone-hl'}, svg); el('path', {d: zb, class: 'map-zone'}, svg);
+    if (typeof TERRAIN === 'object') svg.querySelectorAll('.map-unit-sh,.map-unit-hl,.map-unit,.map-zone-sh,.map-zone-hl,.map-zone').forEach(p => p.setAttribute('mask', 'url(#landm)'));
     gMarks = el('g', {class: 'map-marks'}, svg);
     gLabels = el('g', {class: 'map-labels'}, svg);
     const lab = (list, x, y, nm, id, cls, a, b) => { const t = el('text', {x, y, class: 'map-label ' + cls, 'text-anchor': 'middle', 'dominant-baseline': 'middle'}, gLabels); t.textContent = nm; t.style.display = 'none'; list.push({t, id, len: nm.length, x, y, a, b}); };
@@ -55,6 +73,7 @@ const MapView = (function () {
     view = {x: 0, y: 0, w: MAP.w, h: MAP.h};
     bindInput();
     reset();
+    try { if (localStorage.getItem('joseon-3d') === '1') setTimeout(() => toggle3D(true), 80); } catch (e) { /* 저장 불가 */ }
   }
   function shortName(n) { return n.length > 7 ? n.split('·')[0] : n; }
   function unitLabel(n) { const p = n.split(' '); return p.length > 1 ? p[p.length - 1] : n.replace(/\(.*\)/, ''); }
@@ -88,7 +107,22 @@ const MapView = (function () {
     placeLabels(zlabels, level === 0, v, u, 7);
     placeLabels(ulabels, level === 1, v, u, 6);
     placeLabels(dlabels, level === 2, v, u, 5);
+    if (gHi) hiUpdate(v, u);
     if (lastPaint) paint.apply(null, lastPaint);
+  }
+  // 가까이 보면 화면에 든 고해상 조각만 불러 붙인다(한 번 붙인 조각은 둔다)
+  function hiUpdate(v, u) {
+    const T = TERRAIN, px = T.w / (T.x1 - T.x0) / 2; // 전체 그림의 지도 단위당 화소
+    const on = 1 / u > px * 1.25;
+    gHi.style.display = on ? '' : 'none';
+    if (!on) return;
+    const tw = T.tile / T.w * (T.x1 - T.x0), th = T.tile / T.h * (T.y1 - T.y0);
+    for (let j = 0; j < T.ny; j++) for (let i = 0; i < T.nx; i++) {
+      const k = i + '_' + j; if (hiTiles[k]) continue;
+      const x = T.x0 + i * tw, y = T.y0 + j * th, w = Math.min(tw, T.x1 - x), h = Math.min(th, T.y1 - y);
+      if (x > v.x + v.w || x + w < v.x || y > v.y + v.h || y + h < v.y) continue;
+      hiTiles[k] = el('image', {href: `img/terrain/hi/${k}.webp`, x, y, width: w, height: h, preserveAspectRatio: 'none', class: 'map-relief'}, gHi);
+    }
   }
   function reset() {
     const r = svg.getBoundingClientRect();
@@ -176,6 +210,7 @@ const MapView = (function () {
   function paint(colorOf, selected, marks, tipf) {
     lastPaint = [colorOf, selected, marks, tipf];
     tipFn = tipf;
+    if (m3) { Map3D.paint(colorOf, selected, marks, tipf); return; }
     for (const id in paths) {
       const c = colorOf(id);
       const p = paths[id];
@@ -184,18 +219,8 @@ const MapView = (function () {
       if (p._s !== sel) { p.classList.toggle('sel', sel); p._s = sel; }
       if (p._h !== !!c.hatch) { p.classList.toggle('hatch', !!c.hatch); p._h = !!c.hatch; }
     }
-    // 표식: 멀리서는 도, 중간에서는 권역, 가까이서는 군현별로 같은 문양을 합친다
     gMarks.textContent = '';
-    const keyOf = r => level === 2 ? r : level === 1 ? DG[r].u : DG[r].z;
-    const agg = {};
-    (marks || []).forEach(m => { if (!DG[m.r]) return; const k = (m.fix ? m.r : keyOf(m.r)) + '|' + m.ic; const o = agg[k] || (agg[k] = {r: m.fix ? m.r : keyOf(m.r), ic: m.ic, n: 0, t: m.t, cls: m.cls || '', o: m.o || 0}); o.n += m.n || 0; });
-    // 한 곳에 여러 문양이 있으면 옆으로 늘어놓는다
-    const byPlace = {};
-    Object.values(agg).forEach(m => { (byPlace[m.r] = byPlace[m.r] || []).push(m); });
-    Object.keys(byPlace).forEach(r => {
-      let x, y;
-      if (DG[r]) { x = DG[r].lx; y = DG[r].ly; } else { const R = MAP.units[r] || MAP.zones[r]; if (!R) return; x = R.lx; y = R.ly; }
-      const L = byPlace[r].sort((a, b) => a.o - b.o);
+    groupMarks(marks, level).forEach(({x, y, L}) => {
       const ws = L.map(m => 18 + (m.n > 1 ? String(m.n).length * 5.5 + 2 : 0));
       let x0 = -(ws.reduce((a, b) => a + b, 0) + (L.length - 1) * 2) / 2;
       const g = el('g', {class: 'mk', transform: `translate(${x},${y - 13 * unit}) scale(${unit})`}, gMarks);
@@ -210,5 +235,42 @@ const MapView = (function () {
       });
     });
   }
-  return {init, paint, focus, reset, level: () => level, zoomAt: (f) => zoomAt(f, view.x + view.w / 2, view.y + view.h / 2)};
+  // 표식: 멀리서는 도, 중간에서는 권역, 가까이서는 군현별로 같은 문양을 합치고, 한 곳의 여러 문양은 옆으로 늘어놓는다
+  function groupMarks(marks, lvl) {
+    const keyOf = r => lvl === 2 ? r : lvl === 1 ? DG[r].u : DG[r].z;
+    const agg = {};
+    (marks || []).forEach(m => { if (!DG[m.r]) return; const k = (m.fix ? m.r : keyOf(m.r)) + '|' + m.ic; const o = agg[k] || (agg[k] = {r: m.fix ? m.r : keyOf(m.r), ic: m.ic, n: 0, t: m.t, cls: m.cls || '', o: m.o || 0}); o.n += m.n || 0; });
+    const byPlace = {};
+    Object.values(agg).forEach(m => { (byPlace[m.r] = byPlace[m.r] || []).push(m); });
+    const out = [];
+    Object.keys(byPlace).forEach(r => {
+      let x, y;
+      if (DG[r]) { x = DG[r].lx; y = DG[r].ly; } else { const R = MAP.units[r] || MAP.zones[r]; if (!R) return; x = R.lx; y = R.ly; }
+      out.push({x, y, L: byPlace[r].sort((a, b) => a.o - b.o)});
+    });
+    return out;
+  }
+  // 입체 지도 켜고 끄기. 보던 곳을 이어서 보여 준다.
+  async function toggle3D(want) {
+    if (want === undefined) want = !m3;
+    if (want === m3 || typeof Map3D !== 'object') return;
+    const btns = document.querySelectorAll('[data-m3]');
+    if (want) {
+      btns.forEach(b => { b.disabled = true; });
+      try {
+        await Map3D.open(host, {pick: onPick, box: boxOf, group: groupMarks, view: () => ({x: view.x + view.w / 2, y: view.y + view.h / 2, w: view.w})});
+        m3 = true; svg.style.display = 'none'; tip.hidden = true;
+        if (lastPaint) Map3D.paint.apply(null, lastPaint);
+      } catch (err) { if (typeof toast === 'function') toast(err.message); else console.warn(err); }
+      btns.forEach(b => { b.disabled = false; });
+    } else {
+      const v = Map3D.view(); Map3D.close(); m3 = false; svg.style.display = '';
+      const r = svg.getBoundingClientRect(), w = Math.min(v.w, MAP.w * 1.6), h = w * (r.height / Math.max(1, r.width));
+      setView({x: v.x - w / 2, y: v.y - h / 2, w, h});
+    }
+    try { localStorage.setItem('joseon-3d', m3 ? '1' : '0'); } catch (e) { /* 저장 불가 */ }
+    btns.forEach(b => { b.textContent = m3 ? '평면' : '입체'; b.title = m3 ? '평면 지도로' : '입체 지도로'; b.classList.toggle('on', m3); });
+  }
+  return {init, paint, focus: (id, k) => m3 ? Map3D.focus(id, k) : focus(id, k), reset: () => m3 ? Map3D.reset() : reset(), level: () => m3 ? Map3D.level() : level,
+    zoomAt: (f) => m3 ? Map3D.zoomBy(f) : zoomAt(f, view.x + view.w / 2, view.y + view.h / 2), toggle3D, is3D: () => m3};
 })();

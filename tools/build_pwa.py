@@ -16,6 +16,9 @@ if os.path.isdir(f'{src}/fonts'):
 # 설정 자료(sheet)는 용량이 커서 처음 열 때 받지 않고, 볼 때 보관한다.
 if os.path.isdir(f'{src}/img'):
     files += sorted('img/' + f for f in os.listdir(f'{src}/img') if '_sheet' not in f and f.endswith(('.jpg', '.png', '.webp')))
+    # 지형 그림(조선): 바탕 그림은 처음부터 보관하고, 가까이 볼 때의 조각(hi/)과 입체 지도 라이브러리(js/vendor)는 쓸 때 보관한다
+    if os.path.isdir(f'{src}/img/terrain'):
+        files += sorted('img/terrain/' + f for f in os.listdir(f'{src}/img/terrain') if f.endswith(('.png', '.webp')))
 
 # 하위 단계 앱(예: joseon/modern — 1953년 이후 경제 단계)
 for sub in ('modern',):
