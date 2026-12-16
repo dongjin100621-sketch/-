@@ -702,3 +702,20 @@ a.click { cursor: pointer; color: var(--brass-l); text-decoration: underline dot
 .tbl td.nowrap .btn { margin: 1px 1px; }
 .legend.small { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; }
 .legend .sw { display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; border-radius: 2px; }
+
+/* ── 인물 초상(js/portrait.js) ── */
+.pt { display: block; height: auto; border: 1px solid #000; outline: 1px solid var(--brass-d); outline-offset: -3px; background: #241d18; }
+.card.person { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 12px; align-items: start; }
+.card.person .pt.big { width: 132px; }
+.card.person .person-x { min-width: 0; }
+.ev-body { display: flow-root; }
+.ev-body .pt.ev-pt { float: left; width: 104px; margin: 4px 14px 8px 0; }
+.pt-name { display: flex; align-items: center; gap: 7px; }
+.pt-face { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--brass-d); background: #241d18 50% 17% / 190% auto no-repeat; }
+.pt-face.hat { background-position: 50% 24%; }
+.pt-face.low { background-position: 50% 38%; }
+@media (max-width: 520px) {
+  .card.person { grid-template-columns: 96px minmax(0, 1fr); gap: 10px; }
+  .card.person .pt.big { width: 96px; }
+  .ev-body .pt.ev-pt { width: 84px; }
+}

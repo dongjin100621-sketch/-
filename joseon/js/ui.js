@@ -142,14 +142,14 @@ function tabPerson() {
   const a = ageOf(S, c), rel = relation(S, c), st = status(S, c);
   const sp = S.chars[c.sp], fa = S.chars[c.fa], mo = S.chars[c.mo];
   const kids = c.kids.map(i => S.chars[i]).filter(Boolean);
-  let h = `<div class="card hl"><div class="row-between"><h3>${esc(fullName(S, c))} <span class="dim small">${rel} · ${a}세${c.adopted ? ' · 양자' : ''}</span></h3>${c.id === S.fam.head ? chip('가주', 'gold') : ''}</div>
+  let h = `<div class="card hl person">${portraitImg(S, c, 'big')}<div class="person-x"><div class="row-between"><h3>${esc(fullName(S, c))} <span class="dim small">${rel} · ${a}세${c.adopted ? ' · 양자' : ''}</span></h3>${c.id === S.fam.head ? chip('가주', 'gold') : ''}</div>
     <p class="small">${c.rank ? `<b>${rankName(c.rank)}</b> ` : ''}${st ? esc(st) : '<span class="dim">벼슬 없음</span>'}${c.loc ? ` · <span class="dim">${esc(regionName(c.loc))}</span>` : ''}</p>
     ${statBars(S, c)}
     <div class="traits">${c.tr.map(t => TRAITS[t] ? chip(typeof trName === 'function' ? trName(c, t) : TRAITS[t].n, TRAITS[t].born ? 'gold' : TRAITS[t].temp ? 'bad' : TRAITS[t].cat === 'life' || TRAITS[t].cat === 'fame' ? 'violet' : '', TRAITS[t].d) : '').join('')}${c.gw.map(g => chip(GWN[g], 'good')).join('')}</div>
     ${typeof personSocial === 'function' ? personSocial(Game.S, c) : ''}
     ${c.edu && c.edu.lvl ? `<p class="small dim">교육: ${EDU[c.edu.k][c.edu.lvl - 1]} (${STATS.find(s => s.k === c.edu.k).n} +${c.edu.lvl * 2})</p>` : ''}
     <p class="small">${fa ? '아버지 ' + clinkAny(S, fa) + ' ' : ''}${mo ? '어머니 ' + clinkAny(S, mo) + ' ' : ''}${sp ? (c.sex === 'm' ? '부인 ' : '남편 ') + clinkAny(S, sp) + (isAlive(sp) ? '' : '(고)') : ''}</p>
-    ${kids.length ? `<p class="small">자녀: ${kids.map(k => clinkAny(S, k) + (isAlive(k) ? `(${ageOf(S, k)})` : '(고)')).join(', ')}</p>` : ''}</div>`;
+    ${kids.length ? `<p class="small">자녀: ${kids.map(k => clinkAny(S, k) + (isAlive(k) ? `(${ageOf(S, k)})` : '(고)')).join(', ')}</p>` : ''}</div></div>`;
   // 교육(5~15세)
   if (a < 16 && c.edu) {
     h += `<div class="card"><h3>교육</h3><p class="small dim">16세가 되면 교육 분야와 스승 수준에 따라 교육 등급을 얻는다. 해마다 교육비가 든다.</p>
@@ -211,7 +211,7 @@ function tabFam() {
     <div><em>대수</em><b>${S.ach.gens || 1}대</b></div><div><em>명망</em><b class="violet">${Math.round(S.fam.pres)}</b></div><div><em>식구</em><b>${list.length}</b></div><div><em>가문 순위</em><b>${R.rank}위</b></div></div>
     <p class="small">본관 <b>${esc(S.fam.bon)}</b> · 종가 ${esc(regionName(S.fam.seat))} · 후계 ${hr ? clink(S, hr) + ` (${ageOf(S, hr)}세)` : '<span class="bad">없음(양자를 들여야 한다)</span>'}</p></div>
     <div class="card"><h3>식구</h3><table class="tbl"><tr><th>이름</th><th>관계</th><th class="r">나이</th><th>품계·상태</th></tr>
-    ${list.map(c => `<tr class="click ${c.id === H0.id ? 'mine' : ''}" data-a="ch" data-v="${c.id}"><td>${esc(fullName(S, c))}</td><td class="small">${relation(S, c)}</td><td class="r">${ageOf(S, c)}</td><td class="small">${c.rank ? rankName(c.rank) + ' ' : ''}${esc(status(S, c))}${c.gw.length ? ' ' + c.gw.map(g => GWN[g]).join('·') : ''}</td></tr>`).join('')}</table></div>`;
+    ${list.map(c => `<tr class="click ${c.id === H0.id ? 'mine' : ''}" data-a="ch" data-v="${c.id}"><td><span class="pt-name">${portraitFace(S, c)}${esc(fullName(S, c))}</span></td><td class="small">${relation(S, c)}</td><td class="r">${ageOf(S, c)}</td><td class="small">${c.rank ? rankName(c.rank) + ' ' : ''}${esc(status(S, c))}${c.gw.length ? ' ' + c.gw.map(g => GWN[g]).join('·') : ''}</td></tr>`).join('')}</table></div>`;
   const heads = (S.fam.heads || []).map(i => S.chars[i]).filter(Boolean);
   h += `<div class="card"><h3>역대 가주</h3><ol class="small">${heads.map(c => `<li>${esc(fullName(S, c))} <span class="dim">${yearOf(c.b)}~${c.dt != null ? yearOf(c.dt) : ''}</span>${c.rank ? ' · ' + rankName(c.rank) : ''}${c.gw.length ? ' · ' + c.gw.map(g => GWN[g]).join('·') : ''}</li>`).join('')}</ol></div>`;
   if (typeof seatCard === 'function') h += seatCard(S);
@@ -404,7 +404,7 @@ function renderEvent() {
   box.classList.add('open');
   box.innerHTML = `<div class="dlg ev ${v.hist ? 'hist' : ''}" role="dialog" aria-modal="true" aria-labelledby="evT">
     <div class="ev-top">${v.hist ? `<span class="ev-year">${v.year}</span>` : `<span class="ev-year small">${q.k === 'duty' ? '직무' : q.k === 'exam' ? '과거' : q.k === 'msg' ? '결과' : '집안'}</span>`}<span class="dim small">${dateStr(S.t)} · ${ganji(yearOf(S.t))}년</span></div>
-    <h2 id="evT">${esc(v.title)}</h2><p class="ev-x">${esc(v.text)}</p>
+    <h2 id="evT">${esc(v.title)}</h2><div class="ev-body">${portraitImg(S, eventChar(S, q), 'ev-pt')}<p class="ev-x">${esc(v.text)}</p></div>
     <div class="ev-ch">${v.choices.map((c, i) => `<button class="ch" data-a="choose" data-v="${i}" ${c.dis ? 'disabled' : ''}><b>${esc(c.t)}</b>${c.d ? `<span>${esc(c.d)}</span>` : ''}${c.dis ? `<span class="bad">${esc(c.dis)}</span>` : ''}</button>`).join('')}</div></div>`;
   return true;
 }
