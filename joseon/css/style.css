@@ -719,3 +719,84 @@ a.click { cursor: pointer; color: var(--brass-l); text-decoration: underline dot
   .card.person .pt.big { width: 96px; }
   .ev-body .pt.ev-pt { width: 84px; }
 }
+
+/* ══ 가독성(2026-12) ══════════════════════════════════════
+   글자 배율 --ts: 메뉴의 '글자 크기'(보통 1 · 크게 1.15 · 아주 크게 1.3, 기본 크게).
+   본문 최소 13px 이상, 흐린 글자 대비를 높이고 표·단추 여백을 넓힌다. */
+:root { --ts: 1.15; --dim: #bdb39d; --faint: #857c6a; }
+html[data-ts="1"] { --ts: 1; } html[data-ts="2"] { --ts: 1.15; } html[data-ts="3"] { --ts: 1.3; }
+body { font-size: calc(14.5px * var(--ts)); line-height: 1.55; }
+.small { font-size: calc(13px * var(--ts)); line-height: 1.55; }
+.dim { color: var(--dim); }
+h3 { font-size: calc(15.5px * var(--ts)); }
+h4 { font-size: calc(13.5px * var(--ts)); margin: 12px 0 6px; }
+.card { padding: calc(12px * var(--ts)) calc(14px * var(--ts)); margin-bottom: 12px; }
+.card p { margin: 6px 0; }
+.tbl { font-size: calc(13.5px * var(--ts)); }
+.tbl th { font-size: calc(12.5px * var(--ts)); padding: 6px 5px; }
+.tbl td { padding: 7px 5px; vertical-align: middle; }
+.btn { font-size: calc(14px * var(--ts)); padding: 7px 14px; }
+.btn.sm { font-size: calc(13.5px * var(--ts)); padding: 6px 12px; }
+.btn.xs { font-size: calc(13px * var(--ts)); padding: 4px 10px; }
+.btns { gap: 8px; }
+.seg { gap: 6px; }
+.chip, .tag { font-size: calc(12px * var(--ts)); }
+.chip.sm { font-size: calc(11.5px * var(--ts)); }
+.kpis { gap: 8px 10px; }
+.kpis div { padding: 7px 10px; }
+.kpis em { font-size: calc(12px * var(--ts)); }
+.kpis b { font-size: calc(16.5px * var(--ts)); }
+.facrow, .stats5 div { font-size: calc(13.5px * var(--ts)); }
+.stats5 div { grid-template-columns: calc(48px * var(--ts)) 1fr calc(30px * var(--ts)); }
+.legend, .legend.small { font-size: calc(12.5px * var(--ts)); }
+.log { font-size: calc(14px * var(--ts)); } .log li { padding: 6px 0; }
+.help p { font-size: calc(14.5px * var(--ts)); }
+.pt-face { width: calc(36px * var(--ts)); height: calc(36px * var(--ts)); }
+/* 위 막대·세로 막대·패널 */
+.t-stats em { font-size: calc(11.5px * var(--ts)); }
+.t-stats b { font-size: calc(15.5px * var(--ts)); }
+.t-date { font-size: calc(13px * var(--ts)); } .t-date b { font-size: calc(18px * var(--ts)); }
+:root { --rail: 76px; }
+#tabs button { font-size: calc(12px * var(--ts)); padding: 7px 2px 6px; }
+#tabs button .ico { width: 25px; height: 25px; }
+#tabs button::before { height: 34px; }
+#side { width: calc(520px * var(--ts)); }
+#sideTitle { font-size: calc(19px * var(--ts)); }
+#panel { padding: 14px 12px 12px; }
+#mapLegend, #ticker, .map-tip { font-size: calc(13px * var(--ts)); }
+.ol-i, .ol-s input { font-size: calc(13px * var(--ts)); } .ol-st, .ol-tog { font-size: calc(13.5px * var(--ts)); }
+/* 사건 창 */
+.dlg { width: min(calc(600px * var(--ts)), 100%); }
+.dlg h2 { font-size: calc(22px * var(--ts)); }
+.ev-x, .dlg p { font-size: calc(14.5px * var(--ts)); line-height: 1.65; }
+.ch { padding: 11px 14px; }
+.ch b { font-size: calc(14.5px * var(--ts)); }
+.ch span { font-size: calc(13px * var(--ts)); }
+#toast div { font-size: calc(14px * var(--ts)); padding: 9px 16px; }
+@media (max-width: 820px) {
+  :root { --rail: 0px; }
+  #side, #side.wide { top: 26%; bottom: 62px; width: auto; }
+  #tabs { height: 62px; } #tabs button { width: 60px; font-size: calc(11.5px * var(--ts)); }
+  #mapWrap { inset: 0 0 62px 0; }
+  #panel { padding: 12px 8px; }
+  .card { padding: 11px 11px; }
+  .tbl { font-size: calc(13px * var(--ts)); } .tbl td { padding: 6px 3px; }
+  .t-stats b { font-size: calc(14px * var(--ts)); }
+  .t-date { font-size: calc(12px * var(--ts)); } .t-date b { font-size: calc(16px * var(--ts)); }
+}
+@media (pointer: coarse) {
+  .btn.xs { padding: 6px 11px; font-size: calc(13px * var(--ts)); }
+  .btn.sm { padding: 8px 13px; }
+}
+
+/* 기방 카드(gibang.js): 명부는 줄을 눌러 고르고, 아래에 고른 기생의 모습 */
+.tbl tr.clk { cursor: pointer; }
+.tbl tr.clk:hover td { background: rgba(216, 184, 102, .05); }
+.gi-prof { display: grid; grid-template-columns: calc(112px * var(--ts)) 1fr; gap: 14px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line, rgba(216, 184, 102, .25)); }
+.gi-prof .pt.gi { width: 100%; }
+.gi-prof h4 { margin: 0 0 6px; }
+.gi-prof .facrow { grid-template-columns: minmax(64px, auto) 1fr 32px; }
+.gi-act { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+@media (max-width: 520px) {
+  .gi-prof { grid-template-columns: calc(84px * var(--ts)) 1fr; gap: 10px; }
+}

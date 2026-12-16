@@ -104,6 +104,7 @@ function act(a, d) {
     case 'mode': UI.mode = d.v; break;
     case 'speed': setSpeed(+d.v); return;
     case 'menu': menuDialog(); return;
+    case 'ts': setTextScale(d.v); menuDialog(); return;
     case 'close': closeModal(); return;
     case 'choose': { resolveChoice(S, +d.v); closeModal(); if (S.queue.length) renderEvent(); else if (Game.resume) { Game.speed = Game.resume; Game.resume = 0; } break; }
     case 'ch': UI.ch = d.v; UI.tab = 'person'; $('#panel').scrollTop = 0; break;
@@ -181,9 +182,15 @@ document.addEventListener('keydown', e => {
 });
 
 /* ── 창 ── */
+/* 글자 크기(1 보통 · 2 크게 · 3 아주 크게), 기기마다 기억 */
+const TS_KEY = 'joseon-ts';
+function textScale() { try { return localStorage.getItem(TS_KEY) || '2'; } catch (e) { return '2'; } }
+function setTextScale(v) { try { localStorage.setItem(TS_KEY, v); } catch (e) { /* */ } document.documentElement.dataset.ts = v; if (Game.S) renderAll(); }
+document.documentElement.dataset.ts = textScale();
 function menuDialog() {
   const prev = Game.speed; setSpeed(0);
-  showModal(`<h2>메뉴</h2><div class="menu"><button class="btn" id="mSave">저장</button><button class="btn" id="mHelp">도움말</button><button class="btn" id="mExport">저장 문자열 내보내기</button><button class="btn ghost" id="mNew">새 가문(저장 지움)</button><button class="btn ghost" data-a="close">닫기</button></div>`);
+  showModal(`<h2>메뉴</h2><div class="menu"><button class="btn" id="mSave">저장</button><button class="btn" id="mHelp">도움말</button><button class="btn" id="mExport">저장 문자열 내보내기</button><button class="btn ghost" id="mNew">새 가문(저장 지움)</button><button class="btn ghost" data-a="close">닫기</button></div>
+    <h4>글자 크기</h4><div class="seg">${[['1', '보통'], ['2', '크게'], ['3', '아주 크게']].map(([v, n]) => `<button class="btn sm ${textScale() === v ? 'on' : 'ghost'}" data-a="ts" data-v="${v}">${n}</button>`).join('')}</div>`);
   $('#mSave').onclick = () => { save(); toast('저장했습니다'); closeModal(); setSpeed(prev); };
   $('#mHelp').onclick = () => helpDialog();
   $('#mExport').onclick = () => { showModal(`<h2>내보내기</h2><textarea class="ta" readonly>${esc(btoa(unescape(encodeURIComponent(saveStr(Game.S)))))}</textarea><div class="btns"><button class="btn ghost" data-a="close">닫기</button></div>`); };
@@ -202,7 +209,7 @@ function helpDialog() {
     <p><b>과거와 벼슬</b> — 식년시는 3년마다, 별시는 수시로 열린다. 소과·문과·무과에 붙으면 벼슬을 구할 수 있다. 6·12월 포폄에서 상을 받으면 승진 심사, 하를 두 번 받으면 파직. 인물 탭에서 직무 방침(수령칠사 등)을 고르고, 지방관은 임기(과만)가 차면 자리를 옮긴다. 당파 세력이 약하면 탄핵·사화를 당한다.</p>
     <p><b>농사와 조세</b> — 사유지 탭에서 고을마다 경작 방식(병작·도지·직영)·작물·이앙법·마름·거름·은결을 정하고, 개간 종류와 일꾼 규모를 고른다. 세금은 결수로 매겨 12월에 낸다.</p>
     <p><b>유전과 특성</b> — 지력·체격·용모는 타고나며 자식에게 이어진다(부모 평균을 닮되 무작위로 달라진다). 다산·불임·말더듬 같은 단일 특성도 유전된다. 성격은 가풍으로 부모를 닮기도 한다. 혼처를 고를 때 상대의 바탕을 보라.</p>
-    <p><b>교유</b> — 교유 탭에서 명문가 종손·자제와 시를 주고받아 벗(지기)을 사귀고, 시회를 열고, 임금께 시를 바치거나 진상해 왕실 호감을 얻는다. 기방에서 기생에게 시와 선물을 주어 정을 쌓으면 정인·소실(첩)이 되고, 그 자식은 서얼이다. 명문가 탭에는 가문 관계도가 있다. 가문 탭에서 본가를 옮길 수 있다.</p>
+    <p><b>교유</b> — 교유 탭에서 명문가 종손·자제와 시를 주고받아 벗(지기)을 사귀고, 시회를 열고, 임금께 시를 바치거나 진상해 왕실 호감을 얻는다. 기방(14고을)에서 기생을 골라 출입·시 창화·선물(세 가지)·풍류 연회로 정을 쌓으면 정인·소실(첩)이 되고, 그 자식은 서얼이다. 기생마다 시서·가무·악기·특기·명성이 있고, 이름난 기생(행수기생·명기)일수록 비싸고 마음을 얻기 어렵다. 명문가 자제가 같은 기생에게 마음을 두면 연적이 되어 시로 겨루거나 양보할 수 있다. 정인은 조정·시세 소문을 전해 주고, 시재 높은 소실은 남편의 시를 다듬는다. 글자 크기는 메뉴에서 바꾼다. 명문가 탭에는 가문 관계도가 있다. 가문 탭에서 본가를 옮길 수 있다.</p>
     <p><b>땅의 한계</b> — 고을마다 농지에 끝이 있다. 한 집안은 한 고을 농지의 5%까지, 한 해에는 그 고을 매물(0.5%)만큼만 산다. 많이 가질수록 비싸지고, 큰 살림은 관리비가 들고, 쌓아 둔 곡식은 묵는다. 곡창 지대(호남·호서 평야 등)는 땅이 넓다.</p>
     <p><b>집사</b> — 가문 탭에서 모두 천거·모두 혼담을 한 번에 하고, 과거 응시·천거·혼인·교육·결과 알림을 맡겨 둘 수 있다. 사유지 탭에서 모든 땅에 농법을 한 번에 적용한다.</p>
     <p><b>문중</b> — 제사·사당·족보·서원·구휼로 명망을 쌓는다. 명망은 혼인과 천거를 돕는다.</p>
