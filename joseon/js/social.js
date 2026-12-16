@@ -421,7 +421,7 @@ function giPoem(S, a, id) {
   giAff(g, a, d); g.lv = g.lv || {}; g.lv[a.id] = S.t;
   a.gp = (a.gp || 0) + 1; a.px = (a.px || 0) + 1; poetCheck(S, a); rakeCheck(S, a);
   if (q >= 18 && g.si >= 13 && rnd(S) < 0.3) { a.pres += 1; logMsg(S, 'fam', `${fullName(S, a)}이 ${g.n}에게 써 준 시가 장안에 퍼지다.`); }
-  return (d < 0 ? `${g.n}이 시를 시큰둥하게 받았다` : `${g.n}이 시를 받고 기뻐했다`) + `(정 ${Math.round(affOf(g, a))}).` + giCheck(S, a, g, before);
+  return (d < 0 ? `${jo(g.n, '이', '가')} 시를 시큰둥하게 받았다` : `${jo(g.n, '이', '가')} 시를 받고 기뻐했다`) + `(정 ${Math.round(affOf(g, a))}).` + giCheck(S, a, g, before);
 }
 function giGift(S, a, id) {
   const b = actorBlock(S, a, 1); if (b) return b;

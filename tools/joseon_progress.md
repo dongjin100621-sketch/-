@@ -42,6 +42,13 @@
 - `joseon/js/portrait.js`: portraitKey(S, c)가 성별·나이(6·16·35·55세)·신분(선비·문관·무관·처녀·부인·기생)으로 고르고, 얼굴 번호는 인물 id % 3. 저장 자료는 그대로다. 인물 탭·사건 창은 portraitImg, 가문·교유 표는 portraitFace.
 - 한계: 사모의 양옆 뿔은 모델이 제대로 못 그려 뺐다. 무관 초상은 한 나이대뿐이라 55세부터는 문관 차림을 쓴다. 근대 단계(`modern/`)에는 초상이 없다.
 
+## 가독성·기방 구체화(2026-12)
+- `joseon/css/style.css` 끝의 가독성 덩어리: `--ts`(html[data-ts] 1·2·3 → 1·1.15·1.3) 배율로 본문 14.5px·표 13.5px·단추·막대·대화 상자 크기를 키우고 흐린 글자 대비를 높였다. 모바일(≤820px)은 아래 탭 막대 62px. `main.js` 메뉴에 글자 크기(localStorage `joseon-ts`, 기본 2).
+- `joseon/js/gibang.js`(socialui.js 다음, sim 도구에도 읽음): GIBANG에 6고을 추가, GI_STYLE(고을 재주), GI_SP(특기), giEnsure(옛 저장 기생에게 ak·sp·fame·pt·pv를 채움), newGisaeng·giRoster(서울·평양·진주 5명)·giVisit·giPoem·giGift(kind s/m/l, 같은 달 반복은 반감)·giTake(명성 반영 속량가, 연적 관계 −)·poemQ(시재 13+ 소실 +1.5)·sihoe·socialMonth·evView(q.k 'gb': rival·info·sucheong·uigi)·socAct(gSel·gGift·gBanq·gYield) 덧씌움. 새 함수 giBanquet·giYield·gibangMonth·gibangCard·giProfile.
+- socialui.js의 기방 카드는 gibangCard가 있으면 그것을 쓴다(없으면 예전 표).
+- 시험: 시드 1~12 rand·greedy 완주(연회·화답·연적·속량·의기 경로), 강제 시험으로 사건 4종의 선택지 모두 실행. Playwright 1440·390px 오류 0·가로 스크롤 없음·저장 되살리기 확인.
+- 한계: 수청 거절은 집안 사람이 교방 고을 수령일 때만 나서 드물다. 명성·확률·값은 게임용 근사다. 옛 시조는 첫 줄만 쓰고 지은이는 전하는 대로 적었다.
+
 ## 남은 일·생각
 - 근대 단계는 1953년 1월부터 시작(조선 단계는 1953년 8월에 끝남). 1953~59년 전용 사건·정부(이승만 정부 원조 경제 외)는 원본 자료를 그대로 쓴다.
 - 명문가 인물은 가문마다 종손·자제 둘만 개별 인물로 둔다(관직은 품계만, 혼인·자녀는 시뮬레이션하지 않음).
