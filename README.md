@@ -242,6 +242,6 @@
 | 역사 | 왕자의 난부터 정전 협정까지 실제 사건 약 90개(삼포왜란·임진왜란·병자호란·대동법·경신 대기근·세도 정치·홍경래의 난·갑오개혁·국권 피탈·토지 조사 사업·3·1 운동·창씨개명·광복·북한 토지 개혁·농지 개혁·6·25 등)와 직무·집안 사건 |
 | 지도 | 한반도 군현 347곳 · 권역 17곳 · 8도, 지도 보기 6종(8도·사유지·가문 세력·전란·흉년·대동법·땅값), 흑백 문양 표식(본가·전답·사당·서원·관아·유배지·전란·도성·명문가) |
 
-조선 단계의 진행은 localStorage `joseon-save-v1`, 근대 단계는 `joseon-modern-save-v1`에 저장됩니다(한강의 기적 저장과 따로). 넘겨줄 때 가문 재산(쌀 석)은 게임 환산으로 창업 자본(150~2,500억 원)이 되고, 가주의 정사·처세가 창업주의 경영 능력이 됩니다. 화면 없는 시험: `node tools/joseon_sim.js 7 rand`(1394~1953, 사건 선택지 무작위). 지도 자료: `python3 tools/joseon_map.py kr.json prk1.geojson prk2.geojson`(통계청 2013 시군구 경계 + geoBoundaries 북한 ADM1·ADM2, shapely 필요; 북한 지명 대응표 `tools/joseon_nk_names.tsv`). 아이콘: `python3 tools/joseon_appicon.py`. 작업 기록: `tools/joseon_progress.md`.
+조선 단계의 진행은 localStorage `joseon-save-v1`, 근대 단계는 `joseon-modern-save-v1`에 저장됩니다(한강의 기적 저장과 따로). 넘겨줄 때 가문 재산(쌀 석)은 게임 환산으로 창업 자본(150~2,500억 원)이 되고, 가주의 정사·처세가 창업주의 경영 능력이 됩니다. 화면 없는 시험: `node tools/joseon_sim.js 7 rand`(1394~1953, 사건 선택지 무작위). 지도 자료: `python3 tools/joseon_map.py kr.json prk1.geojson prk2.geojson`(통계청 2013 시군구 경계 + geoBoundaries 북한 ADM1·ADM2, shapely 필요; 북한 지명 대응표 `tools/joseon_nk_names.tsv`). 아이콘: `python3 tools/joseon_appicon.py`. 인물 초상: `python tools/joseon_portraits.py`(로컬 ComfyUI 필요). 작업 기록: `tools/joseon_progress.md`.
 
 **한계**: 군현 경계는 현대 행정 구역을 묶은 근사이며 조선의 실제 군현과 다릅니다. 소출·땅값·확률·쌀↔원 환산은 게임용 근사입니다. 결부제 면적·세율(두/결)과 제도 시행 연도는 실제를 따랐지만, 1석 = 15두, 30일 달, 세도기 가중치, 개간 비용·기간, 포폄 점수 기준은 게임용으로 정한 값입니다. 실존 가문(본관)의 당파·세력 흐름은 대략적인 경향을 따른 창작이며, 플레이어 가문은 가상의 향반입니다. 사건 연도와 내용은 실제 역사를 따르되 게임 속 효과는 단순화했습니다.
