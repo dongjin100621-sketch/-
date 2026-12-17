@@ -1,7 +1,8 @@
 """조선 가문기 지형 그림을 만든다: 고도 타일(Terrarium) → 지도 좌표계(joseon_map.py의 proj)에 맞춘
    지형 색 그림(relief.webp)·고도 그림(height.png)·자료(js/terraindata.js).
 
-   python3 tools/joseon_terrain.py [고도 타일 캐시 폴더]
+   python3 tools/joseon_terrain.py [고도 타일 캐시 폴더] [joseon|sengoku]
+   (sengoku: 전국 가문기 일본 지도. 투영·범위·출력 폴더만 다르다)
 
    자료:
    - 고도: AWS Terrain Tiles(Terrarium, z9). SRTM·GMTED·ETOPO1 등을 합친 공개 자료(Mapzen/Tilezen, 출처 표시).
@@ -19,21 +20,28 @@ from scipy import ndimage
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = sys.argv[1] if len(sys.argv) > 1 else os.path.join('/tmp', 'joseon_dem')
 os.makedirs(CACHE, exist_ok=True)
-OUT_IMG = os.path.join(root, 'joseon', 'img', 'terrain')
+APP = sys.argv[2] if len(sys.argv) > 2 else 'joseon'
+# 앱마다: 투영(경도 원점, 위도 원점, 축척 위도), 먼 바탕 범위, 자세한 그림 범위·너비, 고도 그림 너비, 강을 고를 경위도 범위
+CFG = {
+    'joseon': {'lon0': 124.0, 'latn': 43.2, 'lat0': 38.0, 'wide': (-480.0, -420.0, 1040.0, 1440.0), 'det': (-90.0, -70.0, 650.0, 1080.0), 'w': 4096, 'hw': 512, 'bb': (122, 32, 133, 44.5)},
+    'sengoku': {'lon0': 128.3, 'latn': 41.8, 'lat0': 36.0, 'wide': (-560.0, -480.0, 1700.0, 1660.0), 'det': (-70.0, -60.0, 1200.0, 1230.0), 'w': 6144, 'hw': 640, 'bb': (126, 28, 147, 45)},
+}[APP]
+OUT_IMG = os.path.join(root, APP, 'img', 'terrain')
 os.makedirs(OUT_IMG, exist_ok=True)
-K, LAT0 = 100.0, 38.0
+K, LAT0 = 100.0, CFG['lat0']
+LON0, LATN = CFG['lon0'], CFG['latn']
 KX = K * math.cos(math.radians(LAT0))
-# 그릴 범위(지도 단위). 지도는 0..554 × 0..1009
-X0, Y0, X1, Y1 = -90.0, -70.0, 650.0, 1080.0
+# 그릴 범위(지도 단위)
+X0, Y0, X1, Y1 = CFG['det']
 W = 2048
 H = int(round(W * (Y1 - Y0) / (X1 - X0)))
-HW = 512  # 고도 그림 너비(입체 지도 메시)
+HW = CFG['hw']  # 고도 그림 너비(입체 지도 메시)
 HH = int(round(HW * (Y1 - Y0) / (X1 - X0)))
 Z = 9
 rng = np.random.default_rng(1394)
 
 
-def lonlat(x, y): return 124.0 + x / KX, 43.2 - y / K
+def lonlat(x, y): return LON0 + x / KX, LATN - y / K
 
 
 def tile_xy(lon, lat, z):
@@ -69,7 +77,7 @@ def dem_grid(w, h):
 
 
 def load_map():
-    s = open(os.path.join(root, 'joseon', 'js', 'mapdata.js'), encoding='utf8').read()
+    s = open(os.path.join(root, APP, 'js', 'mapdata.js'), encoding='utf8').read()
     M = json.loads(s[s.index('{'):s.rindex('}') + 1])
     arcs = []
     for a in M['arcs']:
@@ -253,14 +261,14 @@ def render(M, ring):
         def shp(zp, name):
             z = zipfile.ZipFile(zp)
             return shapefile.Reader(shp=io.BytesIO(z.read(name + '.shp')), dbf=io.BytesIO(z.read(name + '.dbf')))
-        def P(lon, lat): x = (lon - 124.0) * KX; y = (43.2 - lat) * K; return to_px((x, y), W * 2, H * 2)
+        def P(lon, lat): x = (lon - LON0) * KX; y = (LATN - lat) * K; return to_px((x, y), W * 2, H * 2)
         rv = os.path.join(CACHE, 'ne_10m_rivers_lake_centerlines.zip')
         if os.path.exists(rv):
             r = shp(rv, 'ne_10m_rivers_lake_centerlines'); nr = 0
             fl = [f[0] for f in r.fields[1:]]
             for sr, rec in zip(r.shapes(), r.records()):
                 bx = sr.bbox
-                if bx[2] < 122 or bx[0] > 133 or bx[3] < 32 or bx[1] > 44.5: continue
+                if bx[2] < CFG['bb'][0] or bx[0] > CFG['bb'][2] or bx[3] < CFG['bb'][1] or bx[1] > CFG['bb'][3]: continue
                 sc = rec[fl.index('scalerank')] if 'scalerank' in fl else 6
                 wd = max(2, int(round((10 - sc) * 0.9)))
                 pts = sr.points; parts = list(sr.parts) + [len(pts)]
@@ -273,7 +281,7 @@ def render(M, ring):
             r = shp(lk, 'ne_10m_lakes')
             for sr in r.shapes():
                 bx = sr.bbox
-                if bx[2] < 122 or bx[0] > 133 or bx[3] < 32 or bx[1] > 44.5: continue
+                if bx[2] < CFG['bb'][0] or bx[0] > CFG['bb'][2] or bx[3] < CFG['bb'][1] or bx[1] > CFG['bb'][3]: continue
                 pts = sr.points; parts = list(sr.parts) + [len(pts)]
                 for i in range(len(parts) - 1):
                     seg = [P(*p) for p in pts[parts[i]:parts[i + 1]]]
@@ -306,7 +314,7 @@ def extent(x0, y0, x1, y1, w, z):
 def main():
     M, ring = load_map()
     # 1) 먼 바탕(넓고 거칠게): 화면이 넓어도 지도 밖이 비지 않도록
-    extent(-480.0, -420.0, 1040.0, 1440.0, 1024, 7)
+    extent(*CFG['wide'], 1024, 7)
     wide, _, _, wlandb = render(M, ring)
     wide_ext = [X0, Y0, X1, Y1]
     wh, ww = wide.shape[:2]; fw = 90
@@ -315,7 +323,7 @@ def main():
     Image.fromarray(np.dstack([wide, wa]), 'RGBA').save(os.path.join(OUT_IMG, 'wide.webp'), quality=78, method=6)
     edge_col = np.concatenate([wide[0], wide[-1], wide[:, 0], wide[:, -1]])[np.concatenate([~wlandb[0], ~wlandb[-1], ~wlandb[:, 0], ~wlandb[:, -1]])].mean(axis=0)
     # 2) 자세한 그림(4096): 가장자리를 투명하게 흐려 먼 바탕과 잇는다
-    extent(-90.0, -70.0, 650.0, 1080.0, 4096, 9)
+    extent(*CFG['det'], CFG['w'], 9)
     img, e_land, land, landb = render(M, ring)
     fe = 48
     ax = np.minimum(np.arange(W), np.arange(W)[::-1]) / fe; ay = np.minimum(np.arange(H), np.arange(H)[::-1]) / fe
@@ -362,7 +370,7 @@ def main():
             'emax': round(float(e_land.max())), 'emin': round(float(e_land.min())), 'sea': '#%02x%02x%02x' % tuple(int(c) for c in edge_col)}
     js = ('/* tools/joseon_terrain.py 가 만든 지형 그림의 범위(지도 단위)와 고도. 고도: AWS Terrain Tiles(Terrarium, SRTM·GMTED·ETOPO1 등). */\n'
           "'use strict';\nconst TERRAIN = " + json.dumps(meta) + ';\n')
-    open(os.path.join(root, 'joseon', 'js', 'terraindata.js'), 'w', encoding='utf8').write(js)
+    open(os.path.join(root, APP, 'js', 'terraindata.js'), 'w', encoding='utf8').write(js)
     for f in ('wide.webp', 'relief.webp', 'relief_s.webp', 'height.png'): print(f, os.path.getsize(os.path.join(OUT_IMG, f)) // 1024, 'KB')
     print(meta)
 
