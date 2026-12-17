@@ -6,7 +6,7 @@ const UI = {tab: 'person', ch: null, mode: 'fac', region: null, logF: 'all', dir
 const pct = v => Math.round(v * 100) + '%';
 const n1 = v => (Math.round(v * 10) / 10).toLocaleString();
 
-const TABS = [['person', '인물'], ['fam', '가문'], ['estate', '영지'], ['munjung', '일족'], ['court', '천하'], ['social', '교유'], ['exam', '등용'], ['clans', '여러 가문'], ['log', '연대기']];
+const TABS = [['person', '인물'], ['fam', '가문'], ['estate', '영지'], ['war', '군사'], ['rule', '다스림'], ['munjung', '일족'], ['court', '천하'], ['social', '교유'], ['exam', '등용'], ['clans', '여러 가문'], ['log', '연대기']];
 const MODES = [['fac', '다이묘 세력'], ['do8', '오기칠도'], ['land', '영지'], ['war', '전란·흉년'], ['price', '땅값']];
 const DO_COL = {ki: [156, 126, 82], tk: [118, 138, 92], ts: [104, 122, 108], hk: [96, 118, 132], si: [126, 108, 132], sy: [140, 112, 74], nk: [112, 132, 120], sk: [146, 100, 88]};
 const rgb = a => `rgb(${a[0]},${a[1]},${a[2]})`;
@@ -92,7 +92,8 @@ function regionColor(S, r) {
 function mapMarks(S) {
   const M = [];
   M.push({r: CAPITAL, ic: 'm_palace', fix: 1, t: '교토(천황·쇼군의 도읍)', o: 0});
-  M.push({r: S.fam.seat, ic: 'm_home', fix: 1, t: '본거지(저택)', o: 1});
+  M.push({r: S.fam.seat, ic: 'm_home', fix: 1, t: `본거지(${S.mil && typeof CASTLE_LV !== 'undefined' ? CASTLE_LV[S.mil.castle].n : '저택'})`, o: 1});
+  if (S.mil && S.mil.camp) { const C = WAR_CAMP_ID[S.mil.camp.id], r = C && ridByName(C.p); if (r) M.push({r, ic: 'm_war', fix: 1, t: `출진 중: ${S.mil.camp.n}`, o: 8, cls: 'mk-bad'}); }
   if (S.est.sadang) M.push({r: S.fam.seat, ic: 'm_shrine', fix: 1, t: '보리사(가문의 절)', o: 2});
   if (S.est.seowon) M.push({r: S.est.seowon.r, ic: 'm_academy', fix: 1, t: '학문소', o: 3});
   Object.keys(S.est.land).forEach(r => { if (r !== S.fam.seat || UI.mode === 'land') M.push({r, ic: 'm_field', n: 1, t: '우리 영지', o: 4}); });
@@ -292,8 +293,8 @@ function tabEstate() {
       ${av.map(k => `<div class="bl"><div class="bl-main"><b>${esc(BIZ[k].n)}</b><span class="small dim">${esc(BIZ[k].d)} · 기대 수익 ${pct(BIZ[k].r)}/년</span></div><div class="bl-btns"><button class="btn xs" data-a="invest" data-v="${k}" data-m="100">100석</button><button class="btn xs" data-a="invest" data-v="${k}" data-m="500">500석</button></div></div>`).join('')}</div>`;
   }
   const L = E.ledger.slice(-10).reverse();
-  if (L.length) h += `<div class="card"><h3>장부</h3>${sparkSVG(S.hist.map(x => x.w))}<table class="tbl small"><tr><th>해</th><th class="r">수확</th><th class="r">녹봉</th><th class="r">사업</th><th class="r">살림</th><th class="r">세금</th><th class="r">관리</th><th class="r">교육</th><th class="r">목축</th></tr>
-    ${L.map(l => `<tr><td>${l.y}</td><td class="r">${Math.round(l.inc)}</td><td class="r">${Math.round(l.sal)}</td><td class="r">${Math.round(l.bz)}</td><td class="r">−${Math.round(l.upkeep)}</td><td class="r">−${Math.round(l.tax)}</td><td class="r">−${Math.round(l.mg || 0)}</td><td class="r">−${Math.round(l.edu)}</td><td class="r">${Math.round(l.liv || 0)}</td></tr>`).join('')}</table><p class="small dim">단위: 석</p></div>`;
+  if (L.length) h += `<div class="card"><h3>장부</h3>${sparkSVG(S.hist.map(x => x.w))}<table class="tbl small"><tr><th>해</th><th class="r">수확</th><th class="r">녹봉</th><th class="r">사업</th><th class="r">살림</th><th class="r">세금</th><th class="r">관리</th><th class="r">교육</th><th class="r">목축</th><th class="r">군사</th><th class="r">다스림</th></tr>
+    ${L.map(l => `<tr><td>${l.y}</td><td class="r">${Math.round(l.inc)}</td><td class="r">${Math.round(l.sal)}</td><td class="r">${Math.round(l.bz)}</td><td class="r">−${Math.round(l.upkeep)}</td><td class="r">−${Math.round(l.tax)}</td><td class="r">−${Math.round(l.mg || 0)}</td><td class="r">−${Math.round(l.edu)}</td><td class="r">${Math.round(l.liv || 0)}</td><td class="r">−${Math.round(l.mil || 0)}</td><td class="r">${Math.round(l.rule || 0)}</td></tr>`).join('')}</table><p class="small dim">단위: 석</p></div>`;
   return h;
 }
 function sparkSVG(arr) {
@@ -357,7 +358,7 @@ function tabClans() {
 /* ── 탭: 연대기 ── */
 function tabLog() {
   const S = Game.S; UI.newLog = false;
-  const F = [['all', '전체'], ['hist', '역사'], ['fam', '집안'], ['off', '출사'], ['est', '살림'], ['clan', '일족'], ['warn', '경고']];
+  const F = [['all', '전체'], ['hist', '역사'], ['fam', '집안'], ['off', '출사'], ['est', '살림'], ['war', '군사'], ['clan', '일족'], ['warn', '경고']];
   const list = S.log.filter(l => UI.logF === 'all' || l.k === UI.logF || (UI.logF === 'hist' && l.k === 'fac')).slice(-400).reverse();
   return `<div class="card"><div class="seg">${F.map(([k, n]) => `<button class="btn xs ${UI.logF === k ? 'on' : 'ghost'}" data-a="logF" data-v="${k}">${n}</button>`).join('')}</div>
     <ul class="log">${list.map(l => `<li class="lg-${l.k}"><span class="dim small">${yearOf(l.t)}.${String(monthOf(l.t)).padStart(2, '0')}</span> ${esc(l.m)}</li>`).join('')}</ul></div>`;
@@ -375,7 +376,7 @@ function renderPanel() {
   if (sd.hidden) { sd.hidden = false; setTimeout(() => window.dispatchEvent(new Event('resize')), 0); }
   const tn = TABS.find(x => x[0] === UI.tab);
   $('#sideTitle').innerHTML = tn ? `${ico(tn[0])}<span>${tn[1]}</span>` : '';
-  const fn = {person: tabPerson, fam: tabFam, estate: tabEstate, munjung: tabMunjung, court: tabCourt, exam: tabExam, clans: tabClans, log: tabLog, social: typeof tabSocial === 'function' ? tabSocial : tabLog}[UI.tab];
+  const fn = {person: tabPerson, fam: tabFam, estate: tabEstate, munjung: tabMunjung, court: tabCourt, exam: tabExam, clans: tabClans, log: tabLog, social: typeof tabSocial === 'function' ? tabSocial : tabLog, war: typeof tabWar === 'function' ? tabWar : tabLog, rule: typeof tabRule === 'function' ? tabRule : tabLog}[UI.tab];
   const v = $('#panel'), st = v.scrollTop;
   v.innerHTML = fn(); v.scrollTop = st;
 }
@@ -393,7 +394,7 @@ function renderEvent() {
   if (!v) { S.queue.shift(); return renderEvent(); }
   box.classList.add('open');
   box.innerHTML = `<div class="dlg ev ${v.hist ? 'hist' : ''}" role="dialog" aria-modal="true" aria-labelledby="evT">
-    <div class="ev-top">${v.hist ? `<span class="ev-year">${v.year}</span>` : `<span class="ev-year small">${q.k === 'duty' ? '직무' : q.k === 'exam' ? '등용' : q.k === 'msg' ? '결과' : '집안'}</span>`}<span class="dim small">${dateStr(S.t)} · ${ganji(yearOf(S.t))}년</span></div>
+    <div class="ev-top">${v.hist ? `<span class="ev-year">${v.year}</span>` : `<span class="ev-year small">${q.k === 'duty' ? '직무' : ['camp', 'raid', 'kaieki'].includes(q.k) ? '군사' : q.k === 'rule' ? '다스림' : q.k === 'exam' ? '등용' : q.k === 'msg' ? '결과' : '집안'}</span>`}<span class="dim small">${dateStr(S.t)} · ${ganji(yearOf(S.t))}년</span></div>
     <h2 id="evT">${esc(v.title)}</h2><div class="ev-body">${portraitImg(S, eventChar(S, q), 'ev-pt')}<p class="ev-x">${esc(v.text)}</p></div>
     <div class="ev-ch">${v.choices.map((c, i) => `<button class="ch" data-a="choose" data-v="${i}" ${c.dis ? 'disabled' : ''}><b>${esc(c.t)}</b>${c.d ? `<span>${esc(c.d)}</span>` : ''}${c.dis ? `<span class="bad">${esc(c.dis)}</span>` : ''}</button>`).join('')}</div></div>`;
   return true;
