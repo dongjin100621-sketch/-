@@ -138,151 +138,232 @@ class Pix {
   }
 }
 
-/* ───────── 인물(상반신) ─────────
-   설계 공간 100×125 에서 그리고 W 픽셀 너비로 줄인다. 작은 크기에서는 눈·입을 1~2칸으로 단순화한다. */
-const SKIN = { fair: '#f2c7a5', warm: '#e0a984', tan: '#c68a5e', pale: '#d9c9c4', ruddy: '#e6b08f' };
+/* ───────── 인물(상반신, 만화풍 도트) ─────────
+   설계 공간 100×141(머리 위 여백 16 포함)에서 그리고 W 픽셀 너비로 줄인다.
+   명암은 2~3단 평면, 바깥은 굵은 갈색 선, 겹친 부분은 가는 선으로 나눈다. */
+const SKIN = { fair: '#f2c9a8', warm: '#e2a882', tan: '#c08458', pale: '#e6d2c6', ruddy: '#eab08e', deep: '#8a5a3c' };
+const LINE = [62, 38, 34];
+function toon(base, light = 1) {
+  const [r, g, b] = rgb(base);
+  const sh = [clamp(r * 0.74 - 4 | 0, 0, 255), clamp(g * 0.7 - 2 | 0, 0, 255), clamp(b * 0.78 + 14 | 0, 0, 255)];
+  const hi = [clamp(r * 1.07 + 12 * light | 0, 0, 255), clamp(g * 1.07 + 9 * light | 0, 0, 255), clamp(b * 1.04 + 2 | 0, 0, 255)];
+  return [sh, [r, g, b], hi];
+}
+/* 바깥 외곽선(th칸)과 재질 경계선 */
+Pix.prototype.ink = function (th = 2, inner = 1, col = LINE) {
+  const { w, h, m } = this;
+  const src = new Int16Array(m);
+  const isIn = (x, y) => x >= 0 && y >= 0 && x < w && y < h && src[y * w + x] > 0;
+  // 경계선: 앞(나중에 그린) 재질의 가장자리에 선
+  if (inner) {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const v = src[y * w + x]; if (!v) continue;
+      let edge = false;
+      for (let d = 1; d <= inner && !edge; d++) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const xx = x + dx * d, yy = y + dy * d;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const u = src[yy * w + xx];
+        if (u && u < v && !(this.soft && this.soft.has(v))) { edge = true; break; }
+      }
+      if (edge) { const j = (y * w + x) * 4; this.d[j] = col[0]; this.d[j + 1] = col[1]; this.d[j + 2] = col[2]; }
+    }
+  }
+  // 바깥선
+  let cur = src;
+  for (let t = 0; t < th; t++) {
+    const nx = new Int16Array(cur);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x; if (cur[i]) continue;
+      if ((x > 0 && cur[i - 1]) || (x < w - 1 && cur[i + 1]) || (y > 0 && cur[i - w]) || (y < h - 1 && cur[i + w])) {
+        nx[i] = -1; const j = i * 4; this.d[j] = col[0]; this.d[j + 1] = col[1]; this.d[j + 2] = col[2]; this.d[j + 3] = 255;
+      }
+    }
+    cur = nx;
+  }
+};
+
+/* 평면 명암: 빛 반대쪽 가장자리는 그림자, 앞에 겹친 것이 드리우는 그림자, 빛 쪽 가장자리는 밝게 */
+Pix.prototype.cel = function (ds, dc, dh, skip) {
+  const { w, h, m, d } = this;
+  const src = new Int16Array(m);
+  const ux = 0.78, uy = 0.62;
+  const at = (x, y) => { x = Math.round(x); y = Math.round(y); return x < 0 || y < 0 || x >= w || y >= h ? 0 : src[y * w + x]; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const v = src[y * w + x]; if (!v || (skip && skip.has(v))) continue;
+    const q = at(x + ds * ux, y + ds * uy), c = at(x - dc * ux, y - dc * uy);
+    const shade = (q !== v && q < v) || (c > v && !(skip && skip.has(c)));
+    const j = (y * w + x) * 4;
+    if (shade) { d[j] = d[j] * 0.74 | 0; d[j + 1] = d[j + 1] * 0.7 | 0; d[j + 2] = Math.min(255, d[j + 2] * 0.78 + 14) | 0; continue; }
+    const l = at(x - dh * ux, y - dh * uy);
+    if (l !== v && l < v) { d[j] = Math.min(255, d[j] * 1.07 + 12); d[j + 1] = Math.min(255, d[j + 1] * 1.07 + 9); d[j + 2] = Math.min(255, d[j + 2] * 1.04 + 2); }
+  }
+};
 
 function figure(spec, W, expr = 'n', o = {}) {
-  const k = W / 100, H = Math.round(125 * k);
+  const th = Math.max(1, Math.round(W / 85)), inn = Math.max(1, Math.round(W / 170));
+  const pad = th + 1;
+  const k = (W - pad * 2) / 100;
+  const H = Math.round(141 * k) + pad;
   const p = new Pix(W, H);
-  const S = (v) => v * k;
-  const skin = ramp(SKIN[spec.skin] || spec.skin || SKIN.fair, 5, 0.42);
-  const hair = ramp(spec.hair, 5, 0.6);
-  const main = ramp(spec.main, 5, 0.6);
-  const acc = ramp(spec.acc || '#c9a24a', 5, 0.6);
-  const big = W >= 70;
-  const E = (cx, cy, rx, ry, r, oo) => p.ellipse(S(cx), S(cy), S(rx), S(ry), r, oo);
-  const P = (pts, r, oo) => p.poly(pts.map(([x, y]) => [S(x), S(y)]), r, oo);
-  const R = (x, y, w, h, r, oo) => p.rect(S(x), S(y), Math.max(1, S(w)), Math.max(1, S(h)), r, oo);
+  p.soft = new Set();
+  const X = (v) => pad + v * k, Y = (v) => pad + (v + 16) * k, S = (v) => v * k;
+  const skin = toon(SKIN[spec.skin] || spec.skin || SKIN.fair);
+  const hair = toon(spec.hair, 0.6);
+  const main = toon(spec.main);
+  const acc = toon(spec.acc || '#c9a24a');
+  const D = { dither: 0, flat: 0.5 };
+  const E = (cx, cy, rx, ry, r, oo = {}) => p.ellipse(X(cx), Y(cy), S(rx), S(ry), r, { ...D, ...oo });
+  const P = (pts, r, oo = {}) => p.poly(pts.map(([x, y]) => [X(x), Y(y)]), r, { ...D, ...oo });
+  const R = (x, y, w, h, r, oo = {}) => p.rect(X(x), Y(y), Math.max(1, S(w)), Math.max(1, S(h)), r, { ...D, ...oo });
+  const R0 = R, P0 = P, E0 = E;
+  const Ln = (x0, y0, x1, y1, c, mat, wd = 1) => {
+    const n = Math.max(Math.abs(X(x1) - X(x0)), Math.abs(Y(y1) - Y(y0)), 1);
+    const r = Math.max(0, Math.round(S(wd) / 2 - 0.5));
+    for (let i = 0; i <= n; i++) {
+      const xx = Math.round(X(x0) + (X(x1) - X(x0)) * i / n), yy = Math.round(Y(y0) + (Y(y1) - Y(y0)) * i / n);
+      for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) p.set(xx + a, yy + b, c, mat);
+    }
+  };
   const st = spec.style || 'short';
+  const face = spec.face || 'round', nose = spec.nose || 'round', pose = spec.pose || 'down';
 
-  // 뒷머리
-  if (st === 'long' || st === 'ponytail' || st === 'bun') P([[25, 38], [75, 38], [80, 90], [20, 90]], hair, { bias: -0.2, contrast: 0.7 });
-  if (st === 'ponytail') E(80, 66, 8, 22, hair, { bias: -0.1 });
-  if (st === 'hood') P([[18, 52], [30, 14], [70, 14], [82, 52], [90, 96], [10, 96]], ramp(spec.hood || spec.main, 5, 0.6), { bias: -0.2 });
-  // 몸통
-  const torso = [[4, 125], [8, 90], [24, 73], [76, 73], [92, 90], [96, 125]];
-  P(torso, main, { contrast: 1.1 });
-  if (spec.outfit === 'robe') {
-    P([[36, 73], [50, 100], [64, 73]], acc, {});
-    P([[43, 73], [50, 92], [57, 73]], skin, { bias: -0.2 });
-    if (spec.stars) for (const [sx, sy] of [[22, 104], [76, 110], [64, 118], [30, 118]]) R(sx, sy, 3, 3, acc, { flat: 1 });
-  } else if (spec.outfit === 'armor') {
-    const pl = ramp(spec.plate || '#8a93a6', 6, 0.5);
-    P([[28, 80], [72, 80], [74, 125], [26, 125]], pl, { contrast: 0.8, bias: -0.08 });
-    P([[30, 74], [70, 74], [64, 84], [36, 84]], pl, { bias: -0.15 });
-    E(19, 86, 15, 10, pl, { contrast: 0.75, bias: -0.12 });
-    E(81, 86, 15, 10, pl, { contrast: 0.75, bias: -0.12 });
-    R(10, 92, 18, 3, pl, { flat: 0.15 }); R(72, 92, 18, 3, pl, { flat: 0.15 });
-    if (spec.crest) { P([[42, 94], [58, 94], [58, 106], [50, 114], [42, 106]], acc, {}); R(49, 96, 2, 14, ramp('#dfe6ee', 4, 0.3), { flat: 0.7 }); }
-  } else if (spec.outfit === 'leather') {
-    const lp = ramp(spec.plate || '#5b4033', 5, 0.45);
-    P([[28, 78], [72, 78], [76, 125], [24, 125]], lp, { contrast: 0.8 });
-    R(18, 104, 64, 5, acc, { grad: 'x' });
-    P([[8, 92], [14, 80], [30, 76], [34, 92]], lp, { bias: -0.05 });
-    P([[92, 92], [86, 80], [70, 76], [66, 92]], lp, { bias: -0.15 });
-    p.line(S(40), S(82), S(60), S(120), acc[1]);
-  } else if (spec.outfit === 'apron') {
-    P([[34, 90], [66, 90], [70, 125], [30, 125]], ramp('#e2d6bc', 5, 0.3), { contrast: 0.6 });
-    p.line(S(34), S(90), S(26), S(74), ramp('#e2d6bc', 5, 0.3)[1]); p.line(S(66), S(90), S(74), S(74), ramp('#e2d6bc', 5, 0.3)[1]);
-    P([[41, 73], [50, 84], [59, 73]], skin, { bias: -0.2 });
-  } else if (spec.outfit === 'tunic') {
-    P([[42, 73], [50, 86], [58, 73]], skin, { bias: -0.2 });
-    R(8, 108, 84, 5, acc, { grad: 'x' });
-  } else if (spec.outfit === 'cloak') {
-    P([[4, 125], [10, 90], [50, 76], [90, 90], [96, 125]], ramp(spec.hood || '#2b2a3a', 5, 0.6), { contrast: 0.9 });
+  // 뒷머리·두건
+  if (st === 'long' || st === 'ponytail' || st === 'bun') P([[26, 36], [74, 36], [80, 92], [20, 92]], hair, { flat: 0.2 });
+  if (st === 'ponytail') E(81, 66, 8, 22, hair, { flat: 0.2 });
+  if (st === 'hood') P([[17, 54], [28, 12], [72, 12], [83, 54], [92, 98], [8, 98]], toon(spec.hood || spec.main), { flat: 0.2 });
+  // 몸통(어깨가 넓고 둥글다)
+  P([[1, 125], [3, 96], [10, 82], [28, 72], [72, 72], [90, 82], [97, 96], [99, 125]], main, { contrast: 0.9 });
+  const tp = spec.outfit;
+  if (tp === 'robe') {
+    P([[36, 72], [50, 100], [64, 72]], acc, {});
+    P([[43, 72], [50, 90], [57, 72]], skin, { flat: 0.2 });
+    if (spec.stars) for (const [sx, sy] of [[22, 106], [78, 102], [66, 118], [30, 120]]) R(sx, sy, 3, 3, acc, { flat: 1 });
+  } else if (tp === 'armor') {
+    const pl = toon(spec.plate || '#8a93a6');
+    P([[27, 80], [73, 80], [75, 125], [25, 125]], pl, { contrast: 0.8 });
+    P([[31, 72], [69, 72], [64, 83], [36, 83]], pl, { bias: -0.15 });
+    E(17, 86, 15, 11, pl, { contrast: 0.8 });
+    E(83, 86, 15, 11, pl, { contrast: 0.8 });
+    if (spec.crest) { P([[42, 92], [58, 92], [58, 105], [50, 113], [42, 105]], acc, {}); R(49, 94, 2.4, 15, toon('#e8eef4'), { flat: 0.5 }); }
+  } else if (tp === 'leather') {
+    const lp = toon(spec.plate || '#5b4033');
+    P([[27, 78], [73, 78], [77, 125], [23, 125]], lp, { contrast: 0.8 });
+    R(18, 104, 64, 6, acc, {});
+    P([[6, 94], [12, 80], [30, 75], [34, 92]], lp, {});
+    P([[94, 94], [88, 80], [70, 75], [66, 92]], lp, { bias: -0.2 });
+  } else if (tp === 'apron') {
+    P([[33, 88], [67, 88], [71, 125], [29, 125]], toon('#ece2cc'), { contrast: 0.6 });
+    P([[41, 72], [50, 84], [59, 72]], skin, { flat: 0.2 });
+  } else if (tp === 'tunic') {
+    P([[42, 72], [50, 86], [58, 72]], skin, { flat: 0.2 });
+    R(6, 110, 88, 6, acc, {});
+  } else if (tp === 'cloak') {
+    P([[1, 125], [6, 92], [50, 76], [94, 92], [99, 125]], toon(spec.hood || '#2b2a3a'), { contrast: 0.8 });
     P([[40, 80], [50, 125], [60, 80]], main, {});
   }
-  // 목도리
+  // 팔
+  if (pose === 'cross') {
+    const sl = toon(spec.sleeve || spec.main);
+    P([[84, 92], [95, 100], [40, 120], [30, 112]], sl, { bias: -0.15 });
+    E(26, 113, 6, 5, skin, {});
+    P([[8, 96], [17, 88], [76, 106], [72, 117]], sl, {});
+    E(78, 109, 6, 5.5, skin, {});
+  } else {
+    const sl = toon(spec.sleeve || spec.main);
+    P([[2, 125], [3, 96], [10, 82], [20, 80], [22, 125]], sl, { bias: -0.08 });
+    P([[98, 125], [97, 96], [90, 82], [80, 80], [78, 125]], sl, { bias: -0.2 });
+  }
   // 목
-  R(43, 60, 14, 15, skin, { bias: -0.32, contrast: 0.5 });
-  R(43, 64, 14, 4, skin, { flat: 0.05 });
-  if (spec.scarf) { R(32, 66, 36, 11, ramp(spec.scarf, 5, 0.5), { grad: 'x' }); P([[56, 74], [64, 74], [66, 92], [58, 90]], ramp(spec.scarf, 5, 0.5), {}); }
+  R(43, 58, 14, 16, skin, { flat: 0.2 });
+  if (spec.scarf) { const sc = toon(spec.scarf); R(30, 66, 40, 11, sc, {}); P([[55, 74], [64, 74], [67, 94], [57, 92]], sc, {}); }
   // 귀·머리
-  E(29, 49, 4.5, 6.5, skin, { bias: -0.1 });
-  E(71, 49, 4.5, 6.5, skin, { bias: -0.1 });
-  const head = E(50, 44, 21, 23, skin, { contrast: 0.75, bias: 0.12 });
+  const hw = face === 'long' ? 18.5 : face === 'round' ? 22 : 21;
+  const hh = face === 'long' ? 25 : face === 'round' ? 22.5 : 23;
+  E(50 - hw - 1, 50, 4.6, 6.5, skin, {});
+  E(50 + hw + 1, 50, 4.6, 6.5, skin, { bias: -0.2 });
+  const head = E(50, 44, hw, hh, skin, { contrast: 0.7, bias: 0.06 });
+  if (face === 'square') p.rect(X(50 - hw + 1), Y(46), S(hw * 2 - 2), S(15), skin, { dither: 0, flat: 0.45, mat: head, clip: (x, y) => { const dx = (x - X(50)) / S(hw - 1), dy = (y - Y(46)) / S(18); return dx * dx * dx * dx + dy * dy * dy * dy <= 1; } });
+  if (face === 'round') p.ellipse(X(50), Y(56), S(hw - 3), S(10), skin, { dither: 0, flat: 0.5, mat: head });
   // 수염
-  if (spec.beard) P([[32, 52], [68, 52], [64, 66], [50, 72], [36, 66]], hair, { clip: (x, y) => y > S(56) });
+  if (spec.beard) P([[31, 52], [69, 52], [66, 66], [50, 74], [34, 66]], hair, { clip: (x, y) => y > Y(57) });
   // 얼굴
-  const eyeC = ramp(spec.eye || '#3a5f8a', 4, 0.7);
-  const dark = [40, 24, 30];
-  const ey = 48;
+  const eyeD = toon(spec.eye || '#3a3a4a')[0].map((v) => v * 0.45 + 8 | 0);
+  const ey = 47, exs = [40.5, 59.5];
   if (expr === 'b') {
-    for (const ex of [40, 60]) p.line(S(ex - 4), S(ey + 1), S(ex + 4), S(ey + 1), dark, head);
-  } else if (big) {
-    for (const ex of [40, 60]) {
-      p.ellipse(S(ex), S(ey), S(4.6), S(3.6), [[238, 232, 226], [250, 246, 240]], { flat: 1, mat: head });
-      p.ellipse(S(ex + 0.4), S(ey + 0.4), S(2.7), S(3.4), eyeC, { mat: head, bias: -0.1 });
-      p.ellipse(S(ex + 0.4), S(ey + 0.6), S(1.3), S(1.8), [[20, 14, 20]], { flat: 0, mat: head });
-      p.set(S(ex - 0.8), S(ey - 1.2), [255, 255, 255], head);
-      p.line(S(ex - 5), S(ey - 3.6), S(ex + 5), S(ey - 3.6), dark, head);
-      if (spec.tired) p.line(S(ex - 3), S(ey + 4.6), S(ex + 3), S(ey + 4.6), skin[0], head);
-    }
-  } else if (W >= 50) {
-    for (const ex of [40, 60]) {
-      const x = Math.round(S(ex)), y = Math.round(S(ey));
-      p.set(x - 1, y - 1, dark, head); p.set(x, y - 1, dark, head); p.set(x + 1, y - 1, dark, head);
-      p.set(x - 1, y, [245, 240, 232], head); p.set(x, y, eyeC[1], head); p.set(x + 1, y, eyeC[0], head);
-      p.set(x, y + 1, eyeC[0], head);
-    }
+    for (const ex of exs) Ln(ex - 3, ey + 0.5, ex + 3, ey + 0.5, LINE, head, 1.4);
+  } else if (expr === 's') {
+    for (const ex of exs) { Ln(ex - 3, ey + 1, ex, ey - 1.6, LINE, head, 1.4); Ln(ex, ey - 1.6, ex + 3, ey + 1, LINE, head, 1.4); }
   } else {
-    for (const ex of [40, 60]) { p.set(S(ex), S(ey - 1), dark, head); p.set(S(ex), S(ey) + 1, dark, head); }
+    for (const ex of exs) {
+      p.ellipse(X(ex), Y(ey), S(1.9), S(2.6), [eyeD], { flat: 0, dither: 0, mat: head });
+      if (W >= 150) p.set(X(ex - 0.6), Y(ey - 1.2), [250, 246, 236], head);
+      if (spec.tired || expr === 'd') Ln(ex - 3.2, ey - 2.6, ex + 3.2, ey - 2.6, LINE, head, 1);
+      if (spec.lash) { const sx = ex < 50 ? -1 : 1; Ln(ex + sx * 1.6, ey - 2, ex + sx * 3.8, ey - 3.4, LINE, head, 1.1); }
+    }
   }
-  // 눈썹
-  const bt = expr === 'd' ? 2.5 : expr === 'a' ? -2.5 : 0;
-  if (big || W >= 40) {
-    const bc = hair[0];
-    p.line(S(35), S(40 - bt * (spec.side ? 0 : 0.2)), S(45), S(40 + bt), bc, head);
-    p.line(S(55), S(40 + bt), S(65), S(40 - bt * 0.2), bc, head);
-  }
-  // 코·입·볼
-  p.set(S(51), S(56), skin[1], head); if (big) p.set(S(51), S(55), skin[1], head);
-  const mc = [120, 50, 50];
-  if (expr === 's') { for (let i = -5; i <= 5; i++) p.set(S(50 + i), S(62 + (25 - i * i) * -0.05 + 1.2), mc, head); }
-  else if (expr === 'd') { for (let i = -4; i <= 4; i++) p.set(S(50 + i), S(63 - (16 - i * i) * 0.06), mc, head); }
-  else if (expr === 'o') { p.ellipse(S(50), S(63), S(2.2), S(2.6), [[90, 30, 40]], { flat: 0, mat: head }); }
-  else p.line(S(46), S(62.5), S(54), S(62.5), mc, head);
-  if (spec.blush || expr === 's') { for (const bx of [34, 66]) p.ellipse(S(bx), S(56), S(3.5), S(1.6), [[232, 140, 130]], { flat: 0, mat: head, dither: 0 }); }
-  if (spec.freckles) for (const [fx, fy] of [[36, 53], [39, 55], [62, 54], [65, 52], [60, 56]]) p.set(S(fx), S(fy), skin[0], head);
-  if (spec.scar) p.line(S(58), S(36), S(66), S(58), [150, 80, 80], head);
+  // 눈썹(굵게)
+  const bt = expr === 'd' ? 2.4 : expr === 'a' ? -2.6 : 0;
+  const bw = spec.brow || 2.2;
+  Ln(35, 40.5 + bt * 0.3, 45, 40.5 - bt, hair[0], head, bw);
+  Ln(55, 40.5 - bt, 65, 40.5 + bt * 0.3, hair[0], head, bw);
+  if (spec.scar) Ln(60, 36, 67, 56, [176, 92, 86], head, 1.2);
+  if (spec.freckles) for (const [fx, fy] of [[35, 53], [38, 55], [62, 55], [65, 53], [36, 56.5]]) p.set(X(fx), Y(fy), skin[0], head);
+  if (spec.blush || expr === 's') for (const bx of [34, 66]) p.ellipse(X(bx), Y(56), S(4), S(2), [[236, 150, 136]], { flat: 0, dither: 0, mat: head });
+  // 입
+  const mc = LINE;
+  if (expr === 's') { Ln(44, 61.5, 50, 64, mc, head, 1.3); Ln(50, 64, 56, 61.5, mc, head, 1.3); }
+  else if (expr === 'd') { Ln(45, 64, 50, 62.4, mc, head, 1.2); Ln(50, 62.4, 55, 64, mc, head, 1.2); }
+  else if (expr === 'o') p.ellipse(X(50), Y(63), S(2.3), S(2.8), [[96, 40, 44]], { flat: 0, dither: 0, mat: head });
+  else if (expr === 'a') { Ln(45, 63, 55, 63, mc, head, 1.3); Ln(44, 64.5, 45, 63, mc, head, 1.3); Ln(56, 64.5, 55, 63, mc, head, 1.3); }
+  else Ln(46, 63, 54, 63, mc, head, 1.2);
+  // 코(크고 둥글게, 따로 선을 두른다)
+  const ns = toon(SKIN[spec.skin] || spec.skin || SKIN.fair);
+  const nb = {};
+  if (nose === 'big') E(50, 54, 7.6, 6.4, ns, nb);
+  else if (nose === 'button') E(50, 54.5, 3.8, 3.3, ns, nb);
+  else if (nose === 'long') E(50.5, 52, 4, 7, ns, nb);
+  else if (nose === 'hook') E(51.5, 52.5, 5.2, 6.4, ns, nb);
+  else E(50, 54, 5.6, 4.8, ns, nb);
+  if (spec.mustache) P([[41, 60.5], [50, 58], [59, 60.5], [58, 63], [50, 61], [42, 63]], hair, {});
   // 앞머리
-  const hp = { clip: (x, y) => true };
-  if (st === 'bald') {
-    // 없음
-  } else if (st === 'hood') {
-    P([[24, 52], [28, 22], [50, 14], [72, 22], [76, 52], [70, 40], [50, 30], [30, 40]], ramp(spec.hood || spec.main, 5, 0.6), {});
+  if (st === 'hood') {
+    P([[23, 54], [27, 22], [50, 13], [73, 22], [77, 54], [71, 40], [50, 30], [29, 40]], toon(spec.hood || spec.main), {});
     P([[32, 40], [50, 30], [68, 40], [66, 34], [50, 27], [34, 34]], hair, {});
-  } else {
-    E(50, 33, 24, 17, hair, { clip: (x, y) => y < S(42), contrast: 0.7, bias: 0.05 });
-    if (st !== 'messy' && st !== 'crop') { P([[26, 30], [32, 30], [31, 54], [26, 52]], hair, { bias: -0.1 }); P([[68, 30], [74, 30], [74, 52], [69, 54]], hair, { bias: -0.2 }); }
+  } else if (st !== 'bald') {
+    const hm = p.next(); const HM = { mat: hm };
+    const P = (pts, r, oo = {}) => P0(pts, r, { ...oo, ...HM }), E = (a, b, c, dd, r, oo = {}) => E0(a, b, c, dd, r, { ...oo, ...HM });
+    E(50, 33, hw + 3, 17, hair, { clip: (x, y) => y < Y(st === 'crop' ? 33 : 34) });
+    if (st !== 'messy' && st !== 'crop') { P([[50 - hw - 3, 30], [50 - hw + 4, 30], [50 - hw + 3, 54], [50 - hw - 2, 52]], hair, { bias: -0.1 }); P([[50 + hw - 4, 30], [50 + hw + 3, 30], [50 + hw + 2, 52], [50 + hw - 3, 54]], hair, { bias: -0.2 }); }
     if (st === 'messy') {
-      for (const [a, b, c] of [[28, 40, 34], [36, 44, 40], [44, 42, 50], [54, 44, 58], [62, 40, 68], [70, 42, 74]])
-        P([[a, 30], [c, 30], [b, 46]], hair, {});
-      P([[24, 34], [20, 22], [32, 26]], hair, {}); P([[76, 34], [80, 22], [68, 26]], hair, {});
+      for (const [a, b, c] of [[28, 40, 36], [35, 44, 43], [43, 42, 51], [51, 44, 59], [59, 41, 67], [66, 42, 74]]) P([[a, 30], [c, 30], [b, 46]], hair, {});
+      P([[24, 34], [19, 21], [32, 26]], hair, {}); P([[76, 34], [81, 21], [68, 26]], hair, {});
     } else if (st === 'short') {
-      P([[27, 28], [73, 28], [74, 44], [66, 37], [58, 40], [52, 35], [44, 40], [36, 37], [26, 44]], hair, { contrast: 0.7 });
+      // 옆으로 넘긴 앞머리: 굵은 다발 몇 개
+      for (const [a, b, c, d2] of [[26, 30, 40, 47], [34, 37, 50, 43], [44, 46, 60, 40], [54, 56, 70, 39], [64, 70, 75, 45]]) P([[a, 28], [c, 28], [b, d2]], hair, {});
+      P([[25, 26], [75, 26], [75, 34], [25, 34]], hair, {});
     } else if (st === 'crop') {
-      P([[28, 28], [72, 28], [73, 42], [62, 34], [50, 36], [38, 34], [27, 42]], hair, { contrast: 0.7 });
+      P([[28, 28], [72, 28], [73, 38], [66, 34], [58, 36], [50, 33], [42, 36], [34, 34], [27, 38]], hair, {});
     } else {
-      P([[26, 30], [74, 30], [76, 58], [70, 42], [56, 36], [40, 40], [30, 44], [24, 58]], hair, {});
+      P([[26, 28], [74, 28], [77, 60], [71, 44], [62, 36], [52, 40], [50, 34], [40, 38], [30, 46], [23, 60]], hair, {});
     }
-    if (st === 'bun') E(50, 16, 10, 8, hair, {});
-    if (st === 'ponytail') R(70, 38, 6, 5, acc, {});
+    if (st === 'bun') E(50, 15, 10, 8, hair, {});
+    if (st === 'ponytail') R0(71, 37, 6, 5, acc, {});
   }
   // 모자
   if (spec.hat === 'wizard') {
-    P([[50, -8], [26, 26], [76, 26]], ramp(spec.hatC || '#5a3b8c', 5, 0.6), { contrast: 1.3 });
-    P([[50, -8], [64, -14], [58, 4]], ramp(spec.hatC || '#5a3b8c', 5, 0.6), {});
-    E(50, 27, 34, 6, ramp(spec.hatC || '#5a3b8c', 5, 0.6), {});
-    R(30, 21, 40, 4, acc, { grad: 'x' });
+    const hc = toon(spec.hatC || '#5a3b8c');
+    P([[50, -12], [25, 26], [77, 26]], hc, { contrast: 1.1 });
+    P([[49, -12], [64, -15], [57, 2]], hc, {});
+    E(50, 27, 35, 6, hc, {});
+    R(30, 20, 40, 5, acc, {});
   } else if (spec.hat === 'pot') {
-    E(50, 26, 27, 16, ramp('#6f737c', 5, 0.5), { clip: (x, y) => y < S(32), contrast: 0.9, bias: -0.05 });
-    R(21, 29, 58, 4, ramp('#5a5d66', 5, 0.5), { grad: 'x' });
+    E(50, 26, 28, 17, toon('#7c808a'), { clip: (x, y) => y < Y(32), contrast: 0.9 });
+    R(20, 29, 60, 5, toon('#62666e'), {});
   } else if (spec.hat === 'band') {
-    R(28, 30, 44, 4, acc, { grad: 'x' });
+    R(27, 29, 46, 5, acc, {});
   }
-  p.outline();
+  p.cel(S(5.5), S(2.2), S(1.6));
+  p.ink(th, inn);
   return p.canvas();
 }
 

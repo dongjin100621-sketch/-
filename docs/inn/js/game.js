@@ -22,16 +22,18 @@ let cleaning = null;     // { id, spots: [{kind, item, x, y, done}] }
 let sceneMode = 'inn';   // inn | room | dark | title
 let montage = null;      // { list, i, t0 }
 let starsFx = 0;
+let focus = null;         // 지금 마주 보고 이야기하는 손님 { id, e, ghost }
+let reach = 0;            // 마지막 날 문으로 손을 뻗은 때
 
 /* ───────── 그림 캐시 ───────── */
-const ART = { sit: {}, blink: {}, port: {}, icon: {} };
-function sitArt(id) { if (!ART.sit[id]) { const sp = id === 'me' ? INNKEEPER : HEROES[id].spec; ART.sit[id] = figure(sp, 60, 'n'); ART.blink[id] = figure(sp, 60, 'b'); } return ART.sit[id]; }
-function portArt(id, e = 'n') { const k = id + e; if (!ART.port[k]) ART.port[k] = figure(id === 'me' ? INNKEEPER : HEROES[id].spec, 88, e); return ART.port[k]; }
+const ART = { g: {}, icon: {} };
+/* 손님 그림: 크기(W)와 표정별로 한 번만 그린다 */
+function guestArt(id, W, e = 'n') { const k = id + '|' + W + e; if (!ART.g[k]) ART.g[k] = figure(HEROES[id].spec, W, e); return ART.g[k]; }
 function iconArt(kind, w = 40) { const k = kind + w; if (!ART.icon[k]) ART.icon[k] = itemIcon(kind, w); return ART.icon[k]; }
 let L = null; // 정적 층
 function layers() {
   if (L) return L;
-  L = { bg: paintInn(), chairs: paintChairs(), tables: paintTables(), counter: paintCounter(), sky: {}, decor: null, decorKey: '', light: null, lightKey: '', lightT: 0, room: {} };
+  L = { bg: paintInn(), counter: paintCounter(), sky: {}, decor: null, decorKey: '', light: null, lightKey: '', lightT: 0, room: {} };
   return L;
 }
 function skyArt(ph, front) { const k = ph + front; if (!layers().sky[k]) L.sky[k] = paintSky(ph, front); return L.sky[k]; }
@@ -56,7 +58,7 @@ function addAff(id, d) { if (!d) return; const h = st(id); h.aff = Math.max(-3, 
 function sched(id) {
   const H = hero(id);
   if (H.kind !== 'deep') return H.sched;
-  const s = SLOTS[st(id).slot];
+  const s = STAND[st(id).slot];
   return [[s.arrive, 'arrive'], [s.leave1, 'leave'], [s.back1, 'back'], [s.leave2, 'leave2'], [s.due, 'due']];
 }
 function eventsToday(types) {
@@ -70,7 +72,7 @@ function freeSeat(pref) {
   for (const id of here()) { used.add(st(id).seat); if (hero(id).reserve !== undefined) used.add(hero(id).reserve); }
   if (S.ghost) used.add(S.ghost.seat);
   if (pref !== undefined && !used.has(pref)) return pref;
-  const order = [0, 5, 1, 4, 2, 3];
+  const order = [1, 0, 2, 4, 3, 5];
   for (const i of order) if (!used.has(i)) return i;
   return 0;
 }
@@ -85,11 +87,10 @@ const herbPrice = () => (todayNews().find((x) => x.herb) || { herb: 2 }).herb;
 /* ───────── 대사창 ───────── */
 function nameOf(who) { return who === 'me' ? '나' : who === 'nar' ? '' : hero(who).name; }
 function show(who, text, e = 'n', opt = {}) {
-  const dlg = $('#dlg'), pc = $('#dlgPort');
+  const dlg = $('#dlg');
   dlg.className = 'show ' + (who === 'me' ? 'inner' : who === 'nar' ? 'nar' : 'talk') + (opt.ghost ? ' ghost' : '');
   $('#dlgChoices').innerHTML = '';
-  const g = pc.getContext('2d'); g.clearRect(0, 0, pc.width, pc.height);
-  if (who !== 'nar' && who !== 'me') g.drawImage(portArt(who, e), 0, 0);
+  if (who !== 'nar' && who !== 'me') focus = { id: who, e, ghost: !!opt.ghost };
   $('#dlgName').textContent = nameOf(who);
   $('#dlgText').textContent = text;
 }
@@ -148,6 +149,7 @@ async function run(steps, ctxId) {
     }
   }
   $('#dlg').className = '';
+  focus = null;
   busy = false;
   save();
 }
@@ -197,7 +199,7 @@ async function startDay() {
   for (const id in HEROES) {
     const H = hero(id); if (H.kind !== 'deep') continue;
     const h = st(id);
-    if (h.st === 'away' && h.leg === 2 && SLOTS[h.slot].due - 1 === S.day && H.away[tier(id)]) news.push({ k: '소식', t: H.away[tier(id)] });
+    if (h.st === 'away' && h.leg === 2 && STAND[h.slot].due - 1 === S.day && H.away[tier(id)]) news.push({ k: '소식', t: H.away[tier(id)] });
   }
   const rows = news.map((n) => `<li><b class="k-${n.k}">${n.k}</b>${n.t}</li>`).join('');
   panel(`<h2>오전 · 그날의 소식</h2><ul class="news">${rows}</ul>
@@ -358,7 +360,7 @@ async function talkTo(id) {
   const o = await choose(opts);
   if (o.k === 'talk') { h.talked = S.day; h.ti++; await run(t, id); }
   else if (o.k === 'feed') await feed(id);
-  else { $('#dlg').className = ''; busy = false; }
+  else { $('#dlg').className = ''; focus = null; busy = false; }
   hud();
 }
 async function feed(id) {
@@ -481,11 +483,14 @@ async function endingDay() {
   }
   montage = null;
   const who = returnee();
+  sceneMode = 'door'; reach = 0;
   await run([['me', '문을 닫으려는데.']]);
   SND.play('knock', KNOCKS[who]);
   await run([['nar', hero(who).knock], ['nar', '익숙한 노크.'],
     ['me', S.halluCount ? '또 그거겠지. 지친 밤이면 찾아오던, 그 얼굴들.' : '누가 올 리 없다. 이제는.'],
-    { c: [{ t: '손을 뻗는다' }] }, ['nar', '문고리 너머, 손끝에 차가운 손이 닿는다.'], ['nar', '이번에는, 닿는다.']]);
+    { c: [{ t: '손을 뻗는다' }] }]);
+  reach = performance.now();
+  await run([['nar', '문고리 너머, 손끝에 차가운 손이 닿는다.'], ['nar', '이번에는, 닿는다.']]);
   sceneMode = 'inn';
   const h = st(who); h.st = 'here'; h.seat = freeSeat(hero(who).seat);
   SND.play('door');
@@ -515,10 +520,10 @@ function journal() {
     const where = { here: '머무는 중', away: '길을 떠났다', overdue: '돌아오지 않았다', cleaned: '방을 치웠다', gone: '떠났다' }[h.st] || '';
     const feel = H.kind === 'pass' ? '스쳐 간 손님' : FEEL[tier(id)];
     const mem = h.mem.slice(-2).map((m) => `<q>${m}</q>`).join('');
-    return `<div class="card"><canvas data-port="${id}" width="88" height="110"></canvas><div><b>${H.name}</b> <small>${H.title}</small><p>${where} · ${feel}</p>${mem}</div></div>`;
+    return `<div class="card"><canvas data-port="${id}" width="88" height="96"></canvas><div><b>${H.name}</b> <small>${H.title}</small><p>${where} · ${feel}</p>${mem}</div></div>`;
   }).join('') || '<p class="inv">아직 아무도 오지 않았다.</p>';
   panel(`<h2>인연 수첩</h2><div class="cards">${rows}</div><div class="row"><button class="primary" data-act="x">닫는다</button></div>`, () => { closePanel(); hud(); });
-  document.querySelectorAll('[data-port]').forEach((cv) => cv.getContext('2d').drawImage(portArt(cv.dataset.port, 'n'), 0, 0));
+  document.querySelectorAll('[data-port]').forEach((cv) => cv.getContext('2d').drawImage(guestArt(cv.dataset.port, 88, 'n'), 0, -18));
 }
 function bag() {
   if (busy) return;
@@ -539,7 +544,17 @@ function decoState() {
   for (const id of ['ethan', 'lira', 'toby', 'marta', 'noah']) if (S.H[id] && S.H[id].aff >= CONFIG.TIERS[1]) d[id] = 1;
   return d;
 }
-function seatPos(i) { const s = SEATS[i], t = TABLES[s.t]; return { x: s.x, y: t.y - 70 }; }
+function slotBox(i) {
+  const sl = STAND[i], k = sl.W / 100;
+  return { x: sl.x, top: sl.top, W: sl.W, head: sl.top + 30 * k, hw: sl.W * 0.36 };
+}
+function drawGuest(id, x, top, W, t, o = {}) {
+  const e = o.e || 'n';
+  const blink = e === 'n' && ((t + id.length * 777) % 4700) < 130;
+  const f = guestArt(id, W, blink ? 'b' : e);
+  const bob = Math.floor((t + id.length * 300) / 1300) % 2;
+  cx.drawImage(f, Math.round(x - W / 2), top + bob);
+}
 function drawInn(t) {
   const lay = layers();
   const ph = skyPhase();
@@ -548,43 +563,53 @@ function drawInn(t) {
   const deco = decoState(), dk = (S ? S.warmth : 0) + JSON.stringify(deco);
   if (lay.decorKey !== dk) { lay.decor = paintDecor(S ? S.warmth : 0, deco); lay.decorKey = dk; }
   cx.drawImage(lay.decor.back, 0, 0);
-  cx.drawImage(lay.chairs, 0, 0);
-  // 여관 주인
-  const me = sitArt('me');
-  cx.drawImage((t % 5200) < 140 ? ART.blink.me : me, 222, 138 + (Math.floor(t / 900) % 2));
-  cx.drawImage(lay.counter, 0, 0);
-  // 손님
+  drawFire(cx, t, FIRE.x, FIRE.y, FIRE.s);
+  // 손님: 뒷줄 → 앞줄
   if (S && sceneMode === 'inn') {
-    for (const id of here()) {
-      const h = st(id); if (h.seat < 0) continue;
-      const p = seatPos(h.seat), blink = ((t + id.length * 777) % 4700) < 130;
-      sitArt(id);
-      cx.drawImage(blink ? ART.blink[id] : ART.sit[id], p.x - 30, p.y + (Math.floor((t + id.length * 300) / 1100) % 2));
-      if (hero(id).reserve !== undefined) { const q = seatPos(hero(id).reserve); cx.drawImage(iconArt('cups', 24), q.x - 12, q.y + 54); }
+    const fid = focus && !focus.ghost ? focus.id : null;
+    for (const row of [[3, 4, 5], [0, 1, 2]]) for (const i of row) {
+      if (S.ghost && S.ghost.seat === i) {
+        if (focus && focus.ghost) continue;
+        const b = slotBox(i);
+        cx.save(); cx.globalAlpha = 0.36 + Math.sin(t * 0.004) * 0.12;
+        drawGuest(S.ghost.id, b.x + Math.round(Math.sin(t * 0.01)), b.top, b.W, t);
+        cx.restore();
+        cx.save(); cx.globalAlpha = 0.2; cx.fillStyle = '#9ab8ff';
+        for (let j = 0; j < 14; j++) cx.fillRect(b.x - b.hw + ((t * 0.02 + j * 9) % (b.hw * 2)), COUNTER_Y - ((t * 0.03 + j * 13) % 150), 1, 1);
+        cx.restore();
+        continue;
+      }
+      const id = here().find((k) => st(k).seat === i);
+      if (!id || id === fid) continue;
+      const b = slotBox(i);
+      drawGuest(id, b.x, b.top, b.W, t);
     }
-    if (S.ghost) {
-      const p = seatPos(S.ghost.seat);
-      cx.save(); cx.globalAlpha = 0.38 + Math.sin(t * 0.004) * 0.12;
-      const sh = Math.round(Math.sin(t * 0.01) * 1);
-      cx.drawImage(sitArt(S.ghost.id), p.x - 30 + sh, p.y - 2);
-      cx.globalCompositeOperation = 'source-atop'; cx.restore();
-      cx.save(); cx.globalAlpha = 0.18; cx.fillStyle = '#9ab8ff';
-      for (let i = 0; i < 10; i++) cx.fillRect(p.x - 26 + ((t * 0.02 + i * 7) % 52), p.y + 60 - ((t * 0.03 + i * 13) % 60), 1, 1);
+    if (focus) {
+      cx.fillStyle = 'rgba(24,12,18,0.5)'; cx.fillRect(0, 0, SW, SH);
+      cx.save();
+      if (focus.ghost) cx.globalAlpha = 0.5 + Math.sin(t * 0.004) * 0.1;
+      drawGuest(focus.id, FOCUS.x, FOCUS.top, FOCUS.W, t, { e: focus.e });
       cx.restore();
     }
   }
-  cx.drawImage(lay.tables, 0, 0);
+  cx.drawImage(lay.counter, 0, 0);
   cx.drawImage(lay.decor.front, 0, 0);
-  drawFire(cx, t);
+  if (S && sceneMode === 'inn' && here().some((id) => hero(id).reserve !== undefined)) {
+    const r = hero(here().find((id) => hero(id).reserve !== undefined)).reserve;
+    cx.drawImage(iconArt('cups', 32), STAND[r].x - 16, COUNTER_Y + 4);
+  }
   // 빛
   const flick = 0.92 + Math.sin(t * 0.013) * 0.04 + Math.sin(t * 0.031) * 0.03;
-  const lk = ph + (S ? S.warmth : 0);
-  if (!lay.light || lay.lightKey !== lk || t - lay.lightT > 140) { lay.light = paintLight(ph, S ? S.warmth : 0, flick); lay.lightKey = lk; lay.lightT = t; }
+  const lk = ph + (S ? S.warmth : 0) + (focus ? 'f' : '');
+  if (!lay.light || lay.lightKey !== lk || t - lay.lightT > 140) {
+    lay.light = paintLight(ph, S ? S.warmth : 0, flick, focus ? [{ x: FOCUS.x, y: 190, r: 200, w: 0.55 }] : []);
+    lay.lightKey = lk; lay.lightT = t;
+  }
   cx.drawImage(lay.light, 0, 0, SW, SH);
   // 햇빛 속 먼지
   if (ph === 'day' || ph === 'morning') {
     cx.fillStyle = 'rgba(255,240,200,0.5)';
-    for (let i = 0; i < 14; i++) cx.fillRect(Math.round(450 + (hash2(i, 2) * 90) + Math.sin(t * 0.0006 + i) * 8), Math.round(160 + ((t * 0.006 + hash2(i, 3) * 120) % 120)), 1, 1);
+    for (let i = 0; i < 14; i++) cx.fillRect(Math.round(50 + (hash2(i, 2) * 110) + Math.sin(t * 0.0006 + i) * 8), Math.round(150 + ((t * 0.006 + hash2(i, 3) * 120) % 120)), 1, 1);
   }
   if (starsFx) {
     const e = (t - starsFx) / 1000;
@@ -598,12 +623,25 @@ function drawInn(t) {
   if (hover >= 0 && !busy && S && S.phase === 'afternoon') {
     const id = hover === 99 ? S.ghost && S.ghost.id : here().find((k) => st(k).seat === hover);
     if (id) {
-      const p = seatPos(hover === 99 ? S.ghost.seat : hover);
+      const b = slotBox(hover === 99 ? S.ghost.seat : hover);
       const label = hover === 99 ? '…?' : hero(id).name;
-      cx.font = '11px Galmuri11'; const w = cx.measureText(label).width + 10;
-      cx.fillStyle = 'rgba(20,12,16,0.85)'; cx.fillRect(Math.round(p.x - w / 2), p.y - 16, Math.round(w), 14);
-      cx.fillStyle = '#f3e6c4'; cx.fillText(label, Math.round(p.x - w / 2 + 5), p.y - 5);
+      cx.font = '11px Galmuri11'; const w = cx.measureText(label).width + 12;
+      const y = Math.round(b.head - 40);
+      cx.fillStyle = '#3e2622'; cx.fillRect(Math.round(b.x - w / 2) - 1, y - 1, Math.round(w) + 2, 16);
+      cx.fillStyle = '#f6ead0'; cx.fillRect(Math.round(b.x - w / 2), y, Math.round(w), 14);
+      cx.fillStyle = '#3e2622'; cx.fillText(label, Math.round(b.x - w / 2 + 6), y + 11);
     }
+  }
+}
+let doorArt = null, handArt = null;
+function drawDoor(t) {
+  if (!doorArt) { doorArt = paintDoorClose(); handArt = paintHand(); }
+  cx.drawImage(doorArt, 0, 0);
+  const knock = Math.max(0, 1 - (t % 2400) / 160);
+  if (!reach && knock > 0) { cx.fillStyle = `rgba(255,210,140,${knock * 0.15})`; cx.fillRect(0, 0, SW, SH); }
+  if (reach) {
+    const e = Math.min(1, (t - reach) / 1400), ease = 1 - (1 - e) * (1 - e);
+    cx.drawImage(handArt, Math.round(380 - ease * 60), Math.round(SH - ease * 190));
   }
 }
 function drawDark(t) {
@@ -612,8 +650,8 @@ function drawDark(t) {
     const id = montage.list[montage.i];
     const a = Math.min(1, (t - montage.t0) / 600);
     cx.save(); cx.globalAlpha = a;
-    const pa = portArt(id, 's');
-    cx.drawImage(pa, 320 - 88, 40, 176, 220);
+    cx.drawImage(guestArt(id, 250, 's'), 320 - 125, 30);
+    cx.fillStyle = 'rgba(10,8,16,0.85)'; cx.fillRect(0, 300, SW, 60);
     cx.restore();
   }
 }
@@ -629,6 +667,7 @@ function frame(t) {
     }
     cx.drawImage(lastRoomLight, 0, 0, SW, SH);
   } else if (sceneMode === 'dark') drawDark(t);
+  else if (sceneMode === 'door') drawDoor(t);
   else drawInn(t);
   hud();
   requestAnimationFrame(frame);
@@ -640,9 +679,15 @@ function toStage(ev) {
   return { x: (ev.clientX - r.left) / r.width * SW, y: (ev.clientY - r.top) / r.height * SH };
 }
 function hitSeat(p) {
-  if (!S) return -1;
-  if (S.ghost) { const q = seatPos(S.ghost.seat); if (Math.abs(p.x - q.x) < 28 && p.y > q.y - 4 && p.y < q.y + 72) return 99; }
-  for (const id of here()) { const i = st(id).seat; const q = seatPos(i); if (Math.abs(p.x - q.x) < 28 && p.y > q.y - 4 && p.y < q.y + 72) return i; }
+  if (!S || sceneMode !== 'inn' || p.y > COUNTER_Y) return -1;
+  const occ = new Map();
+  for (const id of here()) occ.set(st(id).seat, st(id).seat);
+  if (S.ghost) occ.set(S.ghost.seat, 99);
+  for (const i of [0, 1, 2, 3, 4, 5]) { // 앞줄이 먼저 눌린다
+    if (!occ.has(i)) continue;
+    const b = slotBox(i);
+    if (Math.abs(p.x - b.x) < b.hw && p.y > b.head - 30) return occ.get(i);
+  }
   return -1;
 }
 cv.addEventListener('pointermove', (ev) => { const h = hitSeat(toStage(ev)); hover = h; cv.style.cursor = h >= 0 && S && S.phase === 'afternoon' && !busy ? 'pointer' : 'default'; });
