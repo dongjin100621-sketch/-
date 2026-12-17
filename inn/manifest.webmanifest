@@ -1,0 +1,17 @@
+{
+  "name": "작은 여관",
+  "short_name": "작은 여관",
+  "description": "마왕이 쓰러지는 날까지, 작은 여관은 매일 문을 열었다. 여관 주인의 고해상도 도트 이야기 RPG",
+  "lang": "ko",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#140c10",
+  "theme_color": "#140c10",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
