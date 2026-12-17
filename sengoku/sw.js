@@ -1,7 +1,7 @@
 'use strict';
 /* 오프라인에서도 열리도록 앱 파일을 보관한다. tools/build_pwa.py sengoku 가 VERSION과 목록을 갱신한다. */
-const VERSION = 'sengoku-4796f9b7';
-const SHELL = ["./", "index.html", "manifest.webmanifest", "css/style.css", "js/balance.js", "js/data.js", "js/events.js", "js/farm.js", "js/farmbld.js", "js/gibang.js", "js/icons.js", "js/main.js", "js/map.js", "js/map3d.js", "js/map3d_jp.js", "js/mapdata.js", "js/office.js", "js/portrait.js", "js/sim.js", "js/social.js", "js/socialui.js", "js/terraindata.js", "js/ui.js", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "img/terrain/height.png", "img/terrain/landmask.png", "img/terrain/regionid.png", "img/terrain/relief.webp", "img/terrain/relief_s.webp", "img/terrain/wide.webp"];
+const VERSION = 'sengoku-6d0f01df';
+const SHELL = ["./", "index.html", "manifest.webmanifest", "css/style.css", "js/balance.js", "js/data.js", "js/events.js", "js/farm.js", "js/farmbld.js", "js/gibang.js", "js/icons.js", "js/main.js", "js/map.js", "js/map3d.js", "js/map3d_jp.js", "js/mapdata.js", "js/office.js", "js/portrait.js", "js/rule.js", "js/sim.js", "js/social.js", "js/socialui.js", "js/terraindata.js", "js/ui.js", "js/war.js", "js/warui.js", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "img/terrain/height.png", "img/terrain/landmask.png", "img/terrain/regionid.png", "img/terrain/relief.webp", "img/terrain/relief_s.webp", "img/terrain/wide.webp"];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
