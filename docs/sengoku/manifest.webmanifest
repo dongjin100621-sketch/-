@@ -1,0 +1,30 @@
+{
+  "name": "전국 가문기 — 1467~1615 일본 전국시대 무사 가문 시뮬레이션",
+  "short_name": "전국 가문기",
+  "description": "1467년 오닌의 난부터 1615년 겐나 엔부까지, 일본 전국시대 무사 가문을 경영하는 전략 게임",
+  "lang": "ko",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#14161b",
+  "theme_color": "#14161b",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
