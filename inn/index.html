@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>작은 여관</title>
+<meta name="theme-color" content="#140c10">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="wrap">
+  <canvas id="cv" width="640" height="360"></canvas>
+  <div id="hud">
+    <span class="chip"><b id="hDay"></b> <span id="hPhase"></span></span>
+    <span class="chip">동전 <b id="hCoin"></b></span>
+    <span class="chip front">전선 <i><em id="hFront"></em></i></span>
+    <span class="sp"></span>
+    <button id="bBook">인연 수첩</button><button id="bBag">가방</button><button id="bSnd">소리</button>
+  </div>
+  <p id="hint">손님을 눌러 말을 걸거나 음식을 내요</p>
+  <button id="bNext">밤으로 ▶</button>
+  <div id="dlg">
+    <canvas id="dlgPort" width="88" height="110"></canvas>
+    <div class="body"><b id="dlgName"></b><p id="dlgText"></p><div id="dlgChoices"></div></div>
+    <span id="dlgMore">▼</span>
+  </div>
+  <div id="panel"></div>
+  <div id="toast"></div>
+  <div id="title"></div>
+  <div id="credits"></div>
+</div>
+<script src="js/pixel.js"></script>
+<script src="js/scene.js"></script>
+<script src="js/data.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
