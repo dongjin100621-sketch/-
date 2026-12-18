@@ -76,7 +76,7 @@ function freeSeat(pref) {
   for (const i of order) if (!used.has(i)) return i;
   return 0;
 }
-function seatHero(id) { const h = st(id); h.st = 'here'; h.seat = freeSeat(hero(id).seat); if (!S.met.includes(id)) S.met.push(id); }
+function seatHero(id) { const h = st(id); h.st = 'here'; h.arr = S.arrSeq = (S.arrSeq || 0) + 1; h.seat = freeSeat(hero(id).seat); if (!S.met.includes(id)) S.met.push(id); }
 function has(need) { return Object.entries(need || {}).every(([k, v]) => (S.inv[k] || 0) >= v); }
 function use(need) { for (const [k, v] of Object.entries(need || {})) S.inv[k] = (S.inv[k] || 0) - v; }
 const front = () => FRONT[Math.min(S.day, FRONT.length - 1)];
@@ -189,8 +189,8 @@ function hud() {
   $('#bNext').style.display = S.phase === 'afternoon' && !busy && sceneMode === 'inn' ? '' : 'none';
   $('#hint').style.display = S.phase === 'afternoon' && !busy && sceneMode === 'inn' ? '' : 'none';
   const wait = S.phase === 'afternoon' && sceneMode === 'inn' ? waitLine().length - 1 : 0;
-  $('#bWho').style.display = wait > 0 && !busy ? '' : 'none';
-  $('#bWho').textContent = `다음 손님 ▶ (기다리는 손님 ${wait})`;
+  const hint = wait > 0 ? `손님을 눌러 말을 걸거나 음식을 내요 · 기다리는 손님 ${wait}` : '손님을 눌러 말을 걸거나 음식을 내요';
+  if ($('#hint').textContent !== hint) $('#hint').textContent = hint;
 }
 
 /* ───────── 하루 흐름 ───────── */
@@ -364,6 +364,7 @@ async function talkTo(id) {
   if (o.k === 'talk') { h.talked = S.day; h.ti++; await run(t, id); }
   else if (o.k === 'feed') await feed(id);
   else { $('#dlg').className = ''; focus = null; busy = false; }
+  passOn(id);
   hud();
 }
 async function feed(id) {
@@ -549,14 +550,22 @@ function decoState() {
 }
 /* 계산대 앞 차례: 머무는 손님(자리 순) 다음에 환각 */
 let cur = null;
-function waitLine() { const q = here().sort((a, b) => st(a).seat - st(b).seat); if (S.ghost) q.push('ghost'); return q; }
+function waitLine() { const q = here().sort((a, b) => (st(a).arr || 0) - (st(b).arr || 0)); if (S.ghost) q.push('ghost'); return q; }
 function curGuest() {
   if (!S) return null;
   const q = waitLine();
   if (!q.includes(cur)) cur = q[0] || null;
   return cur;
 }
-function nextGuest() { const q = waitLine(); if (q.length < 2) return; cur = q[(q.indexOf(curGuest()) + 1) % q.length]; SND.play('door'); }
+/* 손님은 온 순서대로 맞는다: 한 손님과 볼일이 끝나면 다음 손님이 계산대 앞으로 온다(오늘 아직 이야기하지 않은 손님 먼저) */
+function passOn(id) {
+  const q = waitLine(); if (q.length < 2) return;
+  const i = q.indexOf(id), order = q.slice(i + 1).concat(q.slice(0, Math.max(0, i)));
+  const nx = order.find((k) => k === 'ghost' || st(k).talked !== S.day) || order[0];
+  if (!nx || nx === cur) return;
+  cur = nx; SND.play('door');
+  toast(nx === 'ghost' ? '누군가 계산대 앞에 서 있다' : `${hero(nx).name}이(가) 계산대 앞으로 왔다`);
+}
 function drawGuest(id, x, top, W, t, o = {}) {
   const e = o.e || 'n';
   const blink = e === 'n' && ((t + id.length * 777) % 4700) < 130;
@@ -693,7 +702,6 @@ cv.addEventListener('pointerup', (ev) => {
   if (c === 'ghost') return ghostTalk();
   if (c) talkTo(c);
 });
-$('#bWho').onclick = () => { if (!busy) nextGuest(); };
 $('#bNext').onclick = () => { if (!busy) night(); };
 $('#bBook').onclick = journal;
 $('#bBag').onclick = bag;
