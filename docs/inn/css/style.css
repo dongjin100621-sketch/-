@@ -9,7 +9,7 @@ body { font-family: 'Galmuri11', monospace; color: var(--ink); font-size: 11px; 
 button { font: inherit; color: var(--ink); cursor: pointer; }
 
 /* 도트 테두리 */
-.box, #panel, #hud .chip, #hud button, #bNext, #toast {
+.box, #panel, #hud .chip, #hud button, #bNext, #bWho, #toast {
   background: var(--panel);
   box-shadow: 0 -2px 0 0 var(--edge), 0 2px 0 0 var(--edge), -2px 0 0 0 var(--edge), 2px 0 0 0 var(--edge), inset 0 2px 0 0 #4a2e22;
 }
@@ -24,13 +24,14 @@ button { font: inherit; color: var(--ink); cursor: pointer; }
 .front em { display: block; height: 100%; background: linear-gradient(90deg, #c84a3a, #e3b85c); }
 #hint { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; margin: 0; color: var(--ink); text-shadow: 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; pointer-events: none; }
 #bNext { position: absolute; right: 8px; bottom: 6px; border: 0; padding: 2px 10px; }
-#bNext:hover { color: var(--hi); }
+#bNext:hover, #bWho:hover { color: var(--hi); }
+#bWho { position: absolute; right: 8px; bottom: 30px; border: 0; padding: 2px 10px; }
 
 /* 대사: 손님 말은 오른쪽 말풍선, 해설은 위쪽 띠, 내 속마음은 아래 상자 */
 #dlg { position: absolute; display: none; }
 #dlg.show { display: block; }
 #dlg .body { position: relative; padding: 8px 12px 10px; }
-#dlg.talk { left: 334px; right: 14px; top: 44px; }
+#dlg.talk { left: 334px; right: 14px; top: 58px; }
 #dlg.talk .body { background: #f6ead0; color: #3e2622; border-radius: 10px; box-shadow: 0 0 0 2px #3e2622, 0 4px 0 2px rgba(20, 10, 12, 0.45); }
 #dlg.talk .body::before { content: ''; position: absolute; left: -14px; top: 26px; border: 8px solid transparent; border-right: 8px solid #3e2622; border-left: 0; transform: scale(1.25); }
 #dlg.talk .body::after { content: ''; position: absolute; left: -9px; top: 27px; border: 7px solid transparent; border-right: 7px solid #f6ead0; border-left: 0; }

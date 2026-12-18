@@ -8,12 +8,7 @@ const FLOOR = ramp('#70482c', 6, 0.65);
 const STONE = ramp('#8a8178', 6, 0.7);
 const IRON = ramp('#4c4a50', 5, 0.7);
 
-/* 1인칭: 계산대 너머로 손님을 마주 본다.
-   앞줄(계산대 바로 앞) 0~2, 뒷줄(조금 떨어져 선 손님) 3~5 */
-const STAND = [
-  { x: 122, top: 81, W: 184 }, { x: 320, top: 77, W: 184 }, { x: 518, top: 81, W: 184 },
-  { x: 222, top: 128, W: 118 }, { x: 420, top: 126, W: 118 }, { x: 596, top: 132, W: 112 },
-];
+/* 1인칭: 계산대 너머로 손님을 한 명씩 마주 본다. */
 const FOCUS = { x: 176, top: 30, W: 250 };
 const COUNTER_Y = 292;
 const WINDOW = { x: 44, y: 62, w: 104, h: 96 };
