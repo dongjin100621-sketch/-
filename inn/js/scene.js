@@ -1,5 +1,5 @@
 'use strict';
-/* 여관 1층(640×360)과 손님 방을 도트로 그린다. */
+/* 여관 1층(계산대 너머로 본 1인칭, 640×360)과 손님 방을 도트로 그린다. */
 const SW = 640, SH = 360;
 
 const WOOD = ramp('#6a4128', 6, 0.7);
@@ -8,18 +8,17 @@ const FLOOR = ramp('#70482c', 6, 0.65);
 const STONE = ramp('#8a8178', 6, 0.7);
 const IRON = ramp('#4c4a50', 5, 0.7);
 
-const TABLES = [
-  { x: 128, y: 300, w: 136, seats: [0, 1] },
-  { x: 330, y: 308, w: 136, seats: [2, 3] },
-  { x: 494, y: 268, w: 128, seats: [4, 5] },
+/* 1인칭: 계산대 너머로 손님을 마주 본다.
+   앞줄(계산대 바로 앞) 0~2, 뒷줄(조금 떨어져 선 손님) 3~5 */
+const STAND = [
+  { x: 122, top: 81, W: 184 }, { x: 320, top: 77, W: 184 }, { x: 518, top: 81, W: 184 },
+  { x: 222, top: 128, W: 118 }, { x: 420, top: 126, W: 118 }, { x: 596, top: 132, W: 112 },
 ];
-const SEATS = [
-  { x: 96, t: 0 }, { x: 160, t: 0 },
-  { x: 298, t: 1 }, { x: 362, t: 1 },
-  { x: 464, t: 2 }, { x: 526, t: 2 },
-];
-const WINDOW = { x: 440, y: 54, w: 104, h: 104 };
-const DOOR = { x: 570, y: 82, w: 60, h: 160 };
+const FOCUS = { x: 176, top: 30, W: 250 };
+const COUNTER_Y = 292;
+const WINDOW = { x: 44, y: 62, w: 104, h: 96 };
+const DOOR = { x: 290, y: 80, w: 60, h: 156 };
+const FIRE = { x: 534, y: 232, s: 0.85 };
 
 function paintInn() {
   const p = new Pix(SW, SH);
@@ -27,53 +26,49 @@ function paintInn() {
   for (let i = 0; i * 22 < SW; i++) {
     const tone = (hash2(i, 1) - 0.5) * 0.25;
     const m = p.next();
-    for (let y = 22; y < 214; y++) for (let x = i * 22; x < i * 22 + 22 && x < SW; x++) {
+    for (let y = 22; y < 236; y++) for (let x = i * 22; x < i * 22 + 22 && x < SW; x++) {
       const gx = x - i * 22;
-      let s = 0.5 + tone + Math.sin((y + hash2(i, 7) * 50) * 0.21 + Math.sin(y * 0.05 + i) * 2) * 0.06;
+      let s = 0.52 + tone + Math.sin((y + hash2(i, 7) * 50) * 0.21 + Math.sin(y * 0.05 + i) * 2) * 0.05;
       if (gx === 0) s = 0.08; else if (gx === 1) s -= 0.15; else if (gx === 21) s -= 0.2;
       if (hash2(x, y, 9) > 0.985) s -= 0.15;
       p.set(x, y, p.pick(WOOD, clamp(s, 0, 1), x, y), m);
     }
-    p.set(i * 22 + 4, 40, IRON[1]); p.set(i * 22 + 4, 190, IRON[1]);
   }
   // 천장 들보
   p.rect(0, 0, SW, 22, WOOD_D, { grad: 'y', noise: 0.2 });
   p.rect(0, 20, SW, 4, WOOD_D, { flat: 0.15 });
-  for (const bx of [150, 418]) { p.rect(bx, 0, 14, 214, WOOD_D, { grad: 'x', noise: 0.15 }); }
+  for (const bx of [160, 440]) p.rect(bx, 0, 14, 236, WOOD_D, { grad: 'x', noise: 0.15 });
   // 징두리 판벽
-  p.rect(0, 196, SW, 18, WOOD_D, { grad: 'y', noise: 0.15 });
-  p.rect(0, 194, SW, 3, WOOD, { flat: 0.9 });
-  // 바닥
-  for (let row = 0; row * 12 < SH - 214; row++) {
-    const y0 = 214 + row * 12, off = (row * 37) % 80;
-    for (let x0 = -off; x0 < SW; x0 += 80) {
+  p.rect(0, 214, SW, 22, WOOD_D, { grad: 'y', noise: 0.15 });
+  p.rect(0, 212, SW, 3, WOOD, { flat: 0.9 });
+  // 바닥(멀수록 좁은 판자)
+  let y0 = 236, hgt = 6, row = 0;
+  while (y0 < SH) {
+    const off = (row * 37) % 90;
+    for (let x0 = -off; x0 < SW; x0 += 90) {
       const m = p.next(), tone = (hash2(x0, row, 4) - 0.5) * 0.25;
-      for (let y = y0; y < y0 + 12 && y < SH; y++) for (let x = Math.max(0, x0); x < x0 + 80 && x < SW; x++) {
-        let s = 0.48 + tone - (y - 214) * 0.0012 + Math.sin(x * 0.18 + row) * 0.03;
-        if (y === y0) s = 0.12; else if (y === y0 + 1) s += 0.18;
+      for (let y = y0; y < y0 + hgt && y < SH; y++) for (let x = Math.max(0, x0); x < x0 + 90 && x < SW; x++) {
+        let s = 0.42 + tone + (y - 236) * 0.0016 + Math.sin(x * 0.18 + row) * 0.03;
+        if (y === y0) s = 0.12; else if (y === y0 + 1) s += 0.16;
         if (x === x0) s = 0.15;
         p.set(x, y, p.pick(FLOOR, clamp(s, 0, 1), x, y), m);
       }
     }
+    y0 += hgt; hgt = Math.min(16, hgt + 2); row++;
   }
-  // 벽난로
-  p.rect(20, 92, 126, 122, STONE, { flat: 0.3 });
-  for (let row = 0; row < 8; row++) for (let c = 0; c < 6; c++) {
-    const sx = 22 + c * 21 + (row % 2) * 10, sy = 96 + row * 15;
-    if (sx > 140) continue;
-    p.ellipse(sx + 9, sy + 7, 10.5, 7.5, STONE, { bias: (hash2(row, c) - 0.5) * 0.3 });
-  }
-  p.rect(42, 150, 82, 64, ramp('#1a1012', 4, 0.5), { flat: 0.2 });
-  p.ellipse(83, 152, 41, 18, ramp('#1a1012', 4, 0.5), { flat: 0.2, clip: (x, y) => y < 152 });
-  p.rect(12, 138, 142, 10, WOOD, { grad: 'y' });
-  p.rect(14, 147, 138, 3, WOOD_D, { flat: 0.1 });
-  for (const lx of [52, 70, 88, 104]) p.rect(lx, 204, 14, 6, ramp('#5a3a26'), { grad: 'y' });
+  // 창문(유리 칸은 비워 둔다 → 하늘이 비친다)
+  const { x: wx, y: wy, w: ww, h: wh } = WINDOW;
+  p.rect(wx - 8, wy - 8, ww + 16, wh + 16, WOOD_D, { grad: 'xy' });
+  for (let y = wy; y < wy + wh; y++) for (let x = wx; x < wx + ww; x++) { const i = y * SW + x; p.d[i * 4 + 3] = 0; p.m[i] = 0; }
+  p.rect(wx + ww / 2 - 3, wy, 6, wh, WOOD_D, { grad: 'x' });
+  p.rect(wx, wy + wh / 2 - 3, ww, 6, WOOD_D, { grad: 'y' });
+  p.rect(wx - 12, wy + wh + 6, ww + 24, 7, WOOD, { grad: 'y' });
   // 진열 선반과 병
-  for (const sy of [84, 130]) {
-    p.rect(176, sy, 160, 6, WOOD, { grad: 'y' });
-    p.rect(180, sy + 6, 4, 6, WOOD_D, { flat: 0.2 }); p.rect(328, sy + 6, 4, 6, WOOD_D, { flat: 0.2 });
-    let bx = 184;
-    while (bx < 324) {
+  for (const sy of [86, 132]) {
+    p.rect(184, sy, 96, 6, WOOD, { grad: 'y' });
+    p.rect(188, sy + 6, 4, 6, WOOD_D, { flat: 0.2 }); p.rect(272, sy + 6, 4, 6, WOOD_D, { flat: 0.2 });
+    let bx = 190;
+    while (bx < 268) {
       const kind = hash2(bx, sy) * 4 | 0, h = 14 + (hash2(bx, sy, 2) * 12 | 0);
       const col = ['#3f7a4a', '#7a3a3a', '#a8833a', '#4a5a8c'][kind];
       if (kind === 2) { p.ellipse(bx + 7, sy - 7, 7, 7, ramp('#b98a52'), {}); bx += 16; continue; }
@@ -83,69 +78,67 @@ function paintInn() {
       bx += 13;
     }
   }
+  // 문
+  const { x: dx, y: dy, w: dw, h: dh } = DOOR;
+  p.rect(dx - 7, dy - 7, dw + 14, dh + 7, WOOD_D, { grad: 'xy' });
+  for (let i = 0; i < 4; i++) p.rect(dx + i * 15, dy, 15, dh, ramp('#7a4c2c', 6, 0.6), { grad: 'x', noise: 0.25 });
+  for (const by of [dy + 24, dy + dh - 34]) p.rect(dx, by, dw, 6, IRON, { grad: 'y' });
+  p.ellipse(dx + 50, dy + 86, 4, 4, ramp('#c9a24a'), {});
+  p.rect(dx + 22, dy - 22, 16, 10, ramp('#c9a24a', 5, 0.5), { grad: 'y' }); // 문 위 종
   // 게시판
-  p.rect(352, 74, 60, 56, WOOD_D, { grad: 'xy', noise: 0.2 });
-  p.rect(355, 77, 54, 50, ramp('#a6845a'), { noise: 0.3, flat: 0.5 });
-  for (const [qx, qy, c] of [[358, 80, '#efe6cf'], [382, 84, '#e9dcb4'], [366, 100, '#f2ecd8'], [390, 104, '#e3d6b0']]) {
+  p.rect(364, 84, 60, 56, WOOD_D, { grad: 'xy', noise: 0.2 });
+  p.rect(367, 87, 54, 50, ramp('#a6845a'), { noise: 0.3, flat: 0.5 });
+  for (const [qx, qy, c] of [[370, 90, '#efe6cf'], [394, 94, '#e9dcb4'], [378, 110, '#f2ecd8'], [402, 114, '#e3d6b0']]) {
     p.rect(qx, qy, 16, 18, ramp(c, 5, 0.35), { grad: 'y' });
     p.set(qx + 7, qy + 1, [170, 40, 40]);
     for (let l = 0; l < 3; l++) p.line(qx + 3, qy + 6 + l * 4, qx + 12, qy + 6 + l * 4, [110, 96, 80]);
   }
-  // 창문(유리 칸은 비워 둔다 → 하늘이 비친다)
-  const { x: wx, y: wy, w: ww, h: wh } = WINDOW;
-  p.rect(wx - 8, wy - 8, ww + 16, wh + 16, WOOD_D, { grad: 'xy' });
-  for (let y = wy; y < wy + wh; y++) for (let x = wx; x < wx + ww; x++) { const i = y * SW + x; p.d[i * 4 + 3] = 0; p.m[i] = 0; }
-  p.rect(wx + ww / 2 - 3, wy, 6, wh, WOOD_D, { grad: 'x' });
-  p.rect(wx, wy + wh / 2 - 3, ww, 6, WOOD_D, { grad: 'y' });
-  p.rect(wx - 12, wy + wh + 6, ww + 24, 7, WOOD, { grad: 'y' });
-  // 문
-  const { x: dx, y: dy, w: dw, h: dh } = DOOR;
-  p.rect(dx - 6, dy - 6, dw + 12, dh + 6, WOOD_D, { grad: 'xy' });
-  for (let i = 0; i < 4; i++) p.rect(dx + i * 15, dy, 15, dh, ramp('#7a4c2c', 6, 0.6), { grad: 'x', noise: 0.25 });
-  for (const by of [dy + 24, dy + dh - 34]) p.rect(dx, by, dw, 6, IRON, { grad: 'y' });
-  p.ellipse(dx + 10, dy + 86, 4, 4, ramp('#c9a24a'), {});
+  // 벽난로(오른쪽)
+  p.rect(462, 100, 146, 136, STONE, { flat: 0.3 });
+  for (let row2 = 0; row2 < 9; row2++) for (let c = 0; c < 8; c++) {
+    const sx = 464 + c * 20 + (row2 % 2) * 10, sy = 104 + row2 * 15;
+    if (sx > 600) continue;
+    p.ellipse(sx + 9, sy + 7, 10, 7.5, STONE, { bias: (hash2(row2, c) - 0.5) * 0.3 });
+  }
+  p.rect(492, 172, 84, 64, ramp('#1a1012', 4, 0.5), { flat: 0.2 });
+  p.ellipse(534, 174, 42, 18, ramp('#1a1012', 4, 0.5), { flat: 0.2, clip: (x, y) => y < 174 });
+  p.rect(452, 152, 166, 10, WOOD, { grad: 'y' });
+  p.rect(454, 161, 162, 3, WOOD_D, { flat: 0.1 });
+  for (const lx of [502, 520, 538, 554]) p.rect(lx, 226, 14, 6, ramp('#5a3a26'), { grad: 'y' });
+  // 걸린 등
+  for (const lx of [214, 420]) { p.line(lx, 0, lx, 30, IRON[1]); p.rect(lx - 6, 30, 12, 14, IRON, { grad: 'x' }); p.rect(lx - 4, 33, 8, 8, ramp('#ffd27a', 3, 0.2), { flat: 0.9 }); }
   p.outline(0.7, 0.9, [20, 10, 14]);
   return p.canvas();
 }
-/* 계산대(여관 주인 앞) */
+/* 계산대(바로 앞, 화면 아래) */
 function paintCounter() {
   const p = new Pix(SW, SH);
-  p.rect(160, 198, 184, 10, WOOD, { grad: 'y' });
-  p.rect(166, 208, 172, 50, WOOD_D, { grad: 'xy', noise: 0.2 });
-  for (let i = 0; i < 4; i++) p.rect(174 + i * 42, 214, 34, 38, WOOD, { grad: 'xy', noise: 0.15, bias: -0.15 });
-  p.rect(186, 190, 14, 9, ramp('#c8b89a', 5, 0.4), { grad: 'x' }); // 장부
-  p.ellipse(298, 194, 9, 5, ramp('#9a7a5a'), {});                     // 빵 바구니
+  const top = ramp('#8a5a36', 6, 0.55);
+  // 계산대 윗면: 멀리 가장자리 → 가까이 판자
+  p.rect(0, COUNTER_Y - 4, SW, 6, ramp('#a87448', 5, 0.5), { grad: 'y' });
+  let y0 = COUNTER_Y + 2, hgt = 10, row = 0;
+  while (y0 < SH) {
+    const m = p.next();
+    for (let y = y0; y < y0 + hgt && y < SH; y++) for (let x = 0; x < SW; x++) {
+      let s = 0.55 - (y - COUNTER_Y) * 0.0025 + (hash2(x >> 3, row, 6) - 0.5) * 0.08 + Math.sin(x * 0.045 + row * 2 + Math.sin(x * 0.01)) * 0.05;
+      if (y === y0) s = 0.15;
+      p.set(x, y, p.pick(top, clamp(s, 0, 1), x, y), m);
+    }
+    y0 += hgt; hgt += 6; row++;
+  }
+  // 장부와 깃펜
+  p.poly([[24, 316], [112, 308], [122, 350], [30, 360]], ramp('#efe6cf', 5, 0.3), { flat: 0.6 });
+  p.line(72, 311, 76, 355, [150, 130, 110]);
+  for (let l = 0; l < 6; l++) { p.line(34, 322 + l * 6, 66, 319 + l * 6, [120, 100, 86]); p.line(82, 318 + l * 6, 112, 315 + l * 6, [120, 100, 86]); }
+  p.poly([[110, 312], [140, 290], [143, 293], [114, 316]], ramp('#e8e4dc', 4, 0.3), {});
+  // 잔과 작은 종
+  p.rect(578, 304, 26, 30, ramp('#9a8a6a', 5, 0.6), { grad: 'x' });
+  p.ellipse(591, 304, 13, 4, ramp('#4a2a1a', 3, 0.3), { flat: 0.4 });
+  p.rect(603, 312, 8, 14, ramp('#9a8a6a', 5, 0.6), { grad: 'x', bias: -0.15 });
+  p.ellipse(500, 316, 12, 10, ramp('#c9a24a', 5, 0.6), { clip: (x, y) => y < 318 });
+  p.rect(486, 316, 28, 4, ramp('#6a4a2a'), { grad: 'y' });
+  p.rect(498, 302, 4, 4, ramp('#c9a24a'), {});
   p.outline(0.6, 0.9, [20, 10, 14]);
-  return p.canvas();
-}
-
-/* 의자 등받이(인물 뒤) */
-function paintChairs() {
-  const p = new Pix(SW, SH);
-  for (const s of SEATS) {
-    const t = TABLES[s.t];
-    const top = t.y - 46;
-    p.rect(s.x - 24, top, 5, 44, WOOD_D, { grad: 'x' });
-    p.rect(s.x + 19, top, 5, 44, WOOD_D, { grad: 'x' });
-    p.rect(s.x - 25, top - 2, 50, 6, WOOD, { grad: 'y' });
-    p.rect(s.x - 20, top + 16, 40, 4, WOOD, { grad: 'y', bias: -0.1 });
-  }
-  p.outline(0.6, 0.9);
-  return p.canvas();
-}
-
-/* 식탁(인물 앞) */
-function paintTables() {
-  const p = new Pix(SW, SH);
-  for (const t of TABLES) {
-    const x0 = t.x - t.w / 2;
-    p.rect(x0 + 8, t.y + 12, 6, SH - t.y, WOOD_D, { grad: 'x' });
-    p.rect(x0 + t.w - 14, t.y + 12, 6, SH - t.y, WOOD_D, { grad: 'x' });
-    p.rect(x0, t.y + 8, t.w, 8, WOOD_D, { grad: 'y' });
-    p.ellipse(t.x, t.y + 2, t.w / 2 + 2, 10, ramp('#7d5232', 6, 0.6), { contrast: 0.6, bias: 0.2 });
-    p.rect(x0 + 2, t.y + 2, t.w - 4, 8, ramp('#7d5232', 6, 0.6), { grad: 'y', bias: -0.15 });
-  }
-  p.outline(0.6, 0.9);
   return p.canvas();
 }
 
@@ -204,45 +197,41 @@ function paintSky(phase, front) {
 /* 장식(여관의 모습) — warmth: 손님 맞이 준비 단계, deco: 인연이 남긴 것 */
 function paintDecor(warmth, deco) {
   const p = new Pix(SW, SH);
-  if (warmth >= 3) { // 깔개
-    for (let y = 318; y < 352; y++) for (let x = 200; x < 450; x++) {
-      const e = (x - 325) * (x - 325) / (125 * 125) + (y - 335) * (y - 335) / (17 * 17);
-      if (e > 1) continue;
-      const band = e > 0.75 ? 0 : e > 0.45 ? 1 : 2;
-      p.set(x, y, p.pick(ramp(['#7a2a2a', '#a8763a', '#8a3a3a'][band], 4, 0.4), 0.5 + ((x + y) % 6 < 3 ? 0.15 : -0.1), x, y));
-    }
+  if (warmth >= 3) { // 들보에 건 꽃줄
+    for (let x = 0; x < SW; x += 2) { const y = 26 + Math.sin(x / SW * Math.PI * 4) * 6 + 6; p.set(x, y, [90, 120, 60]); }
+    for (let i = 0; i < 16; i++) { const x = 20 + i * 40, y = 32 + Math.sin(x / SW * Math.PI * 4) * 6; p.ellipse(x, y, 3, 3, ramp(['#e86a6a', '#f2d06a', '#e8e0f0'][i % 3]), {}); }
   }
   if (deco.ethan) { // 벽난로 위 낡은 가문 방패
-    p.poly([[70, 104], [96, 104], [96, 122], [83, 134], [70, 122]], ramp('#3a5a8a', 5, 0.6), {});
-    p.rect(82, 106, 3, 24, ramp('#dfe6ee'), { flat: 0.8 });
+    p.poly([[520, 112], [548, 112], [548, 132], [534, 146], [520, 132]], ramp('#3a5a8a', 5, 0.6), {});
+    p.rect(532, 114, 4, 26, ramp('#dfe6ee'), { flat: 0.8 });
   }
   if (deco.lira) { // 게시판 옆 목표 쪽지
-    p.rect(418, 92, 18, 22, ramp('#efe6cf', 5, 0.3), { grad: 'y' });
-    for (let i = 0; i < 4; i++) p.line(421, 97 + i * 4, 432, 97 + i * 4, i < 3 ? [176, 58, 50] : [43, 43, 68]);
+    p.rect(430, 96, 18, 22, ramp('#efe6cf', 5, 0.3), { grad: 'y' });
+    for (let i = 0; i < 4; i++) p.line(433, 101 + i * 4, 444, 101 + i * 4, i < 3 ? [176, 58, 50] : [43, 43, 68]);
   }
   if (deco.toby) { // 기둥에 붙은 양 그림
-    p.rect(126, 52, 22, 20, ramp('#f3ecd8', 5, 0.3), { grad: 'y' });
-    p.ellipse(137, 63, 6, 4, ramp('#f8f6ee', 4, 0.2), { flat: 0.9 });
-    p.ellipse(132, 62, 2, 2, ramp('#3a3030'), { flat: 0.3 });
-  }
-  if (deco.marta) { // 계산대 위 잔
-    p.rect(320, 186, 8, 12, ramp('#9a8a6a', 5, 0.6), { grad: 'x' });
+    p.rect(156, 150, 22, 20, ramp('#f3ecd8', 5, 0.3), { grad: 'y' });
+    p.ellipse(167, 161, 6, 4, ramp('#f8f6ee', 4, 0.2), { flat: 0.9 });
+    p.ellipse(162, 160, 2, 2, ramp('#3a3030'), { flat: 0.3 });
   }
   if (deco.noah) { // 창턱 화분
-    p.rect(450, 154, 14, 10, ramp('#a8583a'), { grad: 'x' });
-    for (const [lx, ly] of [[453, 146], [458, 142], [462, 147]]) p.ellipse(lx, ly, 3, 4, ramp('#5d8c3a'), {});
+    p.rect(52, 156, 14, 10, ramp('#a8583a'), { grad: 'x' });
+    for (const [lx, ly] of [[55, 148], [60, 144], [64, 149]]) p.ellipse(lx, ly, 3, 4, ramp('#5d8c3a'), {});
   }
   p.outline(0.6, 0.9);
-  // 꽃병·초(식탁 위) — 식탁 앞에 그려야 해서 따로 돌려준다
+  // 계산대 위 물건 — 손님 앞에 그려야 해서 따로 돌려준다
   const q = new Pix(SW, SH);
-  for (const t of TABLES) {
-    if (warmth >= 1) {
-      q.rect(t.x - 4, t.y - 12, 8, 12, ramp('#4a6a8a', 5, 0.6), { grad: 'x' });
-      for (const [fx, fy, c] of [[-3, -16, '#e86a6a'], [2, -18, '#f2d06a'], [4, -14, '#e8e0f0']]) q.ellipse(t.x + fx, t.y + fy, 2.5, 2.5, ramp(c), {});
-    }
-    if (warmth >= 2) {
-      q.rect(t.x + 18, t.y - 9, 4, 9, ramp('#efe6cf', 4, 0.3), { grad: 'x' });
-    }
+  if (warmth >= 1) { // 꽃병
+    q.rect(410, 296, 18, 30, ramp('#4a6a8a', 5, 0.6), { grad: 'x' });
+    for (const [fx, fy, c] of [[-6, -8, '#e86a6a'], [3, -12, '#f2d06a'], [9, -5, '#e8e0f0'], [-1, -2, '#e86a6a']]) q.ellipse(419 + fx, 296 + fy, 5, 5, ramp(c), {});
+  }
+  if (warmth >= 2) { // 초
+    q.ellipse(170, 322, 16, 6, ramp('#8a8a90', 4, 0.5), {});
+    q.rect(164, 296, 12, 26, ramp('#efe6cf', 4, 0.3), { grad: 'x' });
+    q.rect(169, 290, 2, 6, ramp('#ffd27a', 3, 0.2), { flat: 1 });
+  }
+  if (deco.marta) { // 마르타가 남긴 잔
+    q.rect(250, 302, 16, 22, ramp('#7a6a5a', 5, 0.6), { grad: 'x' });
   }
   q.outline(0.6, 0.9);
   return { back: p.canvas(), front: q.canvas() };
@@ -250,9 +239,9 @@ function paintDecor(warmth, deco) {
 
 /* 빛과 어둠: 반 해상도에서 디더링한 어둠층 */
 const LIGHTS_BASE = [
-  { x: 83, y: 196, r: 170, w: 1, fire: true },
-  { x: 300, y: 36, r: 120, w: 0.8 },
-  { x: 392, y: 36, r: 100, w: 0.7 },
+  { x: 534, y: 214, r: 200, w: 1, fire: true },
+  { x: 214, y: 40, r: 130, w: 0.8 },
+  { x: 420, y: 40, r: 120, w: 0.7 },
 ];
 function paintLight(phase, warmth, flick, extra = []) {
   const w = SW, h = SH;
@@ -262,8 +251,8 @@ function paintLight(phase, warmth, flick, extra = []) {
   const dark = { morning: 0.18, day: 0.05, afternoon: 0.3, night: 0.72, dawn: 0.25, room: 0.35 }[phase] ?? 0.3;
   const tint = phase === 'night' ? [12, 10, 34] : phase === 'afternoon' ? [60, 24, 30] : [20, 16, 30];
   const lights = phase === 'room' ? [] : LIGHTS_BASE.slice();
-  if (phase !== 'night' && phase !== 'room') lights.push({ x: 492, y: 140, r: 200, w: phase === 'afternoon' ? 0.7 : 1 });
-  if (warmth >= 2 && phase !== 'room') for (const t of TABLES) lights.push({ x: t.x + 20, y: t.y - 12, r: 46, w: 0.6, fire: true });
+  if (phase !== 'night' && phase !== 'room') lights.push({ x: 96, y: 120, r: 220, w: phase === 'afternoon' ? 0.7 : 1 });
+  if (warmth >= 2 && phase !== 'room') lights.push({ x: 170, y: 292, r: 90, w: 0.7, fire: true });
   lights.push(...extra);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     let lit = 0, warm = 0;
@@ -351,3 +340,38 @@ const ROOM_SPOTS = [
   { x: 96, y: 92 },   // 벽
 ];
 const ROOM_SECRET = { x: 66, y: 170 }; // 베개 밑
+
+/* 마지막 날: 바로 앞에서 본 문 */
+function paintDoorClose() {
+  const p = new Pix(SW, SH);
+  for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) {
+    const s = 0.35 + (hash2(x >> 3, y >> 2, 12) - 0.5) * 0.12 - Math.abs(x - 320) * 0.0006;
+    p.set(x, y, p.pick(WOOD_D, clamp(s, 0, 1), x, y), 1);
+  }
+  p.rect(150, 0, 340, SH, WOOD_D, { grad: 'x', bias: -0.15 });
+  for (let i = 0; i < 6; i++) p.rect(164 + i * 52, 0, 52, SH, ramp('#7a4c2c', 6, 0.6), { grad: 'x', noise: 0.3, bias: (hash2(i, 3) - 0.5) * 0.15 });
+  for (const by of [40, 270]) { p.rect(164, by, 312, 14, IRON, { grad: 'y' }); for (let i = 0; i < 6; i++) p.ellipse(186 + i * 52, by + 7, 3, 3, IRON, {}); }
+  p.ellipse(410, 186, 22, 22, ramp('#c9a24a', 5, 0.6), { clip: (x, y) => Math.hypot(x - 410, y - 186) > 15 });
+  p.rect(398, 160, 24, 14, ramp('#a8833a', 5, 0.6), { grad: 'y' });
+  p.outline(0.7, 0.9, [20, 10, 14]);
+  const c = p.canvas(), g = c.getContext('2d');
+  const gr = g.createRadialGradient(320, 380, 40, 320, 300, 420);
+  gr.addColorStop(0, 'rgba(255,170,80,0.18)'); gr.addColorStop(1, 'rgba(10,6,16,0.75)');
+  g.fillStyle = gr; g.fillRect(0, 0, SW, SH);
+  return c;
+}
+/* 1인칭: 문으로 뻗는 내 손 */
+function paintHand() {
+  const W = 220, H = 240, p = new Pix(W, H);
+  const sk = toon('#e2a882'), sl = toon('#5a7a5a');
+  p.poly([[70, 240], [150, 240], [140, 120], [100, 112]], sl, { dither: 0, flat: 0.5 });
+  p.rect(92, 112, 52, 14, toon('#ece2cc'), { dither: 0, flat: 0.5 });
+  p.poly([[96, 116], [142, 118], [150, 70], [92, 68]], sk, { dither: 0, flat: 0.5 });
+  for (const [fx, fy, l] of [[96, 70, 34], [110, 66, 42], [124, 66, 40], [138, 70, 30]]) {
+    p.ellipse(fx + 6, fy - l / 2, 6.5, l / 2 + 4, sk, { dither: 0, flat: 0.5 });
+  }
+  p.ellipse(86, 96, 8, 16, sk, { dither: 0, flat: 0.5 });
+  p.cel(6, 2, 2);
+  p.ink(2, 1);
+  return p.canvas();
+}

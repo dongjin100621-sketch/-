@@ -104,7 +104,7 @@ const HEROES = {
   /* ─────────── 깊은 인연 5명 ─────────── */
   ethan: {
     name: '에단', kind: 'deep', title: '몰락한 기사 가문의 장남',
-    spec: { skin: 'fair', hair: '#4a3022', style: 'short', outfit: 'armor', main: '#3a4a6a', plate: '#8f98aa', acc: '#3a5a8a', crest: true, eye: '#5a6a7a', tired: true },
+    spec: { skin: 'fair', hair: '#4a3022', style: 'short', outfit: 'armor', main: '#3a4a6a', plate: '#8f98aa', acc: '#3a5a8a', crest: true, eye: '#5a6a7a', tired: true, face: 'square', nose: 'long', brow: 2.8 },
     knock: '똑, 똑. 반듯한 두 번.', gift: 'oil', deco: 'ethan',
     food: { porridge: 3 }, foodBase: 0,
     foodFav: [['nar', '에단은 보리죽 냄새를 맡고 숟가락을 든 채 멈췄다.'], ['ethan', '…어머니 것과 똑같지는 않지만, 비슷합니다. 고맙습니다.', 's']],
@@ -155,7 +155,7 @@ const HEROES = {
   },
   lira: {
     name: '리라', kind: 'deep', title: '떠돌이 마법사',
-    spec: { skin: 'fair', hair: '#d8642a', style: 'ponytail', outfit: 'robe', main: '#5a3b8c', acc: '#e3c56f', stars: true, hat: 'wizard', hatC: '#4a2f7a', freckles: true, eye: '#3f8a4a' },
+    spec: { skin: 'fair', hair: '#d8642a', style: 'ponytail', outfit: 'robe', main: '#5a3b8c', acc: '#e3c56f', stars: true, hat: 'wizard', hatC: '#4a2f7a', freckles: true, eye: '#3f8a4a', face: 'round', nose: 'button', lash: true },
     knock: '똑똑똑똑! 신나게 네 번.', gift: 'chalk', deco: 'lira',
     food: { honeybread: 3 }, foodBase: 1,
     foodFav: [['lira', '꿀빵!! 아직 안 이겼는데… 미리 이긴 걸로 할게!', 's']],
@@ -205,7 +205,7 @@ const HEROES = {
   },
   toby: {
     name: '토비', kind: 'deep', title: '시골 양치기 소년',
-    spec: { skin: 'ruddy', hair: '#e0c060', style: 'messy', outfit: 'tunic', main: '#8a6a4a', acc: '#5a8a3a', hat: 'pot', blush: true, eye: '#4a7ab0' },
+    spec: { skin: 'ruddy', hair: '#e0c060', style: 'messy', outfit: 'tunic', main: '#8a6a4a', acc: '#5a8a3a', hat: 'pot', blush: true, eye: '#4a7ab0', face: 'round', nose: 'round' },
     knock: '똑… 똑? 망설이는 노크.', gift: 'pencil', deco: 'toby',
     food: {}, foodBase: 0, novelty: 3,
     foodFav: [['toby', '이게 뭐예요? 처음 먹어 봐요!', 'o'], ['toby', '…우와. 적어 둬야지. 맛있다, 아주아주.', 's']],
@@ -255,7 +255,7 @@ const HEROES = {
   },
   marta: {
     name: '마르타', kind: 'deep', title: '은퇴했다 다시 나선 전사',
-    spec: { skin: 'tan', hair: '#8a4a3a', style: 'crop', outfit: 'leather', main: '#4a3a32', plate: '#5b4033', acc: '#8a6a3a', scar: true, tired: true, eye: '#6a5a3a' },
+    spec: { skin: 'tan', hair: '#8a4a3a', style: 'crop', outfit: 'leather', main: '#4a3a32', plate: '#5b4033', acc: '#8a6a3a', scar: true, tired: true, eye: '#6a5a3a', face: 'long', nose: 'hook', pose: 'cross', brow: 2.4, lash: true },
     knock: '쿵, 쿵. 묵직한 두 번.', gift: 'teabag', deco: 'marta', seat: 2, reserve: 3,
     food: { liquor: 1, saltmeat: 1, herbtea: 3 }, foodBase: 0,
     foodFav: [['marta', '…약초차? 누가 그러던가.', 'a'], ['marta', '…따뜻하군. 아무한테도 말하지 마.', 's']],
@@ -304,7 +304,7 @@ const HEROES = {
   },
   noah: {
     name: '노아', kind: 'deep', title: '정체를 숨긴 청년',
-    spec: { skin: 'pale', hair: '#1e1a26', style: 'hood', hood: '#2b2a3a', outfit: 'cloak', main: '#3a3a4a', scarf: '#6a2a3a', eye: '#d8a030' },
+    spec: { skin: 'pale', hair: '#1e1a26', style: 'hood', hood: '#2b2a3a', outfit: 'cloak', main: '#3a3a4a', scarf: '#6a2a3a', eye: '#d8a030', face: 'long', nose: 'long' },
     knock: '톡… 톡. 소리를 죽인 노크.', gift: 'gloves', deco: 'noah', seat: 4,
     food: { soup: 3 }, foodBase: 1,
     foodFav: [['noah', '…따뜻하다.', 'o'], ['noah', '이런 걸, 여기서 처음 먹었습니다.', 's']],
@@ -356,7 +356,7 @@ const HEROES = {
   /* ─────────── 세계를 보여 주는 용사 ─────────── */
   bram: {
     name: '브람', kind: 'world', title: '허세 가득한 대검사',
-    spec: { skin: 'warm', hair: '#c8a040', style: 'short', beard: true, outfit: 'armor', plate: '#a0a8b8', main: '#7a2a2a', acc: '#d8b040', eye: '#5a6a8a' },
+    spec: { skin: 'warm', hair: '#c8a040', style: 'short', beard: true, outfit: 'armor', plate: '#a0a8b8', main: '#7a2a2a', acc: '#d8b040', eye: '#5a6a8a', face: 'square', nose: 'big', pose: 'cross', brow: 3.2 },
     sched: [[3, 'arrive'], [4, 'leave'], [6, 'back'], [7, 'gone']],
     intro: [['bram', '하하! 이 몸이 바로 대검사 브람이다! 제일 큰 고기를 내오게!', 's']],
     talks: [[['bram', '마왕군? 이 몸이 가면 사흘이면 끝이지!', 's'],
@@ -372,7 +372,7 @@ const HEROES = {
   },
   cecil: {
     name: '세실', kind: 'world', title: '동생을 찾는 활잡이',
-    spec: { skin: 'fair', hair: '#3a2a20', style: 'long', outfit: 'tunic', main: '#3a6a4a', acc: '#a8834a', eye: '#5a7a3a' },
+    spec: { skin: 'fair', hair: '#3a2a20', style: 'long', outfit: 'tunic', main: '#3a6a4a', acc: '#a8834a', eye: '#5a7a3a', face: 'long', nose: 'button' },
     sched: [[5, 'arrive'], [6, 'leave'], [8, 'due'], [12, 'late'], [13, 'gone']],
     intro: [['cecil', '활잡이 세실이야. 동생을 찾고 있어. 금발에, 나랑 닮았는데… 못 봤지?', 'n']],
     talks: [[['cecil', '동생 주려고 머리끈을 샀어. 만나면 줄 거야.', 'n'],
@@ -392,7 +392,7 @@ const HEROES = {
   },
   orban: {
     name: '오르반', kind: 'world', title: '전선으로 가는 늙은 사제',
-    spec: { skin: 'pale', hair: '#d8d8d0', style: 'crop', beard: true, outfit: 'robe', main: '#d8d2bc', acc: '#c9a24a', eye: '#6a6a8a' },
+    spec: { skin: 'pale', hair: '#d8d8d0', style: 'crop', beard: true, outfit: 'robe', main: '#d8d2bc', acc: '#c9a24a', eye: '#6a6a8a', face: 'long', nose: 'big', mustache: true },
     sched: [[7, 'arrive'], [8, 'leave'], [10, 'due']],
     intro: [['orban', '허허, 늙은이 하나 쉬어 가도 되겠소. 전선에 다친 아이들이 많다 해서.', 's']],
     talks: [[['orban', '주인장, 약초를 좀 나눠 줄 수 있겠소? 값은 기도로 치르리다.', 'n'],
@@ -408,7 +408,7 @@ const HEROES = {
   },
   fiona: {
     name: '피오나', kind: 'world', title: '용병단 「회색 늑대」 단장',
-    spec: { skin: 'tan', hair: '#2a2a2a', style: 'bun', outfit: 'leather', plate: '#6a5040', main: '#8a3a2a', acc: '#c0c0c0', scar: true, eye: '#4a4a4a' },
+    spec: { skin: 'tan', hair: '#2a2a2a', style: 'bun', outfit: 'leather', plate: '#6a5040', main: '#8a3a2a', acc: '#c0c0c0', scar: true, eye: '#4a4a4a', lash: true, face: 'square', nose: 'round', pose: 'cross' },
     sched: [[10, 'arrive'], [11, 'leave'], [13, 'due'], [16, 'late'], [17, 'gone']],
     intro: [['fiona', '용병단장 피오나. 단원들 밥 좀 부탁해. 나는 안 먹어도 되고.', 'n']],
     talks: [[['fiona', '용병은 돈 받고 싸워. 그런데 이번 싸움은 이상하게 돈 생각이 안 나.', 'n'],
@@ -430,38 +430,37 @@ const HEROES = {
 
   /* ─────────── 스쳐 가는 용사 ─────────── */
   el: { name: '엘', kind: 'pass', title: '쌍검을 찬 나그네', sched: [[2, 'pass']],
-    spec: { skin: 'fair', hair: '#e8d8a0', style: 'short', outfit: 'tunic', main: '#4a5a6a', acc: '#9aa0aa', eye: '#3a6a8a' },
+    spec: { skin: 'fair', hair: '#e8d8a0', style: 'short', outfit: 'tunic', main: '#4a5a6a', acc: '#9aa0aa', eye: '#3a6a8a', face: 'round', nose: 'button' },
     intro: [['el', '물 한 잔만. 오늘 밤 안에 협곡을 넘어야 해.', 'n']],
     talks: [[{ c: [{ t: '(약초 하나를 쥐여 준다)', a: 1, need: { herb: 1 }, use: { herb: 1 }, r: [['el', '…고마워. 언젠가 갚을게.', 's']] }, { t: '밤길 조심해요.', a: 1, r: [['el', '응.', 'n']] }] }]],
     food: {}, foodBase: 1, foodOk: [['el', '든든하네.', 's']] },
   pip: { name: '피프', kind: 'pass', title: '떠돌이 음유시인', sched: [[4, 'pass']],
-    spec: { skin: 'warm', hair: '#6a3a6a', style: 'long', outfit: 'tunic', main: '#a8583a', acc: '#e3c56f', hat: 'band', eye: '#6a4a2a' },
+    spec: { skin: 'warm', hair: '#6a3a6a', style: 'long', outfit: 'tunic', main: '#a8583a', acc: '#e3c56f', hat: 'band', eye: '#6a4a2a', face: 'long', nose: 'long' },
     intro: [['pip', '노래 한 곡에 수프 한 그릇, 어때요?', 's']],
     talks: [[{ c: [{ t: '좋아요. 불러 줘요.', a: 1, r: [['nar', '피프의 노래가 여관을 채웠다. 돌아오지 못한 용사들의 이름이 노래에 들어 있었다.']] }, { t: '오늘은 조용히 있고 싶어요.', a: 1, r: [['pip', '그럼 조용한 노래로.', 's']] }] }]],
     food: {}, foodBase: 1, foodOk: [['pip', '이 맛, 노래로 만들어야겠어요!', 's']] },
   rowan: { name: '로완', kind: 'pass', title: '길 잃은 견습 성기사', sched: [[9, 'pass']],
-    spec: { skin: 'fair', hair: '#a86a3a', style: 'short', outfit: 'armor', plate: '#c8ccd4', main: '#e0dcc8', acc: '#c9a24a', blush: true, eye: '#4a6a8a' },
+    spec: { skin: 'fair', hair: '#a86a3a', style: 'short', outfit: 'armor', plate: '#c8ccd4', main: '#e0dcc8', acc: '#c9a24a', blush: true, eye: '#4a6a8a', face: 'round', nose: 'round' },
     intro: [['rowan', '죄송한데, 여기가 어디죠? 성기사단 집결지를 찾고 있는데…', 'o']],
     talks: [[{ c: [{ t: '(소식) 동쪽 길로 반나절이에요. 지금 붐빈대요.', a: 2, r: [['rowan', '감사합니다! 이 은혜는 꼭…!', 's']] }, { t: '저도 잘 몰라요.', a: 0, r: [['rowan', '아, 네… 물어보며 가 볼게요.', 'd']] }] }]],
     food: {}, foodBase: 1, foodOk: [['rowan', '맛있어요! 성기사단 밥보다 훨씬요!', 's']] },
   kaira: { name: '카이라', kind: 'pass', title: '노련한 척후', sched: [[12, 'pass']],
-    spec: { skin: 'tan', hair: '#3a4a3a', style: 'hood', hood: '#4a5a3a', outfit: 'cloak', main: '#5a4a3a', eye: '#7a9a5a' },
+    spec: { skin: 'tan', hair: '#3a4a3a', style: 'hood', hood: '#4a5a3a', outfit: 'cloak', main: '#5a4a3a', eye: '#7a9a5a', face: 'square', nose: 'hook' },
     intro: [['kaira', '전선 소식 하나 줄까. 마왕군이 북쪽 요새를 버렸어. 누가 숨은 길을 알려 줬대.', 'n']],
     talks: [[{ c: [{ t: '누가 알려 줬는데요?', a: 1, r: [['kaira', '두건 쓴 녀석이라더군. 이름은 몰라.', 'n']] }, { t: '고마워요. 수프 드세요.', a: 1, r: [['kaira', '…잘 먹지.', 's']] }] }]],
     food: {}, foodBase: 1, foodOk: [['kaira', '…괜찮군.', 'n']] },
   mon: { name: '몬', kind: 'pass', title: '대장장이의 아들', sched: [[15, 'pass']],
-    spec: { skin: 'ruddy', hair: '#2a1a12', style: 'crop', outfit: 'apron', main: '#5a4a3a', eye: '#4a3a2a' },
+    spec: { hair: '#2a1a12', style: 'crop', outfit: 'apron', main: '#5a4a3a', eye: '#4a3a2a', skin: 'deep', face: 'square', nose: 'big', mustache: true, pose: 'cross' },
     intro: [['mon', '아버지가 만든 칼이에요. 이걸로 마왕을 베면, 아버지 이름이 남겠죠.', 's']],
     talks: [[{ c: [{ t: '칼보다 당신 이름이 남았으면 좋겠어요.', a: 2, r: [['mon', '…제 이름이요? 그런 생각은 안 해 봤어요.', 'o']] }, { t: '좋은 칼이네요.', a: 1, r: [['mon', '그렇죠! 아버지가 들으면 좋아할 거예요.', 's']] }] }]],
     food: {}, foodBase: 1, foodOk: [['mon', '잘 먹겠습니다!', 's']] },
   sofia: { name: '소피아', kind: 'pass', title: '마지막 원정대의 대장', sched: [[18, 'pass']],
-    spec: { skin: 'warm', hair: '#d8b070', style: 'long', outfit: 'armor', plate: '#d8d0b0', main: '#3a5a8a', acc: '#e3c56f', eye: '#3a6a9a' },
+    spec: { skin: 'warm', hair: '#d8b070', style: 'long', outfit: 'armor', plate: '#d8d0b0', main: '#3a5a8a', acc: '#e3c56f', eye: '#3a6a9a', face: 'long', nose: 'round' },
     intro: [['sofia', '마지막 원정대예요. 이 여관에 들렀던 용사들 이야기를 듣고 왔어요. 다들 이 집 밥 이야기를 하더라고요.', 's']],
     talks: [[{ c: [{ t: '여기 들렀던 사람들 이야기를 해 줄게요.', a: 2, r: [['nar', '나는 한 사람씩 이름을 불렀다. 소피아는 끝까지 들었다.'], ['sofia', '…그 사람들이 열어 둔 길로 가는 거네요, 우리.', 's']] }, { t: '꼭 끝내 주세요.', a: 1, r: [['sofia', '네. 끝낼게요. 다들 그러려고 왔으니까.', 'n']] }] }]],
     food: {}, foodBase: 1, foodOk: [['sofia', '…정말 소문대로네요.', 's']] },
 };
 
-const INNKEEPER = { skin: 'warm', hair: '#6a4a32', style: 'short', outfit: 'apron', main: '#4a6a4a', eye: '#5a4a3a' };
 
 const ENDING_OPEN = [
   ['me', '마왕이 쓰러졌다는 소식이 아침에 왔다.'],
