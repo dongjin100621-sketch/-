@@ -58,7 +58,7 @@ function addAff(id, d) { if (!d) return; const h = st(id); h.aff = Math.max(-3, 
 function sched(id) {
   const H = hero(id);
   if (H.kind !== 'deep') return H.sched;
-  const s = STAND[st(id).slot];
+  const s = SLOTS[st(id).slot];
   return [[s.arrive, 'arrive'], [s.leave1, 'leave'], [s.back1, 'back'], [s.leave2, 'leave2'], [s.due, 'due']];
 }
 function eventsToday(types) {
@@ -188,6 +188,9 @@ function hud() {
   $('#hFront').style.width = front() + '%';
   $('#bNext').style.display = S.phase === 'afternoon' && !busy && sceneMode === 'inn' ? '' : 'none';
   $('#hint').style.display = S.phase === 'afternoon' && !busy && sceneMode === 'inn' ? '' : 'none';
+  const wait = S.phase === 'afternoon' && sceneMode === 'inn' ? waitLine().length - 1 : 0;
+  $('#bWho').style.display = wait > 0 && !busy ? '' : 'none';
+  $('#bWho').textContent = `다음 손님 ▶ (기다리는 손님 ${wait})`;
 }
 
 /* ───────── 하루 흐름 ───────── */
@@ -199,7 +202,7 @@ async function startDay() {
   for (const id in HEROES) {
     const H = hero(id); if (H.kind !== 'deep') continue;
     const h = st(id);
-    if (h.st === 'away' && h.leg === 2 && STAND[h.slot].due - 1 === S.day && H.away[tier(id)]) news.push({ k: '소식', t: H.away[tier(id)] });
+    if (h.st === 'away' && h.leg === 2 && SLOTS[h.slot].due - 1 === S.day && H.away[tier(id)]) news.push({ k: '소식', t: H.away[tier(id)] });
   }
   const rows = news.map((n) => `<li><b class="k-${n.k}">${n.k}</b>${n.t}</li>`).join('');
   panel(`<h2>오전 · 그날의 소식</h2><ul class="news">${rows}</ul>
@@ -317,7 +320,7 @@ async function afternoon() {
   for (const [id, t] of eventsToday(['arrive', 'back', 'late', 'pass'])) {
     const H = hero(id), h = st(id);
     if (t === 'back' && h.st !== 'away') continue;
-    seatHero(id);
+    seatHero(id); cur = id;
     if (t === 'arrive' || t === 'pass') { h.leg = Math.max(h.leg, 1); await run([['nar', `문이 열리고 손님이 들어왔다. ${H.title}, ${H.name}.`], ...H.intro], id); }
     if (t === 'back') {
       h.leg = 2;
@@ -544,10 +547,16 @@ function decoState() {
   for (const id of ['ethan', 'lira', 'toby', 'marta', 'noah']) if (S.H[id] && S.H[id].aff >= CONFIG.TIERS[1]) d[id] = 1;
   return d;
 }
-function slotBox(i) {
-  const sl = STAND[i], k = sl.W / 100;
-  return { x: sl.x, top: sl.top, W: sl.W, head: sl.top + 30 * k, hw: sl.W * 0.36 };
+/* 계산대 앞 차례: 머무는 손님(자리 순) 다음에 환각 */
+let cur = null;
+function waitLine() { const q = here().sort((a, b) => st(a).seat - st(b).seat); if (S.ghost) q.push('ghost'); return q; }
+function curGuest() {
+  if (!S) return null;
+  const q = waitLine();
+  if (!q.includes(cur)) cur = q[0] || null;
+  return cur;
 }
+function nextGuest() { const q = waitLine(); if (q.length < 2) return; cur = q[(q.indexOf(curGuest()) + 1) % q.length]; SND.play('door'); }
 function drawGuest(id, x, top, W, t, o = {}) {
   const e = o.e || 'n';
   const blink = e === 'n' && ((t + id.length * 777) % 4700) < 130;
@@ -564,45 +573,30 @@ function drawInn(t) {
   if (lay.decorKey !== dk) { lay.decor = paintDecor(S ? S.warmth : 0, deco); lay.decorKey = dk; }
   cx.drawImage(lay.decor.back, 0, 0);
   drawFire(cx, t, FIRE.x, FIRE.y, FIRE.s);
-  // 손님: 뒷줄 → 앞줄
+  // 손님: 계산대 앞에는 한 번에 한 명
   if (S && sceneMode === 'inn') {
-    const fid = focus && !focus.ghost ? focus.id : null;
-    for (const row of [[3, 4, 5], [0, 1, 2]]) for (const i of row) {
-      if (S.ghost && S.ghost.seat === i) {
-        if (focus && focus.ghost) continue;
-        const b = slotBox(i);
-        cx.save(); cx.globalAlpha = 0.36 + Math.sin(t * 0.004) * 0.12;
-        drawGuest(S.ghost.id, b.x + Math.round(Math.sin(t * 0.01)), b.top, b.W, t);
-        cx.restore();
-        cx.save(); cx.globalAlpha = 0.2; cx.fillStyle = '#9ab8ff';
-        for (let j = 0; j < 14; j++) cx.fillRect(b.x - b.hw + ((t * 0.02 + j * 9) % (b.hw * 2)), COUNTER_Y - ((t * 0.03 + j * 13) % 150), 1, 1);
-        cx.restore();
-        continue;
-      }
-      const id = here().find((k) => st(k).seat === i);
-      if (!id || id === fid) continue;
-      const b = slotBox(i);
-      drawGuest(id, b.x, b.top, b.W, t);
-    }
-    if (focus) {
-      cx.fillStyle = 'rgba(24,12,18,0.5)'; cx.fillRect(0, 0, SW, SH);
-      cx.save();
-      if (focus.ghost) cx.globalAlpha = 0.5 + Math.sin(t * 0.004) * 0.1;
-      drawGuest(focus.id, FOCUS.x, FOCUS.top, FOCUS.W, t, { e: focus.e });
+    const c = focus ? (focus.ghost ? 'ghost' : focus.id) : curGuest();
+    if (c === 'ghost' && S.ghost) {
+      cx.save(); cx.globalAlpha = 0.42 + Math.sin(t * 0.004) * 0.12;
+      drawGuest(S.ghost.id, FOCUS.x + Math.round(Math.sin(t * 0.01)), FOCUS.top, FOCUS.W, t, { e: focus ? focus.e : 'n' });
       cx.restore();
-    }
+      cx.save(); cx.globalAlpha = 0.22; cx.fillStyle = '#9ab8ff';
+      for (let j = 0; j < 20; j++) cx.fillRect(FOCUS.x - 90 + ((t * 0.02 + j * 9) % 180), COUNTER_Y - ((t * 0.03 + j * 13) % 200), 1, 1);
+      cx.restore();
+    } else if (c && c !== 'ghost') drawGuest(c, FOCUS.x, FOCUS.top, FOCUS.W, t, { e: focus ? focus.e : 'n' });
   }
   cx.drawImage(lay.counter, 0, 0);
   cx.drawImage(lay.decor.front, 0, 0);
-  if (S && sceneMode === 'inn' && here().some((id) => hero(id).reserve !== undefined)) {
-    const r = hero(here().find((id) => hero(id).reserve !== undefined)).reserve;
-    cx.drawImage(iconArt('cups', 32), STAND[r].x - 16, COUNTER_Y + 4);
+  if (S && sceneMode === 'inn') { // 마르타 앞에는 빈 잔이 하나 더
+    const c = focus ? focus.id : curGuest();
+    if (c && c !== 'ghost' && hero(c).reserve !== undefined) cx.drawImage(iconArt('cups', 32), FOCUS.x + 96, COUNTER_Y + 4);
   }
   // 빛
   const flick = 0.92 + Math.sin(t * 0.013) * 0.04 + Math.sin(t * 0.031) * 0.03;
-  const lk = ph + (S ? S.warmth : 0) + (focus ? 'f' : '');
+  const guestLit = S && sceneMode === 'inn' && (focus || curGuest());
+  const lk = ph + (S ? S.warmth : 0) + (guestLit ? 'f' : '');
   if (!lay.light || lay.lightKey !== lk || t - lay.lightT > 140) {
-    lay.light = paintLight(ph, S ? S.warmth : 0, flick, focus ? [{ x: FOCUS.x, y: 190, r: 200, w: 0.55 }] : []);
+    lay.light = paintLight(ph, S ? S.warmth : 0, flick, guestLit ? [{ x: FOCUS.x, y: 190, r: 200, w: 0.55 }] : []);
     lay.lightKey = lk; lay.lightT = t;
   }
   cx.drawImage(lay.light, 0, 0, SW, SH);
@@ -621,10 +615,11 @@ function drawInn(t) {
   }
   // 이름표
   if (hover >= 0 && !busy && S && S.phase === 'afternoon') {
-    const id = hover === 99 ? S.ghost && S.ghost.id : here().find((k) => st(k).seat === hover);
+    const c = curGuest();
+    const id = c === 'ghost' ? S.ghost && S.ghost.id : c;
     if (id) {
-      const b = slotBox(hover === 99 ? S.ghost.seat : hover);
-      const label = hover === 99 ? '…?' : hero(id).name;
+      const b = { x: FOCUS.x, head: FOCUS.top + 70 };
+      const label = c === 'ghost' ? '…?' : hero(id).name;
       cx.font = '11px Galmuri11'; const w = cx.measureText(label).width + 12;
       const y = Math.round(b.head - 40);
       cx.fillStyle = '#3e2622'; cx.fillRect(Math.round(b.x - w / 2) - 1, y - 1, Math.round(w) + 2, 16);
@@ -679,16 +674,8 @@ function toStage(ev) {
   return { x: (ev.clientX - r.left) / r.width * SW, y: (ev.clientY - r.top) / r.height * SH };
 }
 function hitSeat(p) {
-  if (!S || sceneMode !== 'inn' || p.y > COUNTER_Y) return -1;
-  const occ = new Map();
-  for (const id of here()) occ.set(st(id).seat, st(id).seat);
-  if (S.ghost) occ.set(S.ghost.seat, 99);
-  for (const i of [0, 1, 2, 3, 4, 5]) { // 앞줄이 먼저 눌린다
-    if (!occ.has(i)) continue;
-    const b = slotBox(i);
-    if (Math.abs(p.x - b.x) < b.hw && p.y > b.head - 30) return occ.get(i);
-  }
-  return -1;
+  if (!S || sceneMode !== 'inn' || p.y > COUNTER_Y || !curGuest()) return -1;
+  return Math.abs(p.x - FOCUS.x) < 95 && p.y > FOCUS.top + 50 ? 1 : -1;
 }
 cv.addEventListener('pointermove', (ev) => { const h = hitSeat(toStage(ev)); hover = h; cv.style.cursor = h >= 0 && S && S.phase === 'afternoon' && !busy ? 'pointer' : 'default'; });
 cv.addEventListener('pointerup', (ev) => {
@@ -701,10 +688,12 @@ cv.addEventListener('pointerup', (ev) => {
     return;
   }
   if (S.phase !== 'afternoon') return;
-  const h = hitSeat(p);
-  if (h === 99) return ghostTalk();
-  if (h >= 0) { const id = here().find((k) => st(k).seat === h); if (id) talkTo(id); }
+  if (hitSeat(p) < 0) return;
+  const c = curGuest();
+  if (c === 'ghost') return ghostTalk();
+  if (c) talkTo(c);
 });
+$('#bWho').onclick = () => { if (!busy) nextGuest(); };
 $('#bNext').onclick = () => { if (!busy) night(); };
 $('#bBook').onclick = journal;
 $('#bBag').onclick = bag;
