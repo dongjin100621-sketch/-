@@ -28,7 +28,24 @@ let reach = 0;            // 마지막 날 문으로 손을 뻗은 때
 /* ───────── 그림 캐시 ───────── */
 const ART = { g: {}, icon: {} };
 /* 손님 그림: 크기(W)와 표정별로 한 번만 그린다 */
-function guestArt(id, W, e = 'n') { const k = id + '|' + W + e; if (!ART.g[k]) ART.g[k] = figure(HEROES[id].spec, W, e); return ART.g[k]; }
+/* 손님 얼굴: 사용자가 준 그림(img/portraits.webp)을 쓴다. 그림이 아직 안 왔거나 없는 인물은 도트 인형으로 그린다. */
+const PORT = new Image(); PORT.src = 'img/portraits.webp';
+const PORT_K = 1.12; // W=250(계산대 앞)일 때 그림 배율
+function portArt(id, W, e) {
+  const P = typeof PORTRAITS !== 'undefined' && PORTRAITS[id];
+  if (!P || !PORT.complete || !PORT.naturalWidth) return null;
+  const r = P[e] || P.n, k = W / 250 * PORT_K;
+  const c = document.createElement('canvas'); c.width = Math.round(r[2] * k); c.height = Math.round(r[3] * k);
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.drawImage(PORT, r[0], r[1], r[2], r[3], 0, 0, c.width, c.height);
+  c.port = true; c.ax = Math.round(r[4] * k);
+  return c;
+}
+function guestArt(id, W, e = 'n') {
+  const k = id + '|' + W + e;
+  if (!ART.g[k]) { const pa = portArt(id, W, e); if (!pa && PORTRAITS[id] && !PORT.complete) return figure(HEROES[id].spec, W, e); ART.g[k] = pa || figure(HEROES[id].spec, W, e); }
+  return ART.g[k];
+}
 function iconArt(kind, w = 40) { const k = kind + w; if (!ART.icon[k]) ART.icon[k] = itemIcon(kind, w); return ART.icon[k]; }
 let L = null; // 정적 층
 function layers() {
@@ -527,7 +544,7 @@ function journal() {
     return `<div class="card"><canvas data-port="${id}" width="88" height="96"></canvas><div><b>${H.name}</b> <small>${H.title}</small><p>${where} · ${feel}</p>${mem}</div></div>`;
   }).join('') || '<p class="inv">아직 아무도 오지 않았다.</p>';
   panel(`<h2>인연 수첩</h2><div class="cards">${rows}</div><div class="row"><button class="primary" data-act="x">닫는다</button></div>`, () => { closePanel(); hud(); });
-  document.querySelectorAll('[data-port]').forEach((cv) => cv.getContext('2d').drawImage(guestArt(cv.dataset.port, 88, 'n'), 0, -18));
+  document.querySelectorAll('[data-port]').forEach((cv) => { const f = guestArt(cv.dataset.port, 88, 'n'); cv.getContext('2d').drawImage(f, f.port ? 44 - f.ax : 0, f.port ? 96 - f.height : -18); });
 }
 function bag() {
   if (busy) return;
@@ -571,7 +588,8 @@ function drawGuest(id, x, top, W, t, o = {}) {
   const blink = e === 'n' && ((t + id.length * 777) % 4700) < 130;
   const f = guestArt(id, W, blink ? 'b' : e);
   const bob = Math.floor((t + id.length * 300) / 1300) % 2;
-  cx.drawImage(f, Math.round(x - W / 2), top + bob);
+  if (f.port) cx.drawImage(f, Math.round(x - f.ax), COUNTER_Y + 10 - f.height + bob); // 얼굴 그림은 어깨 아래가 계산대에 가린다
+  else cx.drawImage(f, Math.round(x - W / 2), top + bob);
 }
 function drawInn(t) {
   const lay = layers();
@@ -654,7 +672,8 @@ function drawDark(t) {
     const id = montage.list[montage.i];
     const a = Math.min(1, (t - montage.t0) / 600);
     cx.save(); cx.globalAlpha = a;
-    cx.drawImage(guestArt(id, 250, 's'), 320 - 125, 30);
+    const f = guestArt(id, 250, 's');
+    if (f.port) cx.drawImage(f, 320 - f.ax, 306 - f.height); else cx.drawImage(f, 320 - 125, 30);
     cx.fillStyle = 'rgba(10,8,16,0.85)'; cx.fillRect(0, 300, SW, 60);
     cx.restore();
   }
