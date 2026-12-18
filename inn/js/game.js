@@ -34,7 +34,7 @@ const PORT_K = 1.12; // W=250(계산대 앞)일 때 그림 배율
 function portArt(id, W, e) {
   const P = typeof PORTRAITS !== 'undefined' && PORTRAITS[id];
   if (!P || !PORT.complete || !PORT.naturalWidth) return null;
-  const r = P[e] || P.n, k = W / 250 * PORT_K;
+  const r = P[e] || P.n, k = W / 250 * (e === 'body' ? 1 : PORT_K);
   const c = document.createElement('canvas'); c.width = Math.round(r[2] * k); c.height = Math.round(r[3] * k);
   const g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   g.drawImage(PORT, r[0], r[1], r[2], r[3], 0, 0, c.width, c.height);
@@ -585,9 +585,12 @@ function passOn(id) {
 }
 function drawGuest(id, x, top, W, t, o = {}) {
   const e = o.e || 'n';
+  const bob = Math.floor((t + id.length * 300) / 1300) % 2;
+  // 깊은 인연은 계산대 앞에서 상반신 그림으로 선다(배 아래는 계산대에 가린다)
+  const body = typeof PORTRAITS !== 'undefined' && PORTRAITS[id] && PORTRAITS[id].body ? guestArt(id, W, 'body') : null;
+  if (body && body.port) { cx.drawImage(body, Math.round(x - body.ax), COUNTER_Y + 78 - body.height + bob); return; }
   const blink = e === 'n' && ((t + id.length * 777) % 4700) < 130;
   const f = guestArt(id, W, blink ? 'b' : e);
-  const bob = Math.floor((t + id.length * 300) / 1300) % 2;
   if (f.port) cx.drawImage(f, Math.round(x - f.ax), COUNTER_Y + 10 - f.height + bob); // 얼굴 그림은 어깨 아래가 계산대에 가린다
   else cx.drawImage(f, Math.round(x - W / 2), top + bob);
 }

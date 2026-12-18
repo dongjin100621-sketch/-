@@ -3,6 +3,7 @@ inn/js/portraits.js(자른 위치)로 만든다.
 사용법: python3 tools/inn_portraits.py   (그다음 python3 tools/build_pwa.py inn)
 
 - deep_faces.png: 깊은 인연 5명 × 표정 6~7개 (줄 순서: 에단, 리라, 토비, 마르타, 노아)
+- deep_bodies.png: 깊은 인연 5명의 상반신(계산대 앞에 설 때). 같은 순서. 절반 크기로 줄여 넣는다
 - heroes.png: 일반 용사 30명 (6칸 × 5줄). 게임에 나오는 10명만 쓴다.
 배경은 이미 투명하다. 가장자리의 반투명 번짐만 걷어 낸다."""
 import os, json
@@ -78,6 +79,15 @@ for r, hid in enumerate(DEEP):
         if k == 5: x1 = min(x1, 1388)  # 6번째 칸 옆에 붙은 7번째(작은 그림)는 쓰지 않는다
         im, ax = cut(img, a, (y0, y1, x0, x1))
         pieces.append((hid, e, im, ax))
+
+img, a = load('deep_bodies.png')
+bounds = [0, 446, 888, 1305, 1734, a.shape[1]]
+for k, hid in enumerate(DEEP):
+    im, ax = cut(img, a, (0, a.shape[0], bounds[k], bounds[k + 1]))
+    w, h = im.size
+    im = im.resize((round(w / 2), round(h / 2)), Image.LANCZOS)
+    arr = np.array(im); arr[..., 3] = np.where(arr[..., 3] > 128, 255, 0); im = Image.fromarray(arr)
+    pieces.append((hid, 'body', im, round(ax / 2)))
 
 img, a = load('heroes.png')
 cells = grid(a, [206, 401, 596, 797, 1004])
