@@ -46,7 +46,25 @@ function guestArt(id, W, e = 'n') {
   if (!ART.g[k]) { const pa = portArt(id, W, e); if (!pa && PORTRAITS[id] && !PORT.complete) return figure(HEROES[id].spec, W, e); ART.g[k] = pa || figure(HEROES[id].spec, W, e); }
   return ART.g[k];
 }
-function iconArt(kind, w = 40) { const k = kind + w; if (!ART.icon[k]) ART.icon[k] = itemIcon(kind, w); return ART.icon[k]; }
+/* 물건 아이콘: 그림판에 맞는 물건이 있으면 그것을, 없으면 도트로 그린다 */
+const ICON_PROP = { letters: 'envelope', pouch: 'sack', list: 'scroll', cert: 'letter', papers: 'parchment', notebook: 'book',
+  menu: 'note', cups: 'tankard', tea: 'potion_g', insignia: 'emblem', map: 'map', herb: 'herb', lunch: 'bowl', gift: 'gift',
+  prayer: 'prayerbook', drawing: 'picture', sword: 'sword', receipt: 'paper' };
+function iconArt(kind, w = 40) {
+  const k = kind + w;
+  if (!ART.icon[k]) {
+    const pn = ICON_PROP[kind];
+    if (pn && propOk()) {
+      const r = PROPS[pn], c = document.createElement('canvas'); c.width = c.height = w;
+      const f = Math.min(w / r[2], w / r[3]);
+      prop(c.getContext('2d'), pn, w / 2, w - (w - r[3] * f) / 2, f);
+      ART.icon[k] = c;
+    } else ART.icon[k] = itemIcon(kind, w);
+  }
+  return ART.icon[k];
+}
+// 가구 그림이 늦게 오면 이미 그린 배경을 다시 그린다
+PROPIMG.addEventListener('load', () => { L = null; ART.icon = {}; });
 let L = null; // 정적 층
 function layers() {
   if (L) return L;
