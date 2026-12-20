@@ -104,6 +104,8 @@
   }
   const EQ_PRESETS = {
     flat: { label: '플랫 (원음)', pts: [] },
+    flo: { label: '내 FLO 설정 (원래 값)', autoPre: true, pts: [[32, 1], [64, 1.5], [125, 2], [250, 0.5], [500, 0], [1000, 0], [2000, 2.5], [4000, -0.5], [8000, 4.5], [16000, 0.5]] },
+    floPlus: { label: '내 FLO 설정 (개선안)', autoPre: true, pts: [[32, 1], [64, 1.5], [125, 2], [250, 0.5], [500, 0], [1000, 0], [2000, 2], [4000, -1], [8000, 3], [16000, 1.5]] },
     bass: { label: '저음 강조', pts: [[20, 6], [60, 6], [150, 3], [400, 0]] },
     treble: { label: '고음 강조', pts: [[2000, 0], [5000, 3], [10000, 6], [20000, 6]] },
     vocal: { label: '보컬 선명', pts: [[80, -3], [250, -1], [1000, 2], [3000, 4], [5000, 2], [10000, -1]] },
@@ -891,7 +893,7 @@
           const c = E.custom.find(x => 'c:' + x.id === id);
           if (!c) return;
           E.gains = c.gains.slice(); E.pre = c.pre || 0;
-        } else if (EQ_PRESETS[id]) { E.gains = shape(EQ_PRESETS[id].pts); E.pre = 0; }
+        } else if (EQ_PRESETS[id]) { E.gains = shape(EQ_PRESETS[id].pts); E.pre = EQ_PRESETS[id].autoPre ? A.clamp(-Math.ceil(eqPeak() * 2) / 2, -EQ_RANGE, 0) : 0; }
         else return;
         E.preset = id;
         applyEq(); syncAll(); persistEq();
