@@ -1468,3 +1468,5 @@ html.night-on .toast-act { color: #D97757; }
   .night.ctl .night-clock { font-size: 64px; }
   .night-ctl { gap: 10px; padding: 16px; }
 }
+
+#sp-rows.dim { opacity: .55; }

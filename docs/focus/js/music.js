@@ -104,6 +104,8 @@
   }
   const EQ_PRESETS = {
     flat: { label: '플랫 (원음)', pts: [] },
+    flo: { label: '내 FLO 설정 (원래 값)', autoPre: true, pts: [[32, 1], [64, 1.5], [125, 2], [250, 0.5], [500, 0], [1000, 0], [2000, 2.5], [4000, -0.5], [8000, 4.5], [16000, 0.5]] },
+    floPlus: { label: '내 FLO 설정 (개선안)', autoPre: true, pts: [[32, 1], [64, 1.5], [125, 2], [250, 0.5], [500, 0], [1000, 0], [2000, 2], [4000, -1], [8000, 3], [16000, 1.5]] },
     bass: { label: '저음 강조', pts: [[20, 6], [60, 6], [150, 3], [400, 0]] },
     treble: { label: '고음 강조', pts: [[2000, 0], [5000, 3], [10000, 6], [20000, 6]] },
     vocal: { label: '보컬 선명', pts: [[80, -3], [250, -1], [1000, 2], [3000, 4], [5000, 2], [10000, -1]] },
@@ -123,6 +125,8 @@
   if (!Array.isArray(E.custom)) E.custom = [];
   E.cf = Object.assign({ on: false, amt: 0.4 }, E.cf || {});
   E.cf.amt = A.clamp(Number(E.cf.amt) || 0, 0, 1);
+  E.sp = Object.assign({ on: false, amt: 0.6, width: 0.5, room: 0.3 }, E.sp || {});
+  ['amt', 'width', 'room'].forEach(k => { E.sp[k] = A.clamp(Number(E.sp[k]) || 0, 0, 1); });
   const persistEq = A.debounce(() => { A.data.eq = E; A.save('eq'); }, 250);
 
   // 지정한 주파수에서 전체 이퀄라이저 곡선의 크기(dB). RBJ 피킹 필터 식을 그대로 쓴다.
@@ -172,6 +176,73 @@
     };
     return { in: input, out, set };
   }
+  // 3D 공간 음향: 이어폰 안에서 머릿속에 갇혀 들리는 소리를, 앞쪽 두 스피커에서 나오는 소리처럼
+  // 머리 밖으로 꺼낸다. (1) 좌우 차이를 키워 무대를 넓히고 (2) 왼쪽·오른쪽 소리를 브라우저에
+  // 내장된 머리전달함수(HRTF)로 앞쪽 왼편·오른편에 놓인 가상 스피커 위치에서 들리게 바꾸고
+  // (3) 작은 방의 짧은 울림을 살짝 더한다. 세기 0이면 원음 그대로다.
+  function makeRoomIR(c) {
+    const sr = c.sampleRate, len = Math.floor(sr * 1.1), buf = c.createBuffer(2, len, sr);
+    const pre = Math.floor(sr * 0.012), rt = 0.42;
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      let lp = 0;
+      for (let i = pre; i < len; i++) {
+        const t = (i - pre) / sr;
+        const k = 0.25 + 0.7 * Math.exp(-t * 9);          // 시간이 갈수록 고음이 더 빨리 줄어든다
+        lp += k * ((Math.random() * 2 - 1) - lp);
+        d[i] = lp * Math.pow(10, -3 * t / rt);
+      }
+      // 초기 반사음: 벽·책상에서 먼저 튕겨 오는 몇 개의 소리
+      [[0.007, 0.5], [0.011, 0.38], [0.017, 0.3], [0.023, 0.24], [0.031, 0.18], [0.043, 0.12]].forEach(([ms, g], j) => {
+        const at = Math.floor(sr * (ms + (ch ? 0.0013 * (j % 2 ? 1 : -1) : 0)));
+        if (at < len) d[at] += g * (j % 2 === ch ? 1 : 0.7);
+      });
+    }
+    return buf;
+  }
+  function buildSpatial(c) {
+    const input = c.createGain(), out = c.createGain();
+    input.channelCount = 2; input.channelCountMode = 'explicit'; input.channelInterpretation = 'speakers';
+    const dry = c.createGain(), wet = c.createGain(), room = c.createGain();
+    dry.gain.value = 1; wet.gain.value = 0; room.gain.value = 0;
+    input.connect(dry); dry.connect(out);
+    // 무대 넓이: L' = aL + bR, R' = bL + aR (a = (1+W)/2, b = (1-W)/2)
+    const sp = c.createChannelSplitter(2);
+    const ll = c.createGain(), lr = c.createGain(), rl = c.createGain(), rr = c.createGain();
+    const L = c.createGain(), R = c.createGain();
+    input.connect(sp);
+    sp.connect(ll, 0); sp.connect(lr, 0); sp.connect(rl, 1); sp.connect(rr, 1);
+    ll.connect(L); rl.connect(L); lr.connect(R); rr.connect(R);
+    const mkPanner = () => {
+      const p = c.createPanner();
+      p.panningModel = 'HRTF'; p.distanceModel = 'linear'; p.rolloffFactor = 0; p.refDistance = 1; p.maxDistance = 10;
+      return p;
+    };
+    const pL = mkPanner(), pR = mkPanner();
+    L.connect(pL); R.connect(pR); pL.connect(wet); pR.connect(wet); wet.connect(out);
+    // 방 울림
+    let conv = null;
+    try {
+      conv = c.createConvolver(); conv.normalize = true; conv.buffer = makeRoomIR(c);
+      input.connect(conv); conv.connect(room); room.connect(out);
+    } catch (e) { conv = null; }
+    const place = (p, x, z) => {
+      if (p.positionX) { p.positionX.value = x; p.positionY.value = 0.05; p.positionZ.value = z; }
+      else p.setPosition(x, 0.05, z);
+    };
+    const set = (on, amt, width, roomAmt, now) => {
+      const t = c.currentTime, tc = now ? 0.001 : 0.04, a = on ? amt : 0;
+      const W = 1 + 0.7 * width;                          // 1.0 ~ 1.7배
+      const az = (24 + 26 * width) * Math.PI / 180;      // 가상 스피커 각도 24° ~ 50°
+      place(pL, -Math.sin(az), -Math.cos(az)); place(pR, Math.sin(az), -Math.cos(az));
+      ll.gain.setTargetAtTime((1 + W) / 2, t, tc); rr.gain.setTargetAtTime((1 + W) / 2, t, tc);
+      lr.gain.setTargetAtTime((1 - W) / 2, t, tc); rl.gain.setTargetAtTime((1 - W) / 2, t, tc);
+      dry.gain.setTargetAtTime(1 - 0.85 * a, t, tc);
+      wet.gain.setTargetAtTime(0.75 * a, t, tc);         // 켜고 끌 때 음량이 비슷하도록 맞춘 값
+      room.gain.setTargetAtTime(conv ? 0.4 * a * roomAmt : 0, t, tc);
+    };
+    return { in: input, out, set };
+  }
   let eqNodes = null;
   function buildEq(c) {
     const pre = c.createGain();
@@ -184,10 +255,12 @@
     comp.threshold.value = -2; comp.knee.value = 0; comp.ratio.value = 20; comp.attack.value = 0.003; comp.release.value = 0.25;
     let last = pre;
     filters.forEach(n => { last.connect(n); last = n; });
-    last.connect(comp);
+    const sp3 = buildSpatial(c);
+    last.connect(sp3.in);
+    sp3.out.connect(comp);
     const cf = buildCrossfeed(c);
     comp.connect(cf.in);
-    eqNodes = { pre, filters, comp, cf, out: cf.out };
+    eqNodes = { pre, filters, sp3, comp, cf, out: cf.out };
     applyEq(true);
     return eqNodes;
   }
@@ -200,6 +273,7 @@
     eqNodes.comp.ratio.setTargetAtTime(E.limiter ? 20 : 1, t, tc);
     eqNodes.comp.threshold.setTargetAtTime(E.limiter ? -2 : 0, t, tc);
     eqNodes.cf.set(E.cf.on ? E.cf.amt : 0, now);
+    eqNodes.sp3.set(E.sp.on, E.sp.amt, E.sp.width, E.sp.room, now);
   }
 
   function ensureGraph() {
@@ -789,6 +863,28 @@
             <input type="range" id="cf-amt" min="0" max="100" value="${Math.round(E.cf.amt * 100)}" aria-label="헤드폰 모드 세기">
             <span class="eq-cfv" id="cf-val">${Math.round(E.cf.amt * 100)}%</span>
           </div>
+          <div class="eq-prow">
+            <div class="grow"><b>3D 공간 음향</b><p>소리를 머릿속이 아니라 앞쪽 스피커에서 나오는 것처럼 머리 밖으로 꺼내요. 무대가 넓어지고 오래 들어도 덜 답답해요.</p></div>
+            <button type="button" class="switch" role="switch" id="sp-on" aria-checked="${E.sp.on}" aria-label="3D 공간 음향"></button>
+          </div>
+          <div id="sp-rows">
+            <div class="eq-prow">
+              <label for="sp-amt" class="grow"><b>세기</b></label>
+              <input type="range" id="sp-amt" data-sp="amt" min="0" max="100" value="${Math.round(E.sp.amt * 100)}" aria-label="3D 공간 음향 세기">
+              <span class="eq-cfv" id="sp-amt-v">${Math.round(E.sp.amt * 100)}%</span>
+            </div>
+            <div class="eq-prow">
+              <label for="sp-width" class="grow"><b>무대 넓이</b></label>
+              <input type="range" id="sp-width" data-sp="width" min="0" max="100" value="${Math.round(E.sp.width * 100)}" aria-label="3D 공간 음향 무대 넓이">
+              <span class="eq-cfv" id="sp-width-v">${Math.round(E.sp.width * 100)}%</span>
+            </div>
+            <div class="eq-prow">
+              <label for="sp-room" class="grow"><b>방 울림</b></label>
+              <input type="range" id="sp-room" data-sp="room" min="0" max="100" value="${Math.round(E.sp.room * 100)}" aria-label="3D 공간 음향 방 울림">
+              <span class="eq-cfv" id="sp-room-v">${Math.round(E.sp.room * 100)}%</span>
+            </div>
+          </div>
+          <p class="faint eq-hint">3D 공간 음향을 켜면 헤드폰 모드는 꺼 두는 게 좋아요. 둘 다 좌우를 섞는 효과라 겹치면 소리가 가운데로 몰려요.</p>
           <div class="eq-prow" id="sink-row" hidden>
             <div class="grow"><b>출력 장치</b><p id="sink-name">기기 기본 출력으로 나와요</p></div>
             <button type="button" class="btn sm" data-eq="sink">장치 고르기</button>
@@ -866,6 +962,8 @@
         eqBox.classList.toggle('off', !E.on);
         eqBox.querySelector('#cf-on').setAttribute('aria-checked', E.cf.on);
         eqBox.querySelector('#cf-row').classList.toggle('dim', !E.cf.on);
+        eqBox.querySelector('#sp-on').setAttribute('aria-checked', E.sp.on);
+        eqBox.querySelector('#sp-rows').classList.toggle('dim', !E.sp.on);
         drawPresetSelect();
         drawCurve();
       }
@@ -891,7 +989,7 @@
           const c = E.custom.find(x => 'c:' + x.id === id);
           if (!c) return;
           E.gains = c.gains.slice(); E.pre = c.pre || 0;
-        } else if (EQ_PRESETS[id]) { E.gains = shape(EQ_PRESETS[id].pts); E.pre = 0; }
+        } else if (EQ_PRESETS[id]) { E.gains = shape(EQ_PRESETS[id].pts); E.pre = EQ_PRESETS[id].autoPre ? A.clamp(-Math.ceil(eqPeak() * 2) / 2, -EQ_RANGE, 0) : 0; }
         else return;
         E.preset = id;
         applyEq(); syncAll(); persistEq();
@@ -944,7 +1042,7 @@
       eqBox.addEventListener('click', async e => {
         const sw = e.target.closest('.switch');
         if (sw) {
-          if (sw.id === 'eq-on') E.on = !E.on; else if (sw.id === 'eq-lim') E.limiter = !E.limiter; else if (sw.id === 'cf-on') E.cf.on = !E.cf.on; else return;
+          if (sw.id === 'eq-on') E.on = !E.on; else if (sw.id === 'eq-lim') E.limiter = !E.limiter; else if (sw.id === 'cf-on') E.cf.on = !E.cf.on; else if (sw.id === 'sp-on') E.sp.on = !E.sp.on; else return;
           applyEq(); syncAll(); persistEq();
           return;
         }
@@ -999,6 +1097,14 @@
       });
       eqBox.addEventListener('change', e => { if (e.target.id === 'eq-preset') loadPreset(e.target.value); });
       eqBox.addEventListener('input', e => {
+        const k = e.target.dataset && e.target.dataset.sp;
+        if (k) {
+          E.sp[k] = Number(e.target.value) / 100;
+          eqBox.querySelector(`#sp-${k}-v`).textContent = `${e.target.value}%`;
+          if (!E.sp.on) { E.sp.on = true; syncAll(); }
+          applyEq(); persistEq();
+          return;
+        }
         if (e.target.id !== 'cf-amt') return;
         E.cf.amt = Number(e.target.value) / 100;
         eqBox.querySelector('#cf-val').textContent = `${e.target.value}%`;
