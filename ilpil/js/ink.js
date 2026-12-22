@@ -30,10 +30,14 @@ float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0., 1.)
 vec3 air(vec3 d) { float s = max(dot(d, uSun), 0.); return mix(uPaper, uGlow, (pow(s, 3.) * .48 + pow(s, 12.) * .56) * (1. - uNight)); }
 vec3 mist(vec3 c, vec3 p, float d) {
   vec3 v = (p - cameraPosition) / max(d, .01); v.y = max(v.y, 0.); float x = d * uFog, far = 1. - exp(-x * x), g = dot(c, vec3(.3, .55, .15));
+  c = mix(c, mix(vec3(g), uHaze * g * 1.15, .55), (1. - exp(-max(d - 25., 0.) / 420.)) * .30);
   c = mix(c, uHaze * (.35 + .9 * g), (1. - exp(-x * 2.5)) * .80);
   return mix(c, air(v), far);
 }`;
 /* 해 그림자: 가까운 곳(나무·집까지)과 먼 산, 두 장의 그림자 지도에서 찾는다 */
+/* 풀의 군락. x 키와 빽빽함(0 낮게 깔림 ~ 1 우거짐), y 빛깔(0 짙은 초록 ~ 1 밀짚). 땅(terrain.js)과 풀잎(meadow.js)이 같은 값을 읽는다 */
+export const TURF = `
+vec2 turf(vec2 w) { float a = texture2D(uInk, w / 47. + .13).b, b = texture2D(uInk, w.yx / 15. + .61).b, c = texture2D(uInk, w / 170.).b, d = texture2D(uInk, w / 41. + .3).b; return vec2(ss(.37, .62, a * .55 + b * .45), clamp((c - .485) * 2.6 + (d - .485) * 1.5 + .46, 0., 1.)); }`;
 export const SHADE = `
 uniform sampler2D uS0, uS1; uniform mat4 uM0, uM1; uniform float uSh;
 float tapS(sampler2D t, vec3 q, float r) { vec2 x = q.xy * 2048. / r - .5, f = fract(x), b = (floor(x) + .5) * r / 2048.; float e = r / 2048.; f = f * f * (3. - 2. * f); return mix(mix(step(q.z, texture2D(t, b).r), step(q.z, texture2D(t, b + vec2(e, 0.)).r), f.x), mix(step(q.z, texture2D(t, b + vec2(0., e)).r), step(q.z, texture2D(t, b + e).r), f.x), f.y); }

@@ -42,12 +42,13 @@ const CORE = (() => { const g = new THREE.IcosahedronGeometry(1, 1), P = g.attri
 const curve = (a, b, bend, n = 4) => Array.from({ length: n + 1 }, (_, i) => a.clone().lerp(b, i / n).add(bend.clone().multiplyScalar(Math.sin(i / n * Math.PI))));
 /* 전나무·삼나무: 곧은 줄기에서 부채꼴 잎 단이 층층이 뻗는다. 단과 단 사이로 줄기와 가지가 보인다. 한 단은 위아래 두 겹 */
 function conifer(seed, w, lay, start, per, droop, pw = .85) {
-  const T = new Tree(seed); T.limb([V(0, -.02, 0), V(0, .05, 0), V(.004, .5, .002), V(0, .97, 0)], .021, .003, 7); const step = (.97 - start) / lay;
-  for (let i = 0; i < lay; i++) { const t = i / (lay - 1), y0 = lerp(start, .935, 1 - (1 - t) ** 1.42) + (i && t < .9 ? T.r(-.16, .16) * step * (1.3 - t) : 0), L = w * (1 - t) ** pw * T.r(.92, 1.06) + .034, n = t > .82 ? 5 : t > .5 ? per - 2 : per, off = T.r(0, 6), hh = Math.min(step * 1.42 * (1 - t) ** .42 + .012, L * .8);
-    for (let u = 0; u < 2; u++) for (let j = 0; j < n; j++) { const a = off + (j + u * .5) / n * 6.2832 + T.r(-.10, .10), d = V(Math.cos(a), 0, Math.sin(a)), l = L * T.r(.84, 1.10) * (u ? .84 : 1), dr = droop * T.r(.8, 1.2) * (u ? 1.35 : 1), o = V(0, y0 + hh * .42 - u * hh * .20, 0), m = V(d.x * l * .52, y0 + hh * .22 - l * dr * .26 - u * hh * .24, d.z * l * .52), e = V(d.x * l, y0 - l * dr * .86 - u * hh * .26, d.z * l);
+  const T = new Tree(seed); T.limb([V(0, -.02, 0), V(0, .05, 0), V(.004, .5, .002), V(0, .97, 0)], .025, .003, 7); const step = (.97 - start) / lay;
+  for (let i = 0; i < lay; i++) { const t = i / (lay - 1), y0 = lerp(start, .935, 1 - (1 - t) ** 1.42) + (i && t < .9 ? T.r(-.16, .16) * step * (1.3 - t) : 0), L = w * (1 - t) ** pw * T.r(.72, 1.14) + .030, n = t > .82 ? 5 : t > .5 ? per - 2 : per, off = T.r(0, 6), hh = Math.min(step * .92 * (1 - t) ** .42 + .010, L * .55);
+    for (let u = 0; u < 2; u++) for (let j = 0; j < n; j++) { const a = off + (j + u * .5) / n * 6.2832 + T.r(-.10, .10), d = V(Math.cos(a), 0, Math.sin(a)), l = L * T.r(.62, 1.16) * (u ? .80 : 1), dr = droop * T.r(.8, 1.2) * (u ? 1.35 : 1), o = V(0, y0 + hh * .42 - u * hh * .20, 0), m = V(d.x * l * .52, y0 + hh * .22 - l * dr * .26 - u * hh * .24, d.z * l * .52), e = V(d.x * l, y0 - l * dr * .86 - u * hh * .26, d.z * l);
+      if (T.R() < .13 * (1 - t)) { if (t < .7) T.limb([V(0, y0, 0), V(d.x * l * .7, y0 - l * dr * .2, d.z * l * .7)], .006, .002, 3); continue; }
       if (!u && t < .8 && j % 2 === 0) T.limb([V(0, y0 - hh * .05, 0), V(d.x * l * .55, y0 - l * dr * .42, d.z * l * .55)], .0055 * (1.25 - t), .002, 3);
       const c = V(0, y0 - hh * .4, 0), nf = (p) => { const q = p.clone().sub(c); return V(q.x / l, .30 + .42 * (1 - Math.hypot(q.x, q.z) / l) - u * .42, q.z / l).normalize(); }; T.spray(o, m, e, V(-d.z, 0, d.x).multiplyScalar(l * Math.tan(Math.PI / n) * 1.10), 1, nf, u ? .74 : 1); } }
-  T.puff(V(0, .955, 0), .018, .045, 0, 0, 0, V(0, .9, 0)); return T.geo();
+  T.puff(V(0, .955, 0), .010, .036, 0, 0, 0, V(0, .9, 0)); return T.geo();
 }
 /* 소나무: 굽은 줄기, 옆으로 뻗은 가지 끝마다 납작한 솔잎 층 */
 function pine(seed) {
@@ -58,7 +59,7 @@ function pine(seed) {
 /* 넓은잎나무: 갈라져 오르는 굵은 가지와 둥근 잎 뭉치 여러 덩이 */
 function broad(seed, { cy, rx, ry, n, s, fork, k = 0, card = 15, r = .030, low = 0 }) {
   const T = new Tree(seed), C = V(0, cy, 0), f = V(T.r(-.02, .02), fork, T.r(-.02, .02)); T.limb([V(0, -.02, 0), V(0, .03, 0), V(T.r(-.012, .012), fork * .55, 0), f], r, r * .62, 7);
-  for (let i = 0; i < n; i++) { const y = 1 - 2 * (i + .5) / n, a = i * 2.39996 + T.r(-.35, .35), h = Math.sqrt(1 - y * y), q = T.r(.62, .92), c = V(Math.cos(a) * h * rx * q, cy + y * ry * q + low * h, Math.sin(a) * h * rx * q), z = T.r(.34, .54); if (y > -.75) T.limb(curve(f, c, V(Math.cos(a) * .02, .015, Math.sin(a) * .02), 3), r * .42, r * .10, 4); T.puff(c, rx * z * 1.08, ry * z * .84, card, s, k, C, .30); }
+  for (let i = 0; i < n; i++) { const y = 1 - 2 * (i + .5) / n, a = i * 2.39996 + T.r(-.35, .35), h = Math.sqrt(1 - y * y), q = T.r(.70, 1.0), c = V(Math.cos(a) * h * rx * q, cy + y * ry * q + low * h, Math.sin(a) * h * rx * q), z = T.r(.29, .48); if (y > -.75) T.limb(curve(f, c, V(Math.cos(a) * .02, .015, Math.sin(a) * .02), 3), r * .50, r * .13, 4); T.puff(c, rx * z * 1.08, ry * z * .84, card, s, k, C, .30); }
   return { T, C };
 }
 const willow = () => { const { T, C } = broad(41, { cy: .72, rx: .36, ry: .22, n: 9, s: .075, fork: .36, card: 9 }); for (let i = 0; i < 74; i++) { const a = i * 2.39996, q = Math.sqrt((i + .5) / 74) * .40, l = T.r(.12, .24) * (.7 + q), y = .80 - q * q * .8, d = V(Math.cos(a), 0, Math.sin(a)), c = V(d.x * q, Math.max(l + .05, y - l), d.z * q), sd = V(-d.z, 0, d.x).multiplyScalar(.075); T.card(c, sd, V(d.x * -.02, l, d.z * -.02), 3, (p) => d.clone().multiplyScalar(.9).add(V(0, .25 + (p.y - .5), 0)).normalize(), [.9, .9]); } void C; return T.geo(); };
@@ -67,12 +68,13 @@ const palm = () => { const T = new Tree(47), S = Array.from({ length: 7 }, (_, i
 const shrub = () => { const T = new Tree(53), C = V(0, .30, 0); for (let i = 0; i < 6; i++) { const a = i * 1.047 + T.r(-.2, .2), q = i ? .22 : 0, c = V(Math.cos(a) * q, i ? T.r(.30, .46) : .60, Math.sin(a) * q); T.limb([V(Math.cos(a) * .03, -.03, Math.sin(a) * .03), c], .014, .005, 4); T.puff(c, .24, .24, 12, .105, 0, C, .4); } return T.geo(); };
 /* 종류 번호(leaf.js의 칸 번호와 같다) → 모형, 잎의 제 빛깔 */
 const GOLD = new THREE.Vector4(.98, .76, .30, 1), PINK = new THREE.Vector4(1.02, .80, .80, 1), NONE = new THREE.Vector4(1, 1, 1, 0);
-const SPEC = { 0: [() => pine(31)], 1: [() => broad(33, { cy: .63, rx: .36, ry: .31, n: 11, s: .092, fork: .34 }).T.geo()], 2: [bamboo], 3: [() => conifer(35, .245, 9, .16, 9, .42)], 4: [willow], 5: [() => broad(37, { cy: .62, rx: .27, ry: .32, n: 10, s: .078, fork: .36, r: .020 }).T.geo(), GOLD], 6: [() => broad(39, { cy: .55, rx: .12, ry: .43, n: 12, s: .062, fork: .16, r: .018, card: 10 }).T.geo()], 7: [shrub], 10: [palm], 14: [() => broad(45, { cy: .66, rx: .38, ry: .26, n: 11, s: .085, fork: .30 }).T.geo(), PINK], 16: [() => conifer(49, .150, 12, .15, 7, .36, .66)], 17: [() => broad(51, { cy: .62, rx: .46, ry: .27, n: 14, s: .10, fork: .28, r: .038 }).T.geo()], 18: [() => conifer(57, .21, 10, .15, 8, .60)] };
+const SPEC = { 0: [() => pine(31)], 1: [() => broad(33, { cy: .63, rx: .36, ry: .31, n: 11, s: .092, fork: .34 }).T.geo()], 2: [bamboo], 3: [() => conifer(35, .245, 10, .22, 8, .26)], 4: [willow], 5: [() => broad(37, { cy: .62, rx: .27, ry: .32, n: 10, s: .078, fork: .36, r: .020 }).T.geo(), GOLD], 6: [() => broad(39, { cy: .55, rx: .12, ry: .43, n: 12, s: .062, fork: .16, r: .018, card: 10 }).T.geo()], 7: [shrub], 10: [palm], 14: [() => broad(45, { cy: .66, rx: .38, ry: .26, n: 11, s: .085, fork: .30 }).T.geo(), PINK], 16: [() => conifer(49, .150, 13, .24, 6, .24, .66)], 17: [() => broad(51, { cy: .62, rx: .46, ry: .27, n: 14, s: .10, fork: .28, r: .038 }).T.geo()], 18: [() => conifer(57, .21, 10, .20, 8, .40)] };
 export const is3D = (k) => k in SPEC;
 const VS = `attribute vec3 aN; attribute vec2 aU, aD; attribute vec4 aC, aI, aS; varying vec2 vU; varying vec3 vP, vN, vL; varying vec4 vC; varying float vD, vS, vT; ${MIST}
 ${SHADE}
 uniform float uT3, uKind; uniform vec3 uHero;
 float h1(vec2 p) { return fract(sin(dot(floor(p * 4.), vec2(12.9898, 78.233))) * 43758.5453); }
+#define LEAN (vec3(cos(rnd * 57.), 0., sin(rnd * 57.)) * h1(aD + 9.1) * .11 * h * aS.y)
 void main() { vU = aU; vC = aC; vN = aN; vT = 1.;
 #ifdef BAKE
 vP = position; vD = 0.; vS = 1.; vL = vec3(1.); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
@@ -82,10 +84,13 @@ if (distance(aI.xz, uHero.xz) > uT3
 || distance(aI.xz, cameraPosition.xz) > 16. + aS.x * .5
 #endif
 ) { gl_Position = vec4(2., 2., 2., 1.); return; }
-vec2 wo = aI.xz + uOff; float rnd = h1(aD), a = h1(aD + 5.3) * 6.2832, ca = cos(a), sa = sin(a), h = max(position.y, 0.); mat2 M = mat2(ca, sa, -sa, ca); vec3 p = position; p.xz = M * p.xz; vN.xz = M * vN.xz;
+vec2 wo = aI.xz + uOff; float rnd = h1(aD), a = h1(aD + 5.3) * 6.2832, ca = cos(a), sa = sin(a), h = max(position.y, 0.); mat2 M = mat2(ca, sa, -sa, ca); vec3 p = position;
+/* 같은 모형도 그루마다 다르게: 우듬지의 배부른 데와 쏠린 쪽이 다르고, 잎가지 몇은 비어 줄기와 가지가 드러난다 */
+float cf = step(uKind, .7), q1 = h1(aD + 2.7), q2 = h1(aD + 8.9); if (aC.x > .5 && aC.z > .35 && fract(aC.w * 7.31 + rnd * 3.7) < mix(.17, .15, cf)) { gl_Position = vec4(2., 2., 2., 1.); return; }
+p.xz *= 1. + mix(.20, .10, cf) * sin(h * mix(5., 9., q1) + q2 * 6.283) * ss(.15, .45, h); p.xz += vec2(cos(q2 * 40.), sin(q2 * 40.)) * mix(.075, .018, cf) * sin(max(h - .12, 0.) * mix(3., 5.5, q1)); p.xz = M * p.xz; vN.xz = M * vN.xz;
 /* 바람: leaf.js와 같은 돌풍에 줄기가 휘고, 잎 뭉치마다 따로 살랑인다 */
 float gust = texture2D(uInk, wo / 190. + uTime * vec2(-.017, .006)).b - .40, ph = rnd * 6.283, wv = sin(uTime * (1.2 + rnd * .5) + ph + wo.x * .06) * .5 + sin(uTime * 2.9 + ph * 3. + h * 2.) * .18, sway = (gust * 1.5 + wv * (.35 + gust)) * .11 * h * h * aS.w;
-vec3 w = aI.xyz + vec3(p.x * aS.x, (p.y - .04) * aS.y, p.z * aS.x) + vec3(.9, -.12, .42) * sway * aS.y; w += vN * sin(uTime * (2.3 + aC.w * 2.2) + aC.w * 31. + dot(w, vec3(.9, .7, .8))) * aC.x * aC.z * (.022 + .05 * max(gust, 0.));
+vec3 w = aI.xyz + vec3(p.x * aS.x, (p.y - .04) * aS.y, p.z * aS.x) + LEAN * mix(1., .35, cf) + vec3(.9, -.12, .42) * sway * aS.y; w += vN * sin(uTime * (2.3 + aC.w * 2.2) + aC.w * 31. + dot(w, vec3(.9, .7, .8))) * aC.x * aC.z * (.022 + .05 * max(gust, 0.));
 float k = clamp((texture2D(uInk, wo / 420.).b - .485) * 2.6 + .42 + (rnd - .5) * .55, 0., 1.) * uKind; vL = k < .55 ? mix(vec3(.21, .37, .36), vec3(.33, .45, .29), k / .55) : mix(vec3(.33, .45, .29), vec3(.54, .58, .31), (k - .55) / .45); vT = aS.z;
 vS = shade(aI.xyz + vec3(0., h * aS.y, 0.) + uSun * aS.x * .5, vec3(0., 1., 0.)); vP = w; vD = distance(w, cameraPosition); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
 #endif
@@ -94,7 +99,7 @@ const FS = `precision highp float; uniform sampler2D uLeaf; uniform vec4 uTint; 
 void main() { vec3 c; float lm0 = .4, a = 1., lf = step(.5, vC.x);
 if (lf > .5) { vec4 t = texture2D(uLeaf, vU); a = t.a; c = t.rgb / max(a, .01); float lm = dot(c, vec3(.3, .55, .15)); lm0 = lm; lf = ss(.02, .10, c.g - max(c.r * .96, c.b)); c = mix(c, uTint.rgb * (lm * 1.05 + .30), uTint.w * lf);
 #ifndef BAKE
-c = mix(c, vL * lm * 1.80, lf * .78 * (1. - uTint.w)) * vT;
+c = mix(c, vL * lm * 1.80, lf * .78 * (1. - uTint.w)) * vT; { float g = dot(c, vec3(.3, .55, .15)); c = mix(c, vec3(g) * vec3(.98, 1.02, .96), .22 * lf); }
 #endif
 } else { float b = texture2D(uInk, vec2(vU.x * 1.0, vU.y * 1.6)).r, b2 = texture2D(uInk, vec2(vU.x * 2., vU.y * 5.)).b; c = mix(vec3(.38, .34, .30), vec3(.20, .18, .17), ss(.15, .6, b)) * (.72 + .56 * b2); }
 #ifdef BAKE
@@ -109,7 +114,7 @@ if (f <= .995 || a < mix(.46, .24, ss(12., 70., vD))) discard;
 #endif
 /* 두 단으로 끊은 그늘: 하늘을 보는 쪽은 밝고 아래는 차분하다 */
 vec3 V = normalize(vP - cameraPosition), n = normalize(vN); float d = dot(n, uSun), l = (.10 + .46 * ss(-.12, .02, d) + .44 * ss(.36, .50, d)) * mix(.34, 1., vS), up = n.y * .5 + .5; l *= .55 + .45 * vC.y;
-float lt = (lm0 - .40) * .55 * lf, t1 = ss(.40, .45, up * .62 + l * .30 + vC.y * .10 + lt), t2 = ss(.70, .76, up * .62 + l * .34 + vC.y * .06 + lt); c = mix(mix(c, c * vec3(.50, .62, .72), lf), mix(c, c * vec3(1.02, 1.06, .96), lf), t1); c = mix(c, c * vec3(1.26, 1.30, 1.04) + vec3(.012, .030, .016) * lf, t2 * lf); c *= mix(.86, 1.08, ss(.25, .75, up)) * (.66 + .34 * vC.y); vec3 o = c * (uAmb + uSunC * (.42 + .58 * l));
+float lt = (lm0 - .40) * .55 * lf, t1 = ss(.40, .45, up * .62 + l * .30 + vC.y * .10 + lt), t2 = ss(.70, .76, up * .62 + l * .34 + vC.y * .06 + lt); c = mix(mix(c, c * vec3(.46, .57, .69), lf), mix(c, c * vec3(1.02, 1.06, .96), lf), t1); c = mix(c, c * vec3(1.26, 1.30, 1.04) + vec3(.012, .030, .016) * lf, t2 * lf); c *= mix(.86, 1.08, ss(.25, .75, up)) * (.66 + .34 * vC.y); vec3 o = c * (uAmb + uSunC * (.42 + .58 * l));
 float s = max(dot(V, uSun), 0.); o += c * vec3(1.30, 1.20, .68) * uGlow * (pow(s, 3.) * .55 + pow(s, 14.) * .8) * (.25 + .85 * lf * vC.y) * mix(.25, 1., vS) * lf * (1. - uNight); float rim = ss(.62, .95, 1. - abs(dot(V, n))) * ss(-.25, .5, dot(V, uSun)); o += c * vec3(1.25, 1.05, .52) * uSunC * rim * .55 * lf * mix(.2, 1., vS) * (1. - uNight); o = mist(o, vP, vD);
 #ifdef SOFT
 gl_FragColor = vec4(o, A);

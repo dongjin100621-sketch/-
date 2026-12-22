@@ -75,6 +75,9 @@ float gust = texture2D(uInk, wo / 190. + uTime * vec2(-.017, .006)).b - .40, ph 
 sway *= 2.4;
 #endif
 float x = position.x * fl; vec3 w = o + vec3(r.x, 0., r.y) * x * aS.x + vec3(.9, -.12, .42) * sway * aS.y;
+#ifndef GRASS
+w += vec3(cos(rnd * 57.), 0., sin(rnd * 57.)) * h1(id + 9.1) * .11 * h * aS.y * (s == 3. || s == 16. || s == 18. || s == 0. ? .35 : 1.);
+#endif
 #ifdef GRASS
 float gk = 1. - ss(uGR * .62, uGR, distance(o.xz, uHero.xz)); w = mix(o, w, gk); w.y += (h * aS.y - .04 * aS.y) * gk;
 #else
@@ -108,7 +111,7 @@ if (nr > .0) { float j = texture2D(uInk, vU * 7. + uTime * vec2(.031, .023)).b -
 /* 눈앞의 갈대와 덤불은 가장자리부터 가늘어지며 사라진다. 테두리 선도 함께 옅어진다 */
 fd = ss(.8, 3.2, vD); if (t.a < mix(1.01, .3, fd)) discard;
 #endif
-vec3 c = t.rgb / max(t.a, .01); float lf = ss(.02, .10, c.g - max(c.r * .96, c.b)); if (vE > .0 && lf < .3 && c.r < .45) discard; float lm = dot(c, vec3(.3, .55, .15)); c = mix(c, vL * lm * 1.80, lf * .78) * vT;
+vec3 c = t.rgb / max(t.a, .01); float lf = ss(.02, .10, c.g - max(c.r * .96, c.b)); if (vE > .0 && lf < .3 && c.r < .45) discard; float lm = dot(c, vec3(.3, .55, .15)); c = mix(c, vL * lm * 1.80, lf * .78) * vT; { float g = dot(c, vec3(.3, .55, .15)); c = mix(c, vec3(g) * vec3(.98, 1.02, .96), .22 * lf); }
 vec3 V = normalize(vP - cameraPosition), n = normalize(vN); float d = dot(n, uSun), l = clamp(.42 + d * .52, 0., 1.); l *= mix(.30, 1., vS); l *= .72 + .28 * ss(.0, .45, vH);
 c = mix(c * mix(vec3(.48, .52, .74), vec3(.68, .82, .86), lf), c * mix(vec3(1.14, 1.09, .93), vec3(1.42, 1.46, 1.16), lf), l); vec3 o = c * (uAmb + uSunC * (.42 + .58 * l));
 /* 역광: 얇은 잎과 우듬지의 가장자리로 햇빛이 비쳐 나온다 */
