@@ -42,7 +42,7 @@ export function tile(z, x, y, p = z) {
       const lat = vLat((y + .5) / 2 ** z), lon = uLon((x + .5) / 2 ** z), m = C * Math.cos(lat * Math.PI / 180) / 2 ** z / N, wp = hook.water ? hook.water(z, x, y).catch(() => null) : null;
       const R = await Promise.all([-1, 0, 1].flatMap((b) => [-1, 0, 1].map((a) => (a || b ? raw(z, x + a, y + b).catch(() => null) : raw(z, x, y))))), h = new Float32Array(W * W);
       for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const a = i - PAD, b = j - PAD, ta = a < 0 ? 0 : a >= N ? 2 : 1, tb = b < 0 ? 0 : b >= N ? 2 : 1, q = R[tb * 3 + ta]; h[j * W + i] = q ? q[(b + N) % N * N + (a + N) % N] : R[4][Math.max(0, Math.min(N - 1, b)) * N + Math.max(0, Math.min(N - 1, a))]; }
-      if (lat > 23 && lat < 26.4 && lon > 104 && lon < 112) karst(h, m); const L = await wp; if (L) { peaks(h, L, m); level(h, L, m); }
+      if (lat > 23 && lat < 26.4 && lon > 104 && lon < 112) karst(h, m); cliffs(h, m, z, x, y); const L = await wp; if (L) { peaks(h, L, m); level(h, L, m); }
       const o = new Float32Array(N * N); for (let j = 0; j < N; j++) o.set(h.subarray((j + PAD) * W + PAD, (j + PAD) * W + PAD + N), j * N); t.nm = relief(h, W, PAD, m); t.h = o;
     }, () => { t.dead = true; setTimeout(() => dem.delete(k), 8000); });
   }
@@ -57,6 +57,17 @@ function karst(h, m) {
   const R = Math.min(5, Math.max(2, Math.round(150 / m))), lo = avg(slide(h, R, Math.min), R), hi = avg(slide(h, R, Math.max), R);
   for (let o = 0; o < h.length; o++) { const d = hi[o] - lo[o]; if (d < 50) continue; const w = Math.min(1, (d - 50) / 70) * .85, q = Math.min(1, Math.max(0, (h[o] - lo[o]) / d)), t = Math.min(1, Math.max(0, (q - .16) / .36)), n = lo[o] + d * (t * t * (3 - 2 * t) * .5 + q * q * .5); if (h[o] > lo[o] && h[o] < hi[o]) h[o] += (n - h[o]) * w; }
 }
+/* 산비탈을 턱과 벼랑으로 깎는다. 자료는 30미터 간격이라 벼랑이 둥글게 뭉개져 있다. 자리를 비틀어(도메인 워핑) 켜가 등고선처럼 가지런하지 않게 하고,
+   높이는 본디에서 켜 두께의 3분의 1 안에서만 달라진다. 모래벌과 평지는 그대로 둔다 */
+function cliffs(h, m, z, x, y) {
+  const n = 2 ** z, k = 2 ** (16 - z), a = avg(h, 1), c = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => smooth(.03, .16, climate(vLat((y + j) / n), uLon((x + i) / n))[0]));
+  const T = hook.calm.map(([a, b]) => [a * n - x, b * n - y]).filter(([a, b]) => a > -.2 && b > -.2 && a < 1.2 && b < 1.2); /* 명승 둘레는 발 디딜 자리와 건물이 어긋나지 않게 본디 땅으로 둔다 */
+  for (let j = 1; j < W - 1; j++) for (let i = 1; i < W - 1; i++) {
+    const o = j * W + i, s = Math.hypot(a[o + 1] - a[o - 1], a[o + W] - a[o - W]) / (2 * m); if (s < .2) continue; const X = (x * N + i - PAD) * k, Y = (y * N + j - PAD) * k, p = noise(X / 640, Y / 640), q = noise(X / 640 + 40, Y / 640), r = noise((X + p * 700) / 270, (Y + q * 700) / 270);
+    const u = (i - PAD) / N, v = (j - PAD) / N, w = smooth(.2, .55, s) * smooth(.26, .62, r * .6 + q * .5) * lerp(lerp(c[0], c[1], u), lerp(c[2], c[3], u), v); if (w < .01) continue;
+    let e = 1; for (const [a, b] of T) e = Math.min(e, smooth(170, 420, Math.hypot(u - a, v - b) * N * m)); if (e < .01) continue; const st = 58 + 96 * p * p, t = h[o] / st + (r - .5) * 2.4 + q * 1.6, f = t - Math.floor(t); h[o] += (smooth(.58, .98, f) - f + .28) * st * w * e;
+  }
+}
 /* 바늘 같은 봉우리는 위성 레이더 자료에서 뭉개져 낮게 나온다(화산은 150미터쯤). 지도에 적힌 봉우리 높이가 더 높으면 그만큼 뾰족하게 올린다 */
 function peaks(h, L, m) {
   const done = [], R = Math.min(PAD - 4, Math.max(3, Math.round(260 / m))); for (const f of (L.mountain_peak || []).map((f) => ({ x: Math.round(f.rings[0][0] * N + PAD), y: Math.round(f.rings[0][1] * N + PAD), e: parseFloat(f.p.ele) })).filter((f) => f.e > 100 && f.x >= 0 && f.y >= 0 && f.x < W && f.y < W).sort((a, b) => b.e - a.e)) {
@@ -65,7 +76,7 @@ function peaks(h, L, m) {
   }
 }
 /* 강과 호수 자리의 땅을 둘레의 가장 낮은 높이로 고른다. 고도 자료와 지도의 강이 조금 어긋나 물이 비탈을 타고 오르는 것을 막는다 */
-export const hook = { water: null };
+export const hook = { water: null, calm: [] };
 function level(h, L, m) {
   wx.fillStyle = '#000'; wx.fillRect(0, 0, W, W); wx.fillStyle = wx.strokeStyle = '#f00'; wx.lineJoin = wx.lineCap = 'round'; let any = 0;
   const path = (f) => { wx.beginPath(); for (const r of f.rings) for (let i = 0; i < r.length; i += 2) i ? wx.lineTo(r[i] * N + PAD, r[i + 1] * N + PAD) : wx.moveTo(r[0] * N + PAD, r[1] * N + PAD); };

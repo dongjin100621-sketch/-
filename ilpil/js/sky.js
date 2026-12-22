@@ -28,7 +28,7 @@ void main() { float el = vU.y * vU.y * 1.5708, az = vU.x * 6.28318; vec3 d = vec
 const SKY = `precision highp float; varying vec3 vV; uniform vec3 uTop, uMoonD; uniform sampler2D uCa, uCb; uniform float uCm, uWet; ${MIST}
 void main() { vec3 d = normalize(vV); float h = max(d.y, 0.), day = 1. - uNight; vec3 ai = air(d); vec3 c = mix(ai, uTop, 1. - pow(1. - ss(.0, .75, h), 2.4)); float s = dot(d, uSun), sp = max(s, 0.);
 /* 해 둘레의 빛무리 */
-c += uGlow * (pow(sp, 6.) * .20 + pow(sp, 40.) * .42 + pow(sp, 500.) * 1.4) * day;
+c += uGlow * (pow(sp, 6.) * .24 + pow(sp, 40.) * .60 + pow(sp, 300.) * 1.8) * day;
 /* 높은 새털구름: 바람결을 따라 길게 */
 vec2 q = d.xz / (h + .10); mat2 rt = mat2(.86, .5, -.5, .86); vec2 r = rt * q; float w1 = texture2D(uInk, r * vec2(.035, .13) + uTime * .0004).b, w2 = texture2D(uInk, r * vec2(.11, .52) + w1 * .22 - uTime * .0005).b, wa = texture2D(uInk, q * .021 + .3).b; float ci = ss(.40, .66, w1 * .55 + w2 * .5) * ss(.42, .60, wa) * ss(.05, .24, h) * .62; c = mix(c, mix(uTop, mix(uPaper, uGlow, .35 + .5 * sp * sp), .82) * (1. + pow(sp, 6.) * .7 * day), ci);
 /* 별과 달 */
@@ -54,19 +54,19 @@ void main() { vec2 e = (vU * 2. - 1.) * uTan; vec3 v = vec3(e, -1.); float len =
 /* 걸음 수가 적어 생긴 알갱이를 같은 깊이끼리만 문질러 없애고, 그 위에 구름 바다의 겉면 넉 장을 겹친다.
    장마다 높이와 흐르는 빠르기가 다른 여러 겹 잡음이고, 산과 닿는 자리는 깊이를 견주어 스르르 옅어진다 */
 const SMO = `precision highp float; varying vec2 vU; uniform sampler2D tV; uniform mat4 uIV; uniform vec2 uTan, uVx; uniform vec3 uTop, uSea; uniform float uSteps; ${DEP} ${MIST}
-float fbm(vec2 g, vec2 w) { vec2 q = g / 5600. + w; float a = texture2D(uInk, q).b; q = g / 2300. + w * 2.1 + a * .22; float b = texture2D(uInk, q).b; q = g.yx / 940. - w * 3.3 + b * .16; float c = texture2D(uInk, q).b, d = texture2D(uInk, g / 390. + w * 6. + c * .12).b; /* 몽글몽글: 골은 좁고 등은 둥글게 */ vec4 v = 1. - abs(vec4(a, b, c, d) - .485) * vec4(3.4, 3.6, 3.8, 4.); return a * .55 + b * .30 + v.y * .10 + v.z * .13 + v.w * .06 + .02; }
+float fbm(vec2 g, vec2 w, float fr) { vec2 q = g / 5600. + w; float a = texture2D(uInk, q).b; q = g / 2300. + w * 2.1 + a * .22; float b = texture2D(uInk, q).b; q = g.yx / 940. - w * 3.3 + b * .16; float c = texture2D(uInk, q).b, d = texture2D(uInk, g / 390. + w * 6. + c * .12).b; /* 몽글몽글: 골은 좁고 등은 둥글게 */ vec4 v = 1. - abs(vec4(a, b, c, d) - .485) * vec4(3.4, 3.6, 3.8, 4.); /* 먼 데서는 잔 덩이를 고른 값으로 눕혀 자글거리지 않게 */ v.z = mix(v.z, .72, ss(5000., 16000., fr)); v.w = mix(v.w, .70, ss(2500., 8000., fr)); return a * .55 + mix(b, .485, ss(12000., 34000., fr) * .6) * .30 + v.y * .10 + v.z * .13 + v.w * .06 + .02; }
 void main() { float w = W(vU); vec4 s = vec4(0.); float n = 0.; for (int j = -1; j <= 2; j++) for (int i = -1; i <= 2; i++) { vec2 u = vU + (vec2(float(i), float(j)) - .5) * uVx; float k = 1. / (.04 + abs(W(u) - w) / max(w, 1.2e-5)); s += texture2D(tV, u) * k; n += k; } s /= n;
   if (uSea.y > .02) { vec3 v = vec3((vU * 2. - 1.) * uTan, -1.); float len = length(v); vec3 d = normalize((uIV * vec4(v, 0.)).xyz), o = cameraPosition; if (d.y < -.002 && o.y > uSea.x) {
     float dist = min(len / max(w, 1e-6), 2e5), N = uSteps < 13. ? 2. : 4., T = 1., day = 1. - uNight, sp = max(dot(d, uSun), 0.), hl = max(dot(d.xz, d.xz), .01); vec3 I = vec3(0.), ai = air(d), sh = mix(uPaper, uTop, .42) * .74 + vec3(.02, .01, .0); vec2 sd = normalize(uSun.xz + 1e-4) * 150.;
     for (float i = 0.; i < 4.; i++) { if (i >= N || T < .02) break; float f = i / (N - 1.), y = uSea.x + uSea.z * mix(.62, -.75, f), t = (o.y - y) / -d.y; t = (o.y - y + t * t * hl / 12742000.) / -d.y; if (t < 0. || t > 45000. || t > dist) continue;
-      vec2 g = o.xz + d.xz * t + uOff, fl = uTime * vec2(.0011, .0005) * (1. - f * .45) + f * .37; float c = fbm(g, fl), th = mix(.665, .545, f) - (uSea.y - .5) * .06, a = ss(th, th + .11, c); if (a < .004) continue; float c2 = fbm(g + sd, fl), lit = clamp(.62 - (c2 - c) * 5.5 + (c - th) * .9, 0., 1.);
+      vec2 g = o.xz + d.xz * t + uOff, fl = uTime * vec2(.0011, .0005) * (1. - f * .45) + f * .37; float c = fbm(g, fl, t), th = mix(.665, .545, f) - (uSea.y - .5) * .06, a = ss(th, th + .11, c); if (a < .004) continue; float c2 = fbm(g + sd, fl, t), lit = clamp(.62 - (c2 - c) * 4.2 + (c - th) * .9, 0., 1.);
       a *= ss(0., uSea.z * .75, (dist - t) * (.10 - d.y)) * ss(150., 900., t) * ss(.02, .3, uSea.y) * mix(.92, .97, f) * ss(45000., 25000., t);
-      vec3 L = sh * (.72 + .34 * lit) + uGlow * day * lit * (.44 + .55 * pow(sp, 3.) + 1.1 * pow(sp, 18.) + .35 * a * (1. - a) * 4. * pow(sp, 2.)); L *= mix(1., .80, f); L = mix(L, ai, (1. - exp(-pow(t * uFog, 2.))) * .85); I += T * a * L; T *= 1. - a; }
+      vec3 L = sh * (.72 + .34 * lit) + uGlow * day * lit * (.44 + .85 * pow(sp, 3.) + 1.9 * pow(sp, 14.) + .35 * a * (1. - a) * 4. * pow(sp, 2.)); L *= mix(1., .80, f); L = mix(L, ai, (1. - exp(-pow(t * uFog, 2.))) * .85); I += T * a * L; T *= 1. - a; }
     s = vec4(I + T * s.rgb, T * s.a); } }
   gl_FragColor = s; }`;
 /* 밝은 곳만 추리고(rgb), 해를 가리지 않은 하늘(a)을 남긴다 */
 const BRI = `precision highp float; varying vec2 vU; uniform sampler2D tC, tV; ${DEP}
-void main() { vec4 v = texture2D(tV, vU); vec3 c = texture2D(tC, vU).rgb * v.a + v.rgb; float l = max(c.r, max(c.g, c.b)); float k = max(l - .98, 0.) / max(l, .001); gl_FragColor = vec4(min(c * k, vec3(3.)), smoothstep(.85, 1.9, l) * step(W(vU), 1.2e-5) * v.a); }`;
+void main() { vec4 v = texture2D(tV, vU); vec3 c = texture2D(tC, vU).rgb * v.a + v.rgb; float l = max(c.r, max(c.g, c.b)); float k = max(l - .90, 0.) / max(l, .001); gl_FragColor = vec4(min(c * k, vec3(3.)), smoothstep(.85, 1.9, l) * step(W(vU), 1.2e-5) * v.a); }`;
 const BLUR = `precision highp float; varying vec2 vU; uniform sampler2D tC; uniform vec2 uD; void main() { vec4 c = texture2D(tC, vU) * .2; for (int i = 1; i < 5; i++) { float f = float(i), w = exp(-f * f / 9.) * .1465; c += (texture2D(tC, vU + uD * f) + texture2D(tC, vU - uD * f)) * w; } gl_FragColor = c; }`;
 /* 빛 내림: 하늘에 남은 빛을 해에서 바깥으로 길게 끈다 */
 const RAY = `precision highp float; varying vec2 vU; uniform sampler2D tC; uniform vec2 uSp; uniform float uLen; void main() { vec2 s = (uSp - vU) * uLen / 14.; float a = 0., w = 1., n = 0., j = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))); for (int i = 0; i < 14; i++) { a += texture2D(tC, clamp(vU + s * (float(i) + j), .002, .998)).a * w; n += w; w *= .93; } gl_FragColor = vec4(0., 0., 0., a / n); }`;
@@ -79,7 +79,7 @@ vec3 av = (texture2D(tC, vU + vec2(p.x, 0.)).rgb + texture2D(tC, vU - vec2(p.x, 
 float L = max(abs(a + b - 2. * w), abs(d + e - 2. * w)) / max(w, 2e-6); float dist = 1. / max(w, 1e-7); vec2 q = vU * vec2(uAsp, 1.); float n = texture2D(uInk, q * 1.7).b;
 float ed = ss(.10, .42, L) * c0.a * (.55 + .8 * n) * mix(1., .30, ss(1200., 16000., dist)); vec3 ink = c * mix(vec3(.18, .19, .22), vec3(.62, .65, .70), ss(1500., 40000., dist)); c = mix(c, ink, clamp(ed, 0., 1.) * .85);
 /* 그 위로 안개, 빛 내림, 번짐 */
-vec4 v = vol(w); c = c * v.a + v.rgb; float r = texture2D(tR, vU).a * uRay; c += uGlow * vec3(1., .93, .80) * r * mix(.62, .26, ss(0., 1.6, dot(c, vec3(.3, .55, .15)))); c += texture2D(tB, vU).rgb * .20 + texture2D(tB2, vU).rgb * .26;
+vec4 v = vol(w); c = c * v.a + v.rgb; float r = texture2D(tR, vU).a * uRay; c += uGlow * vec3(1., .93, .80) * r * mix(.72, .30, ss(0., 1.6, dot(c, vec3(.3, .55, .15)))); c += texture2D(tB, vU).rgb * .30 + texture2D(tB2, vU).rgb * .44;
 /* 필름처럼: 밝은 데는 부드럽게 눕고, 그늘에는 푸른빛 */
 vec3 so = 1. - exp(-max(c, 0.) * 1.5); c = pow(max(c, 0.), vec3(2.2)); c = mix(so, pow(aces(c * 1.1 + .003), vec3(.4545)), .5); float lum = dot(c, vec3(.3, .55, .15)); c = mix(vec3(lum), c, 1.04); c += mix(vec3(-.012, .002, .034), vec3(.012, .004, -.012), ss(.12, .72, lum)) * (1. - uNight * .5) * ss(0., .12, lum);
 float f = texture2D(uInk, q * 2.3).a, bl = texture2D(uInk, q * .55).b; c *= .965 + .07 * f; c *= .985 + .03 * bl;

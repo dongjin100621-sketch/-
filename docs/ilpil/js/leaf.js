@@ -78,13 +78,16 @@ float gk = 1. - ss(uGR * .62, uGR, distance(o.xz, uHero.xz)); w = mix(o, w, gk);
 #else
 w.y += h * aS.y - .04 * aS.y;
 #endif
-w = mix(o, w, keep); vH = h; vU = vec2((mod(s, 4.) + position.x * .984 + .5), 4. - floor(s / 4.) + h * .984 + .008) / vec2(4., 5.); vP = w; vT = aS.z > 2. ? vec3(1.42, 1.10, .74) * (aS.z - 2.) : vec3(aS.z);
+w = mix(o, w, keep); vH = h; vU = vec2((mod(s, 4.) + position.x * .984 + .5), 4. - floor(s / 4.) + h * .984 + .008) / vec2(4., 5.); vP = w; vT = aS.z > 2. ? vec3(1.20, 1.04, .74) * (aS.z - 2.) : vec3(aS.z);
 /* 저마다 다른 초록: 짙은 청록, 올리브, 볕 든 연두 사이를 숲의 무늬와 그루마다의 운으로 고른다 */
 float k = clamp((texture2D(uInk, wo / 420.).b - .485) * 2.6 + .42 + (rnd - .5) * .55, 0., 1.); if (s == 3. || s == 16. || s == 18. || s == 0.) k *= .52;
 #ifdef GRASS
 k = clamp((texture2D(uInk, wo / 46.).b - .485) * 1.8 + .58 + (rnd - .5) * .34, 0., 1.);
 #endif
-vL = k < .45 ? mix(vec3(.33, .50, .42), vec3(.45, .55, .33), k / .45) : mix(vec3(.45, .55, .33), vec3(.66, .70, .36), (k - .45) / .55);
+vL = k < .55 ? mix(vec3(.21, .37, .36), vec3(.33, .45, .29), k / .55) : mix(vec3(.33, .45, .29), vec3(.54, .58, .31), (k - .55) / .45);
+#ifdef GRASS
+vL = k < .45 ? mix(vec3(.30, .46, .38), vec3(.43, .52, .31), k / .45) : mix(vec3(.43, .52, .31), vec3(.66, .70, .36), (k - .45) / .55);
+#endif
 /* 둥근 우듬지인 양 부푼 방향 */
 vec3 rt = vec3(r.x, 0., r.y), fw = vec3(dc.x, 0., dc.y); vN = rt * x * 1.9 + vec3(0., (h - .42) * 1.7, 0.) + fw * .55;
 #ifdef GRASS
@@ -105,7 +108,7 @@ if (vD < 24.) { vec3 hv = uHero + vec3(0., 1.1, 0.) - cameraPosition, pv = vP - 
 #endif
 vec3 c = t.rgb / max(t.a, .01); float lf = ss(.02, .10, c.g - max(c.r * .96, c.b)); if (vE > .0 && lf < .3 && c.r < .45) discard; float lm = dot(c, vec3(.3, .55, .15)); c = mix(c, vL * lm * 1.80, lf * .78) * vT;
 vec3 V = normalize(vP - cameraPosition), n = normalize(vN); float d = dot(n, uSun), l = clamp(.42 + d * .52, 0., 1.); l *= mix(.30, 1., vS); l *= .72 + .28 * ss(.0, .45, vH);
-c = mix(c * vec3(.50, .60, .70), c * vec3(1.14, 1.09, .93), l); vec3 o = c * (uAmb + uSunC * (.42 + .58 * l));
+c = mix(c * vec3(.48, .52, .74), c * vec3(1.14, 1.09, .93), l); vec3 o = c * (uAmb + uSunC * (.42 + .58 * l));
 /* 역광: 얇은 잎과 우듬지의 가장자리로 햇빛이 비쳐 나온다 */
 float s = max(dot(V, uSun), 0.), thin = 1. - ss(.35, .98, th), bk = pow(s, 3.) * .55 + pow(s, 14.) * .8, soft = mix(.12, 1., lf);
 #ifdef GRASS
