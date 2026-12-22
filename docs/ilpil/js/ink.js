@@ -19,20 +19,19 @@ export function inkTex() {
 /* 함께 쓰는 값 */
 export const U = {
   uInk: { value: null }, uTime: { value: 0 }, uOff: { value: new THREE.Vector2() }, uSun: { value: new THREE.Vector3(.5, .7, .4).normalize() }, uSunC: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() },
-  uPaper: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() }, uFog: { value: 1 / 26000 }, uBank: { value: new THREE.Vector3(0, 60, 0) }, uNight: { value: 0 }, uHero: { value: new THREE.Vector3() }, uTer: { value: new THREE.Vector3() },
+  uPaper: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uFog: { value: 1 / 26000 }, uBank: { value: new THREE.Vector3(0, 60, 0) }, uNight: { value: 0 }, uHero: { value: new THREE.Vector3() }, uTer: { value: new THREE.Vector3() },
   uS0: { value: null }, uS1: { value: null }, uM0: { value: new THREE.Matrix4() }, uM1: { value: new THREE.Matrix4() }, uSh: { value: 0 },
 };
-/* 산수화의 안개: 멀수록 종이로 돌아가고, 골짜기에는 흰 띠가 깔린다. uBank = (골짜기 바닥 높이, 두께, 짙기) */
+/* 먼 산을 하늘빛으로 돌려보내는 공기(거리의 제곱으로 짙어진다). 골짜기에 고이는 안개는 sky.js가 따로 쌓는다. uBank = (골짜기 바닥 높이, 두께, 짙기) */
 export const MIST = `
-uniform sampler2D uInk; uniform float uTime, uFog, uNight; uniform vec2 uOff; uniform vec3 uSun, uSunC, uAmb, uPaper, uHaze, uBank;
+uniform sampler2D uInk; uniform float uTime, uFog, uNight; uniform vec2 uOff; uniform vec3 uSun, uSunC, uAmb, uPaper, uHaze, uGlow, uBank;
 float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0., 1.); return t * t * (3. - 2. * t); }
+/* 지평선의 공기 빛: 해 쪽은 금빛으로 밝고 등진 쪽은 푸르다 */
+vec3 air(vec3 d) { float s = max(dot(d, uSun), 0.); return mix(uPaper, uGlow, (pow(s, 3.) * .48 + pow(s, 12.) * .40) * (1. - uNight)); }
 vec3 mist(vec3 c, vec3 p, float d) {
-  float far = 1. - exp(-d * uFog);
-  float n = texture2D(uInk, (p.xz + uOff) / 8192. + vec2(uTime * .0012, 0.)).b + .5 * texture2D(uInk, (p.xz + uOff) / 2048. - vec2(uTime * .002, 0.)).b;
-  float low = exp(-max(p.y - uBank.x, 0.) / (uBank.y * (.35 + n * 1.1)));
-  float bank = (1. - exp(-max(d - 350., 0.) * uFog * 9. * low)) * uBank.z;
-  float g = dot(c, vec3(.3, .55, .15)); c = mix(c, uHaze * (.35 + .9 * g), ss(1500., 30000., d) * .8);
-  return mix(c, uPaper, clamp(1. - (1. - far) * (1. - bank), 0., 1.));
+  vec3 v = (p - cameraPosition) / max(d, .01); v.y = max(v.y, 0.); float x = d * uFog, far = 1. - exp(-x * x), g = dot(c, vec3(.3, .55, .15));
+  c = mix(c, uHaze * (.35 + .9 * g), (1. - exp(-x * 1.5)) * .72);
+  return mix(c, air(v), far);
 }`;
 /* 해 그림자: 가까운 곳(나무·집까지)과 먼 산, 두 장의 그림자 지도에서 찾는다 */
 export const SHADE = `
@@ -42,4 +41,4 @@ float shade(vec3 p, vec3 n) {
   if (uSh < .5) return 1.; vec3 a = (uM0 * vec4(p + n * .55, 1.)).xyz, b = (uM1 * vec4(p + n * 22., 1.)).xyz; a.z -= .00012; b.z -= .00035; vec2 ea = abs(a.xy - .5), eb = abs(b.xy - .5); float wa = 1. - smoothstep(.42, .49, max(ea.x, ea.y)), wb = 1. - smoothstep(.42, .49, max(eb.x, eb.y));
   float s = wb > 0. ? mix(1., tapS(uS1, b, 1.5), wb) : 1.; if (wa > 0.) s = min(mix(1., tapS(uS0, a, 1.6), wa), mix(s, 1., wa * .75)); return s;
 }`;
-export const shared = (o) => ({ uInk: U.uInk, uTime: U.uTime, uOff: U.uOff, uSun: U.uSun, uSunC: U.uSunC, uAmb: U.uAmb, uPaper: U.uPaper, uHaze: U.uHaze, uFog: U.uFog, uBank: U.uBank, uNight: U.uNight, uHero: U.uHero, uTer: U.uTer, uS0: U.uS0, uS1: U.uS1, uM0: U.uM0, uM1: U.uM1, uSh: U.uSh, ...o });
+export const shared = (o) => ({ uInk: U.uInk, uTime: U.uTime, uOff: U.uOff, uSun: U.uSun, uSunC: U.uSunC, uAmb: U.uAmb, uPaper: U.uPaper, uHaze: U.uHaze, uGlow: U.uGlow, uFog: U.uFog, uBank: U.uBank, uNight: U.uNight, uHero: U.uHero, uTer: U.uTer, uS0: U.uS0, uS1: U.uS1, uM0: U.uM0, uM1: U.uM1, uSh: U.uSh, ...o });
