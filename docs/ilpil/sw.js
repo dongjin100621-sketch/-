@@ -1,9 +1,9 @@
 'use strict';
 /* 게임 파일을 보관하고, 한 번 다녀온 땅의 조각도 얼마간 남겨 다시 갈 때 빨리 열리게 한다.
    목록과 VERSION 은 tools/build_pwa.py 가 갱신한다. */
-const VERSION = 'ilpil-99b9ce07';
-const SHELL = ["./", "index.html", "manifest.webmanifest", "css/style.css", "js/build.js", "js/geo.js", "js/hero.js", "js/ink.js", "js/life.js", "js/main.js", "js/map.js", "js/mvt.js", "js/places.js", "js/sound.js", "js/stroke.js", "js/terrain.js", "js/three.module.min.js", "js/ui.js", "js/util.js", "js/view.js", "icons/apple-touch-icon.png", "icons/favicon-32.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "fonts/batang-bold.woff2", "fonts/batang.woff2", "fonts/brush.woff2"];
-const LAND = 'ilpil-land', KEEP = 700;
+const VERSION = 'ilpil-c62d5592';
+const SHELL = ["./", "index.html", "manifest.webmanifest", "css/style.css", "js/build.js", "js/geo.js", "js/hero.js", "js/ink.js", "js/life.js", "js/main.js", "js/map.js", "js/mvt.js", "js/places.js", "js/sat.js", "js/sculpt.js", "js/sound.js", "js/stroke.js", "js/terrain.js", "js/three.module.min.js", "js/ui.js", "js/util.js", "js/view.js", "icons/apple-touch-icon.png", "icons/favicon-32.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "fonts/batang-bold.woff2", "fonts/batang.woff2", "fonts/brush.woff2"];
+const LAND = 'ilpil-land', KEEP = 1300;
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => Promise.all(SHELL.map((f) => c.add(f).catch(() => {})))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('ilpil-') && k !== VERSION && k !== LAND).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -14,7 +14,7 @@ async function land(req) {
 }
 self.addEventListener('fetch', (e) => {
   const req = e.request; if (req.method !== 'GET') return; const url = new URL(req.url);
-  if (url.pathname.startsWith('/elevation-tiles-prod/') || (url.hostname === 'tiles.openfreemap.org' && url.pathname.endsWith('.pbf'))) { e.respondWith(land(req)); return; }
+  if (url.pathname.startsWith('/elevation-tiles-prod/') || url.hostname === 'tiles.maps.eox.at' || (url.hostname === 'tiles.openfreemap.org' && url.pathname.endsWith('.pbf'))) { e.respondWith(land(req)); return; }
   if (url.hostname === 'tiles.openfreemap.org') { e.respondWith(fetch(req).then((r) => { if (r.ok) { const k = r.clone(); caches.open(LAND).then((c) => c.put(req.url, k)); } return r; }).catch(() => caches.match(req.url).then((m) => m || Response.error()))); return; }
   if (url.origin !== location.origin) return;
   const put = (r) => { if (r && r.ok) { const copy = r.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); } return r; };
