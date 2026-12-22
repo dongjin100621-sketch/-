@@ -69,12 +69,12 @@
 - 땅의 색과 숲, 밭, 맨땅의 구분은 2020년 위성 사진(한 점이 약 10미터)에서 옵니다. 붓 그림에 맞게 색을 고쳤습니다.
 - 하늘의 구름, 골짜기 안개, 구름 바다는 지어낸 것입니다. 그날의 실제 날씨가 아니라 땅의 물기와 산의 깊이, 시각을 보고 정합니다.
 - 지도에 건물이 없는 마을은 위성 사진의 밝기를 보고 길가에 짐작해서 세웠습니다. 실제와 다를 수 있습니다.
-- 강, 호수, 길, 다리, 숲, 건물 자리, 땅 이름은 OpenStreetMap에서 옵니다. 건물 모양과 나무 한 그루 한 그루의 자리는 지어낸 것입니다. 나무와 풀의 저마다 다른 색, 바위의 갈라진 틈과 층, 벼랑을 덮은 덩굴, 새 떼도 지어낸 것입니다. 지도에 있는 길은 실제 자료이고, 들판과 집 둘레의 좁은 흙길, 자갈, 돌담, 섬돌은 지어낸 것입니다. 벼랑의 흰빛은 붉은 땅과 메마른 땅을 뺀 온 나라에 똑같이 입혔습니다.
+- 강, 호수, 길, 다리, 숲, 건물 자리, 땅 이름은 OpenStreetMap에서 옵니다. 건물 모양과 나무 한 그루 한 그루의 자리는 지어낸 것입니다. 살림집은 전국이 같은 틀(돌 기단, 나무 기둥, 창살, 기와)이고 벽과 지붕의 빛깔만 기후에 따라 다릅니다. 고장마다 다른 실제 집 모양은 아직 담지 않았습니다. 나무와 풀의 저마다 다른 색, 바위의 갈라진 틈과 층, 벼랑을 덮은 덩굴, 새 떼도 지어낸 것입니다. 지도에 있는 길은 실제 자료이고, 들판과 집 둘레의 좁은 흙길, 자갈, 돌담, 섬돌은 지어낸 것입니다. 벼랑의 흰빛은 붉은 땅과 메마른 땅을 뺀 온 나라에 똑같이 입혔습니다.
 - 남쪽 석회암 지대(북위 23~26.4도, 동경 104~112도)는 봉우리의 바닥과 꼭대기 높이를 둔 채 비탈만 가파르게 고쳤습니다. 강과 호수 자리의 땅은 둘레의 가장 낮은 높이로 골랐습니다.
 - 러산 대불의 생김새와 둘레 벼랑, 장자제의 돌기둥, 석림의 돌, 장성이 지나는 자리, 계단논의 줄무늬, 명승의 건물 모양은 지어낸 것입니다.
 - 나라 사이의 경계선은 그리지 않았습니다.
 
-명승은 `ilpil/js/places.js`, 땅은 `geo.js`와 `terrain.js`, 위성 사진은 `sat.js`, 하늘과 안개, 빛은 `sky.js`, 불상과 벼랑은 `sculpt.js`, 붓은 `stroke.js`, 나무는 `trees.js`(먼 나무는 `leaf.js`), 풀은 `meadow.js`, 흙길과 맨땅은 `soil.js`, 1인칭의 손은 `hand.js`에 있습니다. 글을 고친 뒤에는 `python3 tools/murim_font.py <글꼴 폴더> ilpil`로 글꼴을 다시 줄이세요. 아이콘은 `tools/ilpil_appicon.py`로 만듭니다.
+명승은 `ilpil/js/places.js`, 땅은 `geo.js`와 `terrain.js`, 위성 사진은 `sat.js`, 하늘과 안개, 빛은 `sky.js`, 불상과 벼랑은 `sculpt.js`, 붓은 `stroke.js`, 나무는 `trees.js`(먼 나무는 `leaf.js`), 풀은 `meadow.js`, 살림집은 `house.js`, 흙길과 맨땅은 `soil.js`, 1인칭의 손은 `hand.js`에 있습니다. 글을 고친 뒤에는 `python3 tools/murim_font.py <글꼴 폴더> ilpil`로 글꼴을 다시 줄이세요. 아이콘은 `tools/ilpil_appicon.py`로 만듭니다.
 
 출처: 지형 [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen, AWS). 지도 © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [OpenMapTiles](https://openmaptiles.org/), [OpenFreeMap](https://openfreemap.org/). 위성 사진 [EOxCloudless](https://cloudless.eox.at) by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2020), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 

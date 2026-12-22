@@ -1,12 +1,13 @@
 /* 풀밭: 풀잎 하나하나가 입체다. 풀잎 수백 개를 한 장(4m)으로 묶고, 보이는 장을 거리별로 세 번에 나눠 한꺼번에 그린다.
    도사 둘레의 땅을 위에서 찍어 둔 두 장(빛깔과 자라는 자리, 높이와 기울기)을 읽어 뿌리는 땅과 같은 빛으로 시작하고 벼랑·물·길에는 나지 않는다 */
 import * as THREE from './three.module.min.js';
-import { U, shared, MIST, SHADE } from './ink.js';
+import { U, shared, MIST, SHADE, TURF } from './ink.js';
 import { ground } from './geo.js';
 import { rng, hash } from './util.js';
-const S = 4, LV = [[1, 3], [.40, 2], [.14, 1]]; /* 장의 너비, 거리마다 남기는 몫과 풀잎의 마디 수 */
+const S = 4, LV = [[1, 4], [.40, 2], [.14, 1]]; /* 장의 너비, 거리마다 남기는 몫과 풀잎의 마디 수 */
 const VS = `attribute vec3 aI; attribute vec4 aB; attribute vec2 aE; varying vec3 vC; ${MIST}
 ${SHADE}
+${TURF}
 uniform sampler2D uGC, uGH; uniform vec4 uGB; uniform float uGR, uD0, uPix; uniform vec3 uHero; uniform vec3 uTr[6];
 float h1(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
@@ -19,37 +20,41 @@ void main() {
   float crop = 0., fh = 0.; if (farm > .5) { vec2 id = floor(wo / vec2(96., 64.)); fh = fract(sin(dot(id, vec2(12.9, 78.2))) * 437.); float a = step(.5, fh) * 1.5708 + .12, ph = (wo.x * cos(a) + wo.y * sin(a)) * 4.6 + texture2D(uInk, wo / 128.).b * 6.; q -= vec2(cos(a), sin(a)) * (mod(ph, 6.2832) - 3.1416) / 4.6 * .72; uv = vec2(q.x - uGB.x, uGB.y - q.y) / uGB.z + .5; crop = 1.; }
   vec4 H = texture2D(uGH, uv); if (H.a < .9) return;
   float d = distance(cameraPosition, vec3(q.x, H.x + uGB.w, q.y)), keep = min(1., pow(uD0 / max(d, .1), 1.5)), edge = ss(uGR, uGR * .60, d);
-  float live = ss(rank - .02, rank + .10, keep * 1.08) * ss(.18 + r2 * .30, .42 + r2 * .36, G.a) * ss(.48, .66, sqrt(max(0., 1. - H.y * H.y - H.z * H.z))) * edge * ss(.5, 1.4, d);
+  float grow = ss(.10, .85, G.a); /* 길가와 맨땅 쪽으로 갈수록 키부터 낮아진다 */
+  float live = ss(rank - .02, rank + .10, keep * 1.08) * ss(.05 + r2 * .22, .20 + r2 * .30, G.a) * ss(.48, .66, sqrt(max(0., 1. - H.y * H.y - H.z * H.z))) * edge * ss(.5, 1.4, d);
   if (live < .04 || (kind > .5 && crop > .5)) return;
-  vec3 n = vec3(H.y, sqrt(max(.05, 1. - H.y * H.y - H.z * H.z)), H.z); float m1 = texture2D(uInk, wo / 170.).b, m2 = texture2D(uInk, wo / 41. + .3).b, m3 = texture2D(uInk, wo / 9.).b;
-  /* 군락: 키와 눕는 쪽이 이웃끼리 닮는다. 꽃은 몇몇 자리에만 모여 핀다 */
-  float tuftH = clamp(.70 + (m3 - .485) * 2.8 + (m2 - .485) * 2.2, .30, 1.35), h = mix(.42 * tuftH * (.50 + .80 * rnd), .40 + .45 * fract(fh * 7.3) + .10 * rnd, crop) * mix(.35, 1., live);
-  if (kind > .5) { if (m2 < .50 + r2 * .10 && rnd > .16) return; h = h * .8 + .16; }
-  float an = rnd * 6.2832 + (m3 - .485) * 9., wd = WK * mix(.0165, .019, crop) * (.75 + .6 * r2) / sqrt(max(keep, .10)); vec2 dir = vec2(cos(an), sin(an)), dc = normalize(cameraPosition.xz - q), sd = normalize(vec2(-dir.y, dir.x) + vec2(dc.y, -dc.x) * .8 * sign(dot(vec2(-dir.y, dir.x), vec2(dc.y, -dc.x)) + 1e-4));
+  vec2 tf = turf(wo); vec3 n = vec3(H.y, sqrt(max(.05, 1. - H.y * H.y - H.z * H.z)), H.z); float m2 = texture2D(uInk, wo / 41. + .3).b, m3 = texture2D(uInk, wo / 9.).b;
+  /* 포기: 풀잎을 가까운 포기 쪽으로 모으고, 포기 한가운데에서 바깥으로 휘어 나가게 한다 */
+  vec2 ci = floor(wo / .62), cj = vec2(h1(mod(ci, 512.) + 7.7), h1(mod(ci, 512.) + 2.9)), cd = (ci + .22 + cj * .56) * .62 - wo; float cr = h1(mod(ci, 512.) + 5.1), pull = (1. - crop) * mix(.18, .46, tf.x); q += cd * pull; vec2 out_ = -cd / max(length(cd), .04);
+  /* 군락: 우거진 데는 무릎 위까지, 성긴 데는 발목 아래로 깔린다. 포기마다도 키가 다르다 */
+  float h = mix(mix(.20, .56, tf.x * tf.x * .6 + tf.x * .4) * (.62 + .76 * cr) * (.62 + .60 * rnd) * mix(.30, 1., grow), .42 + .42 * fract(fh * 7.3) + .10 * rnd, crop) * mix(.4, 1., live);
+  if (kind > .5) { if (m2 < .50 + r2 * .10 && rnd > .16) return; h = h * .85 + .15; }
+  float an = rnd * 6.2832 + (m3 - .485) * 9., weed = (1. - grow) * (1. - crop), wd = WK * mix(.0270, .0235, crop) * (.75 + .6 * r2) * (1. + weed * .7) * mix(1.10, 1., tf.x) / sqrt(max(keep, .10)); vec2 dir = normalize(vec2(cos(an), sin(an)) * .75 + out_ * (1. - crop) + 1e-4), dc = normalize(cameraPosition.xz - q), sd = normalize(vec2(-dir.y, dir.x) + vec2(dc.y, -dc.x) * .8 * sign(dot(vec2(-dir.y, dir.x), vec2(dc.y, -dc.x)) + 1e-4));
   /* 바람: 들판을 훑고 가는 물결 + 풀잎마다의 떨림 */
-  vec2 wn = vec2(.90, .42); float gust = ss(.36, .66, texture2D(uInk, wo / 74. - uTime * wn * .052).b), fl = sin(uTime * (2.1 + rnd * 1.7) + rnd * 40. + wo.x * .5) * .5; vec2 bend = dir * (.20 + .34 * r2) * (1. - crop * .6) + wn * (.06 + .62 * gust + fl * (.07 + .13 * gust));
+  vec2 wn = vec2(.90, .42); float gust = ss(.36, .66, texture2D(uInk, wo / 74. - uTime * wn * .052).b), fl = sin(uTime * (2.1 + rnd * 1.7) + rnd * 40. + wo.x * .5) * .5; vec2 bend = dir * (.42 + .62 * r2 + weed * .7) * (1. - crop * .55) + wn * (.10 + .60 * gust + fl * (.07 + .13 * gust));
   /* 밟고 지나간 자리: 바깥으로 눕고 천천히 일어선다 */
   float base = H.x + uGB.w, flat_ = 0.; for (int i = 0; i < 6; i++) { vec2 e = q - uTr[i].xy; float l = length(e), k = uTr[i].z * ss(1.05, .15, l); bend += e / max(l, .05) * k * 1.5; flat_ = max(flat_, k); } h *= 1. - flat_ * .45;
   /* 휘어도 길이는 그대로: 눕는 만큼 낮아진다 */
-  float bl = length(bend), low = 1. / sqrt(1. + bl * bl * .9); vec3 p = vec3(q.x, base - .04, q.y); p.xz += bend * h * low * t * t; p.y += h * t * mix(1., low, t);
-  float w = max(wd * h * 1.7 + wd * .4, d * uPix * .62) * (kind > .5 ? .45 : 1.) * (1. - t * t * .86); p.xz += sd * s * w; if (kind > .5) p += vec3(aE.x, abs(aE.x) + abs(aE.y) > 0. ? .010 : 0., aE.y) * (1. + r2 * .7);
-  /* 빛: 풀잎의 기울기 대신 땅의 방향으로 받아 얼룩지지 않는다. 폭의 양 끝만 살짝 둥글린다 */
-  vec3 nn = normalize(n + vec3(sd.x, 0., sd.y) * s * .30); float sh = shade(vec3(q.x, base + .1, q.y), n), lit = clamp(dot(nn, uSun) * .80 + .30, 0., 1.); lit = mix(lit, ss(.22, .62, lit), .5) * mix(.32, 1., sh);
-  /* 빛깔: 뿌리는 땅 그대로, 끝은 구역마다 짙은 초록·연두·금빛 */
-  vec3 g = G.rgb; float gn = ss(-.02, .07, g.g - max(g.r * .96, g.b)), z = clamp((m1 - .485) * 2.6 + (m2 - .485) * 1.5 + .46 + (r2 - .5) * .30, 0., 1.);
-  vec3 pal = z < .5 ? mix(vec3(.25, .43, .33), vec3(.45, .59, .30), z * 2.) : mix(vec3(.45, .59, .30), vec3(.78, .74, .38), ss(.5, 1., z)); if (crop > .5) pal = mix(vec3(.44, .60, .30), vec3(.80, .69, .36), ss(.62, .80, fract(fh * 3.7)));
-  vec3 tip = mix(g * 1.28, pal * 1.12, mix(.30, .74, gn)) * (.88 + .24 * rnd); tip = mix(g, tip, mix(.35, 1., edge)); vec3 c = mix(g * mix(1., .70, edge * live * ss(40., 8., d)), tip, ss(.05, 1., t)); c *= 1. + gust * t * .16;
-  if (kind > 1.5) { float f = fract(m1 * 23. + r2 * .5); c = f < .55 ? vec3(.97, .95, .90) : vec3(.96, .80, .30); if (abs(aE.x) + abs(aE.y) < 1e-4) c *= vec3(1., .82, .45); }
-  c = mix(c * mix(vec3(.43, .47, .66), vec3(.52, .60, .66), t), c * vec3(1.10, 1.06, .98), lit) * (uAmb + uSunC * (.35 + .65 * lit));
+  float bl = length(bend), low = 1. / sqrt(1. + bl * bl * .9); vec3 p = vec3(q.x, base - .04, q.y); p.xz += bend * h * low * t * sqrt(t); p.y += h * t * mix(1., low, t);
+  float w = max(wd * h * 1.7 + wd * .4, d * uPix * .62) * (kind > .5 ? .45 : 1.) * mix(1., mix(1.14, 0., ss(.38, 1.06, t)), step(.01, t)) * (.86 + .14 * step(.01, t)); p.xz += sd * s * w; if (kind > .5) p += vec3(aE.x, abs(aE.x) + abs(aE.y) > 0. ? .010 : 0., aE.y) * (1. + r2 * .7);
+  /* 빛: 풀잎의 옆면이 아니라 하늘 쪽을 보는 법선으로 받는다. 땅과 같은 두 단의 명암이라 풀만 하얗게 뜨지 않는다 */
+  vec3 nn = normalize(n + vec3(0., .55, 0.) + vec3(cos(an), 0., sin(an)) * .16); float sh = shade(vec3(q.x, base + .1, q.y), n), lit = clamp(dot(nn, uSun) * .80 + .30, 0., 1.); lit = mix(lit, ss(.22, .62, lit), .5) * mix(.30, 1., sh);
+  /* 빛깔: 뿌리는 땅 그대로, 끝은 구역마다 짙은 초록·연두·밀짚. 끝의 밝기는 땅의 밝기를 따라간다 */
+  vec3 g = G.rgb; float gn = ss(-.02, .07, g.g - max(g.r * .96, g.b)), z = clamp(tf.y + (cr - .5) * .22 + (r2 - .5) * .20, 0., 1.);
+  vec3 pal = z < .5 ? mix(vec3(.27, .45, .28), vec3(.46, .60, .27), z * 2.) : mix(vec3(.46, .60, .27), vec3(.74, .69, .33), ss(.5, 1., z)), dry = mix(vec3(.45, .51, .26), vec3(.72, .62, .33), ss(.25, .85, z)); if (crop > .5) dry = pal = mix(vec3(.44, .60, .30), vec3(.80, .69, .36), ss(.62, .80, fract(fh * 3.7)));
+  const vec3 LM = vec3(.3, .55, .15); vec3 tip = mix(dry, pal, gn); float gl = dot(g, LM), tl = dot(tip, LM); tip *= clamp(gl * mix(1.34, 1.90, tf.x) / tl, .78, 1.12) * (.90 + .20 * rnd); tip = mix(tip, g * 1.30, .18); tip = mix(g * 1.28, tip, mix(.35, 1., edge));
+  vec3 c = mix(g * mix(1., mix(.80, .56, tf.x), edge * live * ss(44., 10., d)), tip, ss(.06, .92, t)); c = mix(c, c * vec3(1.26, 1.22, .98), gust * t * t * .85);
+  if (kind > 1.5) { float f = fract(m2 * 23. + r2 * .5); c = f < .55 ? vec3(.97, .95, .90) : vec3(.96, .80, .30); if (abs(aE.x) + abs(aE.y) < 1e-4) c *= vec3(1., .82, .45); }
+  c = mix(c * mix(vec3(.43, .47, .66), vec3(.56, .63, .72), t), c * vec3(1.10, 1.06, .98), lit) * (uAmb + uSunC * (.35 + .65 * lit));
   /* 역광: 해를 마주 보면 풀잎 윗부분이 연노랑으로 비친다 */
-  vec3 V = normalize(p - cameraPosition); float bk = max(dot(V, uSun), 0.); c += tip * vec3(1.15, 1.12, .52) * uGlow * (pow(bk, 3.) * .50 + pow(bk, 12.) * .70) * t * t * mix(.2, 1., sh) * mix(.4, 1., gn) * (1. - uNight);
+  vec3 V = normalize(p - cameraPosition); float bk = max(dot(V, uSun), 0.); c += tip * vec3(1.15, 1.12, .52) * uGlow * (pow(bk, 3.) * .34 + pow(bk, 12.) * .60) * t * t * mix(.04, 1., sh) * mix(.4, 1., gn) * (1. - uNight);
   vC = mist(c, p, d); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
 }`;
 const FS = `varying vec3 vC; void main() { gl_FragColor = vec4(vC, .05); }`;
 /* 한 장에 심는 풀잎. 차례가 앞선 것일수록 멀리까지 남아서, 거리에 따라 줄여도 자리가 튀지 않는다 */
 function sheet(n, seg, fl, seed) {
   const R = rng(seed), P = [], B = [], E = [], I = [], add = (x, t, k, b, e) => { P.push(x, t, k); B.push(...b); E.push(...(e || [0, 0])); return P.length / 3 - 1; };
-  const stalk = (b, k) => { let a = add(-1, 0, k, b), c = add(1, 0, k, b); for (let i = 1; i < seg; i++) { const t = i / seg, x = add(-1, t, k, b), y = add(1, t, k, b); I.push(a, c, y, a, y, x); a = x; c = y; } I.push(a, c, add(0, 1, k, b)); };
+  const stalk = (b, k) => { let a = add(-1, 0, k, b), c = add(1, 0, k, b); for (let i = 1; i < seg; i++) { const t = seg > 3 ? [0, .38, .70, .91][i] : .62, x = add(-1, t, k, b), y = add(1, t, k, b); I.push(a, c, y, a, y, x); a = x; c = y; } I.push(a, c, add(0, 1, k, b)); };
   const m = Math.ceil(Math.sqrt(n)), cell = []; for (let i = 0; i < m * m; i++) cell.push([i, R()]); cell.sort((a, b) => a[1] - b[1]);
   return { cut(k) { for (let i = 0; i < Math.floor(n * k); i++) { const c = cell[i][0]; stalk([((c % m) + R()) / m * S, (Math.floor(c / m) + R()) / m * S, i / n, R()], 0); }
     for (let i = 0; i < fl; i++) { const b = [R() * S, R() * S, i / fl * .36, R()]; stalk(b, 1); const o = add(0, 1, 2, b); for (let j = 0; j < 5; j++) { const a = j * 1.2566 + b[3] * 6, r = .030; I.push(o, add(0, 1, 2, b, [Math.cos(a - .5) * r, Math.sin(a - .5) * r]), add(0, 1, 2, b, [Math.cos(a + .5) * r, Math.sin(a + .5) * r])); } }
@@ -60,7 +65,7 @@ export class Meadow {
     Object.assign(this, { view, land, life, soil }); this.R = q === 'low' ? 46 : q === 'high' ? 92 : 70; this.D0 = q === 'low' ? 10 : q === 'high' ? 17 : 13; const N = Math.round((q === 'low' ? 40 : q === 'high' ? 66 : 54) * S * S), T = view.rt.texture.type;
     this.W = this.R * 2 + 28; const px = q === 'low' ? 320 : 512, rt = () => new THREE.WebGLRenderTarget(px, px, { type: T, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }); this.col = rt(); this.hgt = rt(); this.ok = T === THREE.HalfFloatType;
     this.tr = Array.from({ length: 6 }, () => new THREE.Vector3(0, 0, 0)); this.uB = new THREE.Vector4(0, 0, this.W, 0); this.px = { value: 0 };
-    this.mat = new THREE.ShaderMaterial({ defines: { WK: q === 'low' ? '1.1' : '.86' }, vertexShader: VS, fragmentShader: FS, side: THREE.DoubleSide, uniforms: shared({ uGC: { value: this.col.texture }, uGH: { value: this.hgt.texture }, uGB: { value: this.uB }, uGR: { value: this.R }, uD0: { value: this.D0 }, uPix: this.px, uTr: { value: this.tr } }) });
+    this.mat = new THREE.ShaderMaterial({ defines: { WK: q === 'low' ? '1.12' : '.92' }, vertexShader: VS, fragmentShader: FS, side: THREE.DoubleSide, uniforms: shared({ uGC: { value: this.col.texture }, uGH: { value: this.hgt.texture }, uGB: { value: this.uB }, uGR: { value: this.R }, uD0: { value: this.D0 }, uPix: this.px, uTr: { value: this.tr } }) });
     this.g = new THREE.Group(); scene.add(this.g); const max = Math.ceil((this.R * 2 / S + 3) ** 2);
     this.lv = LV.map(([k, seg], i) => { const g = sheet(N, seg, i === 0 ? 22 : i === 1 ? 14 : 0, 5).cut(k), a = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aI', a); g.instanceCount = 0; const m = new THREE.Mesh(g, this.mat); m.frustumCulled = false; this.g.add(m); return { m, g, a, n: 0 }; });
     this.near = LV.map((_, i) => (i < 2 ? this.D0 * LV[i + 1][0] ** (-2 / 3) * 1.06 : 1e9));
