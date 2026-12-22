@@ -1,8 +1,8 @@
 'use strict';
 /* 한 번 열어 두면 오프라인에서도 플레이할 수 있게 파일을 보관한다.
    목록과 VERSION 은 tools/build_pwa.py 가 갱신한다. */
-const VERSION = 'murim-0f05e9ad';
-const SHELL = ["./", "index.html", "manifest.webmanifest", "css/style.css", "js/actor.js", "js/data.js", "js/fx.js", "js/game.js", "js/main.js", "js/sound.js", "js/story.js", "js/three.module.min.js", "js/ui.js", "js/util.js", "js/world.js", "icons/apple-touch-icon.png", "icons/favicon-32.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "fonts/batang-bold.woff2", "fonts/batang.woff2", "fonts/brush.woff2"];
+const VERSION = 'murim-3efc057e';
+const SHELL = ["./", "index.html", "manifest.webmanifest", "css/style.css", "js/actor.js", "js/data.js", "js/fx.js", "js/game.js", "js/keys.js", "js/main.js", "js/map.js", "js/sound.js", "js/story.js", "js/three.module.min.js", "js/ui.js", "js/util.js", "js/world.js", "icons/apple-touch-icon.png", "icons/favicon-32.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "fonts/batang-bold.woff2", "fonts/batang.woff2", "fonts/brush.woff2"];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
