@@ -20,17 +20,17 @@ export function inkTex() {
 export const U = {
   uInk: { value: null }, uTime: { value: 0 }, uOff: { value: new THREE.Vector2() }, uSun: { value: new THREE.Vector3(.5, .7, .4).normalize() }, uSunC: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() },
   uPaper: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uFog: { value: 1 / 26000 }, uBank: { value: new THREE.Vector3(0, 60, 0) }, uNight: { value: 0 }, uHero: { value: new THREE.Vector3() }, uTer: { value: new THREE.Vector3() },
-  uS0: { value: null }, uS1: { value: null }, uM0: { value: new THREE.Matrix4() }, uM1: { value: new THREE.Matrix4() }, uSh: { value: 0 },
+  uS0: { value: null }, uS1: { value: null }, uM0: { value: new THREE.Matrix4() }, uM1: { value: new THREE.Matrix4() }, uSh: { value: 0 }, uBake: { value: 0 }, uGd: { value: null }, uGdB: { value: new THREE.Vector4() },
 };
 /* 먼 산을 하늘빛으로 돌려보내는 공기(거리의 제곱으로 짙어진다). 골짜기에 고이는 안개는 sky.js가 따로 쌓는다. uBank = (골짜기 바닥 높이, 두께, 짙기) */
 export const MIST = `
 uniform sampler2D uInk; uniform float uTime, uFog, uNight; uniform vec2 uOff; uniform vec3 uSun, uSunC, uAmb, uPaper, uHaze, uGlow, uBank;
 float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0., 1.); return t * t * (3. - 2. * t); }
 /* 지평선의 공기 빛: 해 쪽은 금빛으로 밝고 등진 쪽은 푸르다 */
-vec3 air(vec3 d) { float s = max(dot(d, uSun), 0.); return mix(uPaper, uGlow, (pow(s, 3.) * .48 + pow(s, 12.) * .40) * (1. - uNight)); }
+vec3 air(vec3 d) { float s = max(dot(d, uSun), 0.); return mix(uPaper, uGlow, (pow(s, 3.) * .48 + pow(s, 12.) * .56) * (1. - uNight)); }
 vec3 mist(vec3 c, vec3 p, float d) {
   vec3 v = (p - cameraPosition) / max(d, .01); v.y = max(v.y, 0.); float x = d * uFog, far = 1. - exp(-x * x), g = dot(c, vec3(.3, .55, .15));
-  c = mix(c, uHaze * (.35 + .9 * g), (1. - exp(-x * 1.5)) * .72);
+  c = mix(c, uHaze * (.35 + .9 * g), (1. - exp(-x * 2.5)) * .80);
   return mix(c, air(v), far);
 }`;
 /* 해 그림자: 가까운 곳(나무·집까지)과 먼 산, 두 장의 그림자 지도에서 찾는다 */
@@ -41,4 +41,12 @@ float shade(vec3 p, vec3 n) {
   if (uSh < .5) return 1.; vec3 a = (uM0 * vec4(p + n * .55, 1.)).xyz, b = (uM1 * vec4(p + n * 22., 1.)).xyz; a.z -= .00012; b.z -= .00035; vec2 ea = abs(a.xy - .5), eb = abs(b.xy - .5); float wa = 1. - smoothstep(.42, .49, max(ea.x, ea.y)), wb = 1. - smoothstep(.42, .49, max(eb.x, eb.y));
   float s = wb > 0. ? mix(1., tapS(uS1, b, 1.5), wb) : 1.; if (wa > 0.) s = min(mix(1., tapS(uS0, a, 1.6), wa), mix(s, 1., wa * .75)); return s;
 }`;
-export const shared = (o) => ({ uInk: U.uInk, uTime: U.uTime, uOff: U.uOff, uSun: U.uSun, uSunC: U.uSunC, uAmb: U.uAmb, uPaper: U.uPaper, uHaze: U.uHaze, uGlow: U.uGlow, uFog: U.uFog, uBank: U.uBank, uNight: U.uNight, uHero: U.uHero, uTer: U.uTer, uS0: U.uS0, uS1: U.uS1, uM0: U.uM0, uM1: U.uM1, uSh: U.uSh, ...o });
+export const shared = (o) => ({ uInk: U.uInk, uTime: U.uTime, uOff: U.uOff, uSun: U.uSun, uSunC: U.uSunC, uAmb: U.uAmb, uPaper: U.uPaper, uHaze: U.uHaze, uGlow: U.uGlow, uFog: U.uFog, uBank: U.uBank, uNight: U.uNight, uHero: U.uHero, uTer: U.uTer, uS0: U.uS0, uS1: U.uS1, uM0: U.uM0, uM1: U.uM1, uSh: U.uSh, uBake: U.uBake, uGd: U.uGd, uGdB: U.uGdB, ...o });
+
+/* 바위 벽: 세로로 갈라진 절리와 가로로 쌓인 층리. x = 틈의 그늘, y = 튀어나온 만큼(m), z = 늘어진 덩굴의 무늬. 거리에 따라 두 크기를 이어 붙인다 */
+export const ROCK = `
+/* 갈래 안에서 읽어도 어긋나지 않게 자리의 변화량(gx, gy)은 미리 재어 넘긴다. 벽이 향한 쪽의 그림 한 장만 읽고, 모서리에서만 둘을 섞는다 */
+float wall(vec2 a, vec2 g, float y, vec2 s, vec3 gx, vec3 gy) { float r = 0.; if (a.x > .02) r += textureGrad(uInk, vec2(g.y, -y) / s, vec2(gx.z, -gx.y) / s, vec2(gy.z, -gy.y) / s).b * a.x; if (a.y > .02) r += textureGrad(uInk, vec2(g.x, -y) / s, vec2(gx.x, -gx.y) / s, vec2(gy.x, -gy.y) / s).b * a.y; return r; }
+vec3 cleft(vec3 n, vec2 g, float y, float d, vec3 gx, vec3 gy) { vec2 m = n.xz * n.xz; m *= m; m *= m; m /= m.x + m.y + 1e-6; m = clamp((m - .02) / .96, 0., 1.); float l = log2(clamp(d * .022, .5, 48.)), f = ss(.38, .62, fract(l)), q = exp2(floor(l)); vec2 r = vec2(0.); for (int i = 0; i < 2; i++) { float w = i == 0 ? 1. - f : f; if (w > .01) { float a = wall(m, g, y, vec2(26., 190.) * q, gx, gy), b = wall(m, g + 37., y, vec2(210., 17.) * q, gx, gy); r += w * vec2(max(ss(.024, .003, abs(a - .485)), ss(.022, .003, abs(b - .47)) * .75), (clamp(abs(a - .485) * 7., 0., 1.) * .8 + (b - .485) * 1.1) * min(q, 12.)); } q *= 2.; } return vec3(r, wall(m, g, y, vec2(18., 130.) * exp2(floor(max(l - 1., 0.))), gx, gy)); }
+/* 돋을새김: 높이의 변화를 화면에서 재어 면의 방향을 기울인다 */
+vec3 emboss(vec3 n, vec3 p, float h, float k) { k *= ss(.22, .62, abs(dot(n, normalize(cameraPosition - p)))); if (k < .01) return n; vec3 x = dFdx(p), y = dFdy(p), a = cross(y, n), b = cross(n, x); float t = dot(x, a); vec3 g = sign(t) * (dFdx(h) * a + dFdy(h) * b); g *= min(1., .42 * abs(t) / max(length(g) * k, 1e-9)); return normalize(abs(t) * n - g * k); }`;

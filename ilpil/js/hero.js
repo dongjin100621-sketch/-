@@ -1,6 +1,7 @@
 /* 붓을 멘 도사, 타고 다니는 구름, 두루미 */
 import * as THREE from './three.module.min.js';
 import { Kit, paintMat, roofGeo } from './build.js';
+import { Hand } from './hand.js';
 import { damp, dampAng, clamp, lerp, rng } from './util.js';
 const SPH = new THREE.SphereGeometry(1, 14, 10), CYL = (a, b, h, n = 12) => new THREE.CylinderGeometry(a, b, h, n, 3), mat = paintMat();
 const part = (f) => { const k = new Kit(); f(k); const m = new THREE.Mesh(k.geo(), mat); m.frustumCulled = false; return m; };
@@ -17,9 +18,11 @@ export class Hero {
     this.leg = [-1, 1].map((s) => { const a = new THREE.Group(); a.position.set(s * .1, .92, 0); a.add(part((k) => { k.add(CYL(.075, .06, .8, 8), '#d8d1bf', 0, -.42, 0); k.box(HAIR, 0, -.92, .04, .11, .1, .25); })); b.add(a); return a; });
     const pen = () => part((k) => { k.add(CYL(.026, .03, 1.15, 8), '#7a4a2c', 0, 0, 0); k.add(CYL(.05, .045, .1, 8), '#c79a54', 0, -.6, 0); k.add(new THREE.ConeGeometry(.066, .34, 10), '#efe9da', 0, -.8, 0, 1, -1, 1); k.add(new THREE.ConeGeometry(.045, .17, 10), '#16161a', 0, -.9, 0, 1, -1, 1); k.box(RED, 0, .57, 0, .015, .2, .015); });
     this.back = pen(); this.back.position.set(.05, .3, -.24); this.back.rotation.z = 2.55; this.body.add(this.back); this.hand = pen(); this.hand.position.set(0, -.75, .1); this.hand.visible = false; this.arm[1].add(this.hand);
+    this.hd = new Hand(scene); this.fp = this.hd.g; /* 1인칭의 손 */
     this.cloud = part((k) => { const R = rng(4); for (let i = 0; i < 16; i++) { const a = R() * 6.28, r = R() * .95; k.add(SPH, ['#f4efe4', '#e4e4df', '#d5dbdc'][i % 3], Math.cos(a) * r * 1.35, -.3 - R() * .22, Math.sin(a) * r, .45 + R() * .3, .2 + R() * .12, .4 + R() * .2); } for (let i = 0; i < 5; i++) k.add(SPH, '#e4e4df', (R() - .5) * .8, -.34, -1.3 - i * .42, .4 - i * .06, .15, .4); }); this.cloud.visible = false; g.add(this.cloud);
     this.birds = Array.from({ length: 5 }, (_, i) => { const o = new THREE.Group(), w = [-1, 1].map((s) => { const W = new THREE.Group(); const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, .28, s * .8, .04, .16, 0, 0, -.2, s * .8, .04, .16, s * 1.5, 0, -.18, 0, 0, -.2], 3)); q.computeVertexNormals(); const c = [], A = [.96, .95, .92], D = [.13, .13, .15]; for (const v of [A, A, A, A, D, D]) c.push(...v); q.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); W.add(new THREE.Mesh(q, mat)); o.add(W); return W; }); o.add(part((k) => { k.add(SPH, '#f3efe6', 0, 0, 0, .12, .11, .36); k.add(CYL(.025, .035, .6, 5), '#23211f', 0, .05, .6, 1, 1, 1, 1.45); k.add(SPH, RED, 0, .1, .9, .05, .05, .06); k.add(CYL(.012, .012, .7, 4), '#23211f', 0, -.03, -.6, 1, 1, 1, 1.5); })); o.scale.setScalar(1.25); scene.add(o); return { o, w, i }; }); this.bird = { a: 0, x: 0, z: 0, y: 0 };
   }
+  eye(cam, on, dt, p, at) { this.b.visible = !on; this.hd.update(cam, on, dt, p, at); }
   update(dt, p) {
     this.t += dt * (p.state === 'run' ? 1.3 + p.v * .045 : 1); const t = this.t, g = this.g, k = 12, v = p.v; g.position.set(p.x, p.y, p.z); g.rotation.y = p.yaw; const run = p.state === 'walk' || p.state === 'run', ph = t * (p.state === 'run' ? 9.5 : 6.5), am = p.state === 'run' ? .95 : .5, D = (o, a, x, q = k) => { o.rotation[a] = damp(o.rotation[a], x, q, dt); };
     let L = [0, 0], A = [0, 0], Z = [.12, .12], lean = 0, y = 0, sk = 0;
