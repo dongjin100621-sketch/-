@@ -13,7 +13,7 @@ const $ = (s) => document.querySelector(s), KEY = 'murim.save.v1', OPT = 'murim.
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장 공간이 막힌 브라우저 */ } };
 G.touch = matchMedia('(pointer:coarse)').matches || url.has('touch'); document.body.classList.toggle('touch', G.touch);
 G.opt = { q: G.touch ? 'mid' : 'high', sens: 1, shake: true, snd: true, follow: 'on', ...read(OPT) }; if (url.get('q')) G.opt.q = url.get('q'); Snd.on = G.opt.snd;
-const Q = { low: { shadow: 0, dense: .45, msaa: 0, pr: .9 }, mid: { shadow: 1024, dense: .8, msaa: 2, pr: 1.25 }, high: { shadow: 2048, dense: 1, msaa: 4, pr: 1.75 } }[G.opt.q];
+const Q = { low: { shadow: 0, dense: .4, msaa: 0, pr: .9 }, mid: { shadow: 1024, dense: .8, msaa: 2, pr: 1.25 }, high: { shadow: 2048, dense: 1, msaa: 4, pr: 1.75 } }[G.opt.q];
 let R, post, pr; const cam = G.cam = new THREE.PerspectiveCamera(55, 1, .15, 1400), scene = G.scene = new THREE.Scene();
 const C = { yaw: Math.PI, pitch: .16, d: 5.4, dist: 5.4, t: new THREE.Vector3(), fov: 55 };
 
@@ -83,8 +83,9 @@ $('#near').onclick = interact; $('#school').onclick = () => { if (G.mode === 'pl
 G.enter = (m) => { G.mode = m; document.body.dataset.mode = m; if (m !== 'play') { I.jx = I.jy = 0; I.block = I.sprint = I.run = I.glide = I.auto = false; tap = 0; if (document.pointerLockElement) { G.wasLock = false; document.exitPointerLock(); } } else { document.activeElement?.blur(); grab(); } };
 G.toggleMenu = (tab) => { if (G.mode === 'play') { G.enter('menu'); G.ui.menu(tab || 'train'); } else if (G.mode === 'menu') { $('#menu').className = ''; G.enter('play'); } };
 G.setOpt = (k) => { const o = G.opt; if (k === 'snd') { o.snd = Snd.on = !Snd.on; volume(); } if (k === 'q') { o.q = { low: 'mid', mid: 'high', high: 'low' }[o.q]; G.ui.toast('화질은 다시 열 때 바뀐다'); } if (k === 'sens') o.sens = o.sens >= 2 ? .4 : +(o.sens + .2).toFixed(1); if (k === 'shake') o.shake = !o.shake; if (k === 'follow') o.follow = { on: 'soft', soft: 'off', off: 'on' }[o.follow] || 'on'; write(OPT, o); };
-G.save = () => { const S = G.S; if (S.flags.end) return; S.hp = 1; write(KEY, S); };
-G.quest = Story.quest;
+G.save = () => { const S = G.S; if (S.flags.end || G.mem) return; S.hp = 1; write(KEY, S); };
+G.quest = Story.quest; G.journal = Story.journal;
+G.fade = (v) => { if (v) G.enter('fade'); inkT = v; return new Promise((r) => setTimeout(r, G.fast ? 30 : 1300)); };
 G.focus = (n) => { const P = G.player.pos, N = n.pos, dx = N.x - P.x, dz = N.z - P.z, l = Math.hypot(dx, dz) || 1, s = 1.25, h = n.a.look.scale * (n.pose === 'sit' ? .85 : 1.42); const sd = Math.random() < .5 ? 1 : -1; const mk = (q) => new THREE.Vector3(P.x - dx / l * .9 - dz / l * s * q, Math.max(P.y, N.y) + 1.72, P.z - dz / l * .9 + dx / l * s * q); let p = mk(sd); if (G.world.solid(p.x, p.y, p.z)) p = mk(-sd); G.cam2 = { p, t: new THREE.Vector3(N.x - dx / l * .3, N.y + h, N.z - dz / l * .3), fov: 38 }; };
 function start(S, fresh) {
   G.S = S; const P = G.player; P.reset(); G.boss = null; G.timers.length = 0; Story.applyState(); const a = G.world.altars.find((q) => q.id === S.altar);
@@ -93,10 +94,10 @@ function start(S, fresh) {
 async function newGame() {
   start(newState(), true); G.enter('dialog'); ink = 1; const T = $('#intro'); T.className = 'on';
   for (const l of ['스승이 돌아가신 지 백 일.', '그날 밤 대사형 서문강이 사라졌고,<br>스승의 가슴에는 우리 문파의 검흔이 있었다.', '막내인 나는 아직 이름도 없는 검객이다.<br>스승의 검 한 자루만 들고, 사형을 찾아 산을 내려왔다.']) { T.innerHTML = `<p>${l}</p>`; await new Promise((r) => { const f = () => { clearTimeout(t); T.onclick = null; removeEventListener('keydown', f); r(); }, t = setTimeout(f, G.fast ? 60 : 5200); setTimeout(() => { T.onclick = f; addEventListener('keydown', f); }, G.fast ? 0 : 350); }); }
-  T.className = ''; inkT = 0; G.enter('play'); G.ui.tip('move'); G.save();
+  T.className = ''; inkT = 0; G.enter('play'); G.ui.tip('move'); Story.chapter(1); G.save();
 }
 G.onDeath = () => { setTimeout(() => { inkT = 1; setTimeout(() => { if (G.player.state !== 'dead') return; const S = G.S; start(S, false); inkT = 0; G.enter('play'); G.ui.banner('다시 눈을 떴다', G.world.altars.find((a) => a.id === S.altar).name); }, G.fast ? 200 : 1500); }, G.fast ? 100 : 1700); };
-G.ending = async (id) => { G.enter('cut'); const [t, L] = Story.ENDING[id]; inkT = .62; play('gong'); const w = (s) => new Promise((r) => setTimeout(r, G.fast ? 30 : s)); await w(1200); const E = $('#end'); E.className = 'on'; E.innerHTML = `<h2>${t}</h2><div id="el"></div><div id="eb"></div>`; for (const l of [...L, Story.endLine()]) { await w(2100); $('#el').insertAdjacentHTML('beforeend', `<p>${l}</p>`); } await w(1500); const ends = { ...read('murim.ends'), [id]: 1 }; write('murim.ends', ends); $('#eb').innerHTML = `<small>본 결말 ${Object.keys(ends).length} / 3</small><button id="eBack">결전 전으로 돌아가기</button><button id="eNew">첫 화면으로</button>`; $('#eBack').onclick = () => { const s = read(KEY) || newState(); inkT = 0; clearFoes(); start(s, false); G.enter('play'); }; $('#eNew').onclick = () => location.reload(); };
+G.ending = async (id) => { G.enter('cut'); const [t, L] = Story.ENDING[id]; inkT = .62; play('gong'); const w = (s) => new Promise((r) => setTimeout(r, G.fast ? 30 : s)); await w(1200); const E = $('#end'); E.className = 'on'; E.innerHTML = `<h2>${t}</h2><div id="el"></div><div id="eb"></div>`; for (const l of [...L, Story.endLine()]) { await w(2100); $('#el').insertAdjacentHTML('beforeend', `<p>${l}</p>`); } await w(1500); const ends = { ...read('murim.ends'), [id]: 1 }; write('murim.ends', ends); $('#eb').innerHTML = `<small>본 결말 ${Object.keys(ends).length} / ${Object.keys(Story.ENDING).length}</small><button id="eLast">마지막 선택으로 돌아가기</button><button id="eBack">결전 전으로 돌아가기</button><button id="eNew">첫 화면으로</button>`; const back = (last) => { const s = { ...newState(), ...read(KEY) }; if (!last) delete s.flags.seoDone; inkT = 0; clearFoes(); start(s, false); if (last) { G.player.place(0, -196, Math.PI); C.yaw = Math.PI; } G.enter('play'); }; $('#eBack').onclick = () => back(false); $('#eLast').onclick = () => back(true); $('#eNew').onclick = () => location.reload(); };
 
 let zone = '', ink = 1, inkT = 0;
 /* ── 카메라 ── */
@@ -143,7 +144,7 @@ function frame(now) {
   requestAnimationFrame(frame); if (G.manual) return; const raw = (now - last) / 1000; last = now; const rdt = Math.min(.05, raw); G.step(rdt); G.draw(rdt);
   if (raw < .2 && !document.hidden) { acc += raw; if (++cnt >= 80) { const ms = acc / cnt * 1000; slowN = ms > 25 ? slowN + 1 : 0; if (slowN >= 2 && pr > .62) { pr = Math.max(.6, pr * .85); slowN = 0; resize(); } acc = cnt = 0; } }
 }
-G.draw = (rdt) => { ink = G.fast ? inkT : ink + clamp(inkT - ink, -rdt * .9, rdt * .9); const u = post.u, P = G.player; G.hurtK = Math.max(0, (G.hurtK || 0) - rdt * 1.8); u.t.value = G.time; u.fog.value = scene.fog.density; u.ink.value = ink; u.hurt.value = G.mode === 'title' ? 0 : clamp((G.hurtK || 0) * .55 + (P.hp / P.hpM < .3 ? .3 + Math.sin(G.time * 5) * .1 : 0)); u.gray.value = damp(u.gray.value, G.slow > .05 && G.slowK < .35 ? .65 : P.state === 'dead' ? .85 : 0, 10, rdt); post.render(scene, cam); };
+G.draw = (rdt) => { ink = G.fast ? inkT : ink + clamp(inkT - ink, -rdt * .9, rdt * .9); const u = post.u, P = G.player; G.hurtK = Math.max(0, (G.hurtK || 0) - rdt * 1.8); u.t.value = G.time; u.fog.value = scene.fog.density; u.ink.value = ink; u.hurt.value = G.mode === 'title' ? 0 : clamp((G.hurtK || 0) * .55 + (P.hp / P.hpM < .3 ? .3 + Math.sin(G.time * 5) * .1 : 0)); u.gray.value = damp(u.gray.value, G.slow > .05 && G.slowK < .35 ? .65 : P.state === 'dead' ? .85 : 0, 10, rdt); post.render(scene, cam, G.world, G.mode === 'title' ? 52 : P.pos.y); };
 function resize() { R.setPixelRatio(pr); R.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); const s = R.getDrawingBufferSize(new THREE.Vector2()); G.fx.pu.px.value = s.y / 900; G.world.wxU.px.value = s.y / 700; post.size(Q); }
 
 async function boot() {

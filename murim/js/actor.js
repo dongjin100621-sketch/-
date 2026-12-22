@@ -1,5 +1,5 @@
 /* 관절 인형: 부위마다 도형을 합쳐 만들고, 자세(각도 묶음) 사이를 이어 움직인다. 앞은 +Z, 오른손은 -X. */
-import { THREE, Builder, toon, clamp, lerp, damp, dampAng } from './util.js';
+import { THREE, Builder, toon, rim, clamp, lerp, damp, dampAng } from './util.js';
 
 const KEYS = ['hy', 'hx', 'hr', 'tx', 'ty', 'tz', 'nx', 'ny', 'rax', 'ray', 'raz', 're', 'rw', 'lax', 'lay', 'laz', 'le', 'rlx', 'rlz', 'rk', 'llx', 'llz', 'lk'];
 const P = (o) => o;
@@ -40,6 +40,7 @@ MOVES.shoot = { w: POSE.bowWind, h: POSE.bowHit, fx: [0, 0] };
 const THIGH = .44, SHIN = .46, HIP = .92;
 const mk = (b, m, sh = true) => { const x = new THREE.Mesh(b.geo(), m); x.castShadow = sh; x.receiveShadow = false; return x; };
 const G = (x, y, z, o) => { const g = new THREE.Group(); g.position.set(x, y, z); if (o) g.rotation.order = o; return g; };
+const pleat = (rt, rb, h, a0, len, col) => { const N = 14, p = [], c = [], A = new THREE.Color(col), D = A.clone().multiplyScalar(.7), M2 = A.clone().multiplyScalar(.9), at = (i, k) => { const a = a0 + len * i / N, r = rt + (rb - rt) * k + (i % 2 ? 0 : -.016) * (.3 + k * 1.2); return [Math.sin(a) * r, -h * k, Math.cos(a) * r]; }, put = (v, q) => { p.push(...v); c.push(q.r, q.g, q.b); }; for (let i = 0; i < N; i++) for (const [k0, k1] of [[0, .5], [.5, 1]]) { const C = [i, i + 1].map((j) => (j % 2 ? A : k1 < 1 ? M2 : D)); put(at(i, k0), C[0]); put(at(i, k1), C[0]); put(at(i + 1, k0), C[1]); put(at(i + 1, k0), C[1]); put(at(i, k1), C[0]); put(at(i + 1, k1), C[1]); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); return g; };
 const arcGeo = (rt, rb, h, a0, len, seg = 7) => { const g = new THREE.CylinderGeometry(rt, rb, h, seg, 1, true, a0, len); g.translate(0, -h / 2, 0); return g; };
 
 /* 끈·머리채: 몇 개의 점을 줄로 이어 관성으로 흩날리게 한다 */
@@ -83,7 +84,7 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3();
 export class Actor {
   constructor(scene, look = {}) {
     const L = this.look = { robe: '#e9e6dc', trim: '#38434f', pants: '#3a3d42', skin: '#e2bd9b', hair: '#1c1a1c', scale: 1, weapon: 'sword', hat: null, ribbon: null, female: false, ...look };
-    this.scene = scene; this.mat = toon({ side: THREE.DoubleSide }); const M = this.mat;
+    this.scene = scene; this.mat = rim(toon({ side: THREE.DoubleSide })); const M = this.mat;
     this.root = G(0, 0, 0); this.root.scale.setScalar(L.scale); scene.add(this.root);
     this.hips = G(0, HIP, 0, 'YXZ'); this.root.add(this.hips);
     const wood = !!L.wood;
@@ -149,7 +150,7 @@ export class Actor {
     this.skirt = [];
     if (!wood && L.skirt !== 0) {
       const len = L.skirt || .66, r = L.female ? 1.15 : 1;
-      const panel = (a0, l, c) => { const p = G(0, .08, 0); const x = new Builder(); x.add(arcGeo(.178, .3 * r, len, a0, l), c); x.add(arcGeo(.298 * r, .305 * r, .05, a0, l).translate(0, -len + .03, 0), L.trim); p.add(mk(x, M)); this.hips.add(p); this.skirt.push(p); };
+      const panel = (a0, l, c) => { const p = G(0, .08, 0); const x = new Builder(); x.add(pleat(.178, .3 * r, len, a0, l, c), null); x.add(arcGeo(.298 * r, .305 * r, .05, a0, l).translate(0, -len + .03, 0), L.trim); p.add(mk(x, M)); this.hips.add(p); this.skirt.push(p); };
       panel(-1.05, 2.1, L.robe); panel(Math.PI - 1.25, 2.5, L.robe); panel(Math.PI / 2 - .75, 1.5, L.robe); panel(-Math.PI / 2 - .75, 1.5, L.robe);
     }
     /* 무기 */

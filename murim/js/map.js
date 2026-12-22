@@ -2,7 +2,7 @@
 import { G } from './game.js';
 import { LAKE } from './world.js';
 import { smooth, clamp } from './util.js';
-const BOX = [-104, -240, 104, 128], NAMES = [['청석촌', -34, 84], ['호수', LAKE[0] + 22, LAKE[1]], ['대숲 길', 26, 0], ['흑풍채', -88, -66], ['청송산', 68, -116], ['운해대', 32, -208]];
+const BOX = [-104, -240, 124, 128], NAMES = [['청석촌', -34, 84], ['호수', LAKE[0] + 22, LAKE[1]], ['대숲 길', 26, 0], ['흑풍채', -88, -66], ['청송산', 8, -104], ['청송문', 111, -140], ['운해대', 32, -208]];
 let base = null;
 function paint() {
   const [x0, z0, x1, z1] = BOX, w = x1 - x0, h = z1 - z0, W = G.world, c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; const g = c.getContext('2d'), I = g.createImageData(w * 2, h * 2);
