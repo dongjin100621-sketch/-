@@ -3,13 +3,14 @@ import * as THREE from './three.module.min.js';
 import { O, C, hAt, fine, tile, FZ, GZ, SEG, toXZ, climate, uLon, vLat, sweep } from './geo.js';
 import { vtile, vsweep } from './mvt.js';
 import { satFor, satTex, ssweep, touch } from './sat.js';
-import { shared, MIST, SHADE } from './ink.js';
+import { shared, MIST, SHADE, ROCK } from './ink.js';
 import { clamp } from './util.js';
 const VS = `attribute vec3 aN; attribute vec3 aB; uniform vec4 uM, uSt, uNt; varying vec3 vP, vN, vB; varying vec2 vM, vS, vNm; varying float vD, vH; flat varying float vF;
 void main() { vec4 w = modelMatrix * vec4(position, 1.); vH = position.y; vP = w.xyz; vN = aN; vB = aB; vM = uM.xy + position.xz * uM.z; vS = uSt.xy + position.xz * uSt.z; vNm = uNt.xy + position.xz * uNt.z; vF = fract(sin(dot(position.xz, vec2(127.1, 311.7))) * 43758.5); vD = distance(w.xyz, cameraPosition); vec2 q = w.xz - cameraPosition.xz; w.y -= dot(q, q) / 12742000.; gl_Position = projectionMatrix * viewMatrix * w; }`;
 const FS = `precision highp float; uniform sampler2D uMask, uSat, uNm; uniform float uHas, uHasS, uHasN; uniform vec3 uHero, uTer; varying vec3 vP, vN, vB; varying vec2 vM, vS, vNm; varying float vD, vH; flat varying float vF;
 ${MIST}
 ${SHADE}
+${ROCK}
 float cun(vec3 n, float p) { vec2 a = abs(n.xz); a = pow(a, vec2(3.)); a /= a.x + a.y + 1e-4; vec2 g = vP.xz + uOff; float y = vH; return texture2D(uInk, vec2(g.y, -y) / p).r * a.x + texture2D(uInk, vec2(g.x, -y) / p).r * a.y; }
 /* 붙어 있는 두 크기의 결을 거리에 따라 이어 붙인다: 가까이 가도 멀어져도 화면에서 늘 비슷한 촘촘함 */
 vec3 grain(vec2 g, float lv) { float k = floor(lv); return mix(texture2D(uInk, g / exp2(k)).rgb, texture2D(uInk, g / exp2(k + 1.)).rgb, lv - k); }
@@ -40,7 +41,10 @@ void main() {
   float amp = 1. - .55 * snow; float far1 = ss(20., 160., vD); c *= 1. + ((vF - .5) * .20 * face + (gr.b - .5) * mix(.16, .30, far1) + (gf.b - .5) * mix(.12, .26, far1)) * amp; c = mix(c, c * vec3(1.10, 1.01, .86), (big - .35) * .5 * amp); c = mix(c, c * vec3(.90, 1.02, 1.06), ss(.5, .75, gf.b) * .5 * green);
   /* 바위: 가파른 곳은 흙이 벗겨져 회갈색 바위가 드러나고, 지층이 띠를 이룬다 */
   float steep = ss(.19, .37, s0 + (gr.b - .5) * .16) * (1. - snow * .6), wood = max(ss(.55, .9, m.g), dark * green * ss(.03, .12, s0 + hollow * .02)) * ss(-6., -2., T);
-  float lime = ss(.28, .08, (c.r - c.b) / max(c.g, .05)) * .5 + .5 * ss(.25, .6, wet); lime *= 1. - ss(.3, .7, red); vec3 rk = mix(vec3(.60, .56, .49), vec3(.47, .47, .46), big); rk = mix(rk, c * .92, uHasS > .5 ? .55 : .3); rk = mix(rk, mix(vec3(.90, .89, .86), vec3(.72, .73, .74), ss(.4, .62, gr.b)) * mix(1., .55, ss(.35, .75, cun(n0, exp2(floor(clamp(lvl + 3., 3., 11.))))) * ss(.35, .55, mid + .1)), lime * .78); float sf = ss(1100., 250., vD), st = vH / 7. + mid * 2.2 + big * 5., s2 = vH / 52. + big * 3. + mid; rk *= mix(1., .86 + .24 * ss(.25, .55, abs(fract(st) - .5) * 2.) + (fract(sin(floor(st) * 91.7) * 437.) - .5) * .16, sf) * mix(1., .88 + .2 * ss(.2, .7, abs(fract(s2) - .5) * 2.), ss(300., 1500., vD) * ss(14000., 6000., vD)); c = mix(c, c * vec3(.80, .93, .72), green * ss(.16, .03, s0) * (1. - snow) * .45); c = mix(c, rk, steep * mix(.92, .62, wood));
+  float lime = ss(.28, .08, (c.r - c.b) / max(c.g, .05)) * .5 + .5 * ss(.25, .6, wet); lime *= 1. - ss(.3, .7, red); vec3 rk = mix(vec3(.60, .56, .49), vec3(.47, .47, .46), big); rk = mix(rk, c * .92, uHasS > .5 ? .55 : .3); rk = mix(rk, mix(vec3(.90, .89, .86), vec3(.72, .73, .74), ss(.4, .62, gr.b)) * mix(1., .55, ss(.35, .75, cun(n0, exp2(floor(clamp(lvl + 3., 3., 11.))))) * ss(.35, .55, mid + .1)), lime * .78); float sf = ss(1100., 250., vD), st = vH / 7. + mid * 2.2 + big * 5., s2 = vH / 52. + big * 3. + mid; rk *= mix(1., .86 + .24 * ss(.25, .55, abs(fract(st) - .5) * 2.) + (fract(sin(floor(st) * 91.7) * 437.) - .5) * .16, sf) * mix(1., .88 + .2 * ss(.2, .7, abs(fract(s2) - .5) * 2.), ss(300., 1500., vD) * ss(14000., 6000., vD)); c = mix(c, c * vec3(.80, .93, .72), green * ss(.16, .03, s0) * (1. - snow) * .45); 
+  /* 절벽: 틈마다 그늘이 지고, 턱과 등성이 위로는 풀과 덩굴이 덮여 흘러내린다 */
+  vec3 gx = dFdx(vP), gy = dFdy(vP), cl = vec3(0.); float crk = 0.; if (steep > .01) { cl = cleft(n0, g, vH, vD, gx, gy); float ny = mix(n0.y, fn.y, face * .8), gv = max(green, ss(.3, .7, wet) * .75) * ss(-5., 2., T) * (1. - snow); float veg = ss(-.05, .10, ny - .73 + (cl.z - .485) * 1.5 + hollow * .07) * gv; crk = cl.x * (1. - veg); rk *= mix(1., .40, crk) * (.92 + .12 * ss(.1, .9, sin(cl.z * 40.) * .5 + .5)); rk = mix(rk, rk * vec3(.62, .66, .58), ss(.02, .30, veg) * ss(.75, .35, veg)); steep *= 1. - veg * .93; c = mix(c, c * vec3(.70, .84, .56), veg * ss(.10, .25, s0) * gv); }
+  c = mix(c, rk, steep * mix(.95, .72, wood)); n = emboss(n, vP, cl.y * steep, .55 * ss(5000., 900., vD));
   if (uHasS < .5 || red > .5) { float band = fract(vH / 23. + big * 1.3); vec3 rd = mix(vec3(.72, .37, .25), mix(vec3(.90, .70, .45), vec3(.80, .50, .33), step(.62, band)), step(.3, band)); c = mix(c, rd, ss(.45, .85, red) * ss(.03, .2, s0) * bare * .5); }
   /* 숲: 우듬지가 하나하나 태점으로 */
   float dp = clamp(vD * .22, 14., 8192.), dl = floor(log2(dp)), dab = mix(texture2D(uInk, g / exp2(dl)).g, texture2D(uInk, g / exp2(dl + 1.)).g, fract(log2(dp))); float wf = wood * (1. - steep * .6) * (1. - snow);

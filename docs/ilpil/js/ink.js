@@ -42,3 +42,11 @@ float shade(vec3 p, vec3 n) {
   float s = wb > 0. ? mix(1., tapS(uS1, b, 1.5), wb) : 1.; if (wa > 0.) s = min(mix(1., tapS(uS0, a, 1.6), wa), mix(s, 1., wa * .75)); return s;
 }`;
 export const shared = (o) => ({ uInk: U.uInk, uTime: U.uTime, uOff: U.uOff, uSun: U.uSun, uSunC: U.uSunC, uAmb: U.uAmb, uPaper: U.uPaper, uHaze: U.uHaze, uGlow: U.uGlow, uFog: U.uFog, uBank: U.uBank, uNight: U.uNight, uHero: U.uHero, uTer: U.uTer, uS0: U.uS0, uS1: U.uS1, uM0: U.uM0, uM1: U.uM1, uSh: U.uSh, ...o });
+
+/* 바위 벽: 세로로 갈라진 절리와 가로로 쌓인 층리. x = 틈의 그늘, y = 튀어나온 만큼(m), z = 늘어진 덩굴의 무늬. 거리에 따라 두 크기를 이어 붙인다 */
+export const ROCK = `
+/* 갈래 안에서 읽어도 어긋나지 않게 자리의 변화량(gx, gy)은 미리 재어 넘긴다. 벽이 향한 쪽의 그림 한 장만 읽고, 모서리에서만 둘을 섞는다 */
+float wall(vec2 a, vec2 g, float y, vec2 s, vec3 gx, vec3 gy) { float r = 0.; if (a.x > .02) r += textureGrad(uInk, vec2(g.y, -y) / s, vec2(gx.z, -gx.y) / s, vec2(gy.z, -gy.y) / s).b * a.x; if (a.y > .02) r += textureGrad(uInk, vec2(g.x, -y) / s, vec2(gx.x, -gx.y) / s, vec2(gy.x, -gy.y) / s).b * a.y; return r; }
+vec3 cleft(vec3 n, vec2 g, float y, float d, vec3 gx, vec3 gy) { vec2 m = n.xz * n.xz; m *= m; m *= m; m /= m.x + m.y + 1e-6; m = clamp((m - .02) / .96, 0., 1.); float l = log2(clamp(d * .022, .5, 48.)), f = ss(.38, .62, fract(l)), q = exp2(floor(l)); vec2 r = vec2(0.); for (int i = 0; i < 2; i++) { float w = i == 0 ? 1. - f : f; if (w > .01) { float a = wall(m, g, y, vec2(26., 190.) * q, gx, gy), b = wall(m, g + 37., y, vec2(210., 17.) * q, gx, gy); r += w * vec2(max(ss(.024, .003, abs(a - .485)), ss(.022, .003, abs(b - .47)) * .75), (clamp(abs(a - .485) * 7., 0., 1.) * .8 + (b - .485) * 1.1) * min(q, 12.)); } q *= 2.; } return vec3(r, wall(m, g, y, vec2(18., 130.) * exp2(floor(max(l - 1., 0.))), gx, gy)); }
+/* 돋을새김: 높이의 변화를 화면에서 재어 면의 방향을 기울인다 */
+vec3 emboss(vec3 n, vec3 p, float h, float k) { k *= ss(.22, .62, abs(dot(n, normalize(cameraPosition - p)))); if (k < .01) return n; vec3 x = dFdx(p), y = dFdy(p), a = cross(y, n), b = cross(n, x); float t = dot(x, a); vec3 g = sign(t) * (dFdx(h) * a + dFdy(h) * b); g *= min(1., .42 * abs(t) / max(length(g) * k, 1e-9)); return normalize(abs(t) * n - g * k); }`;

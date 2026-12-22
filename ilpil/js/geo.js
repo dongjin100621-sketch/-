@@ -98,12 +98,12 @@ function slopeAt(u, v) { const s = N * 2 ** FZ, X = u * s - .5, Y = v * s - .5, 
 export function fine(u, v) {
   let h = hAt(FZ, u, v); if (h !== h) return h; const s = slopeAt(u, v), x = u * UN, y = v * UN; let k = smooth(.18, 1.1, s), f = 0;
   for (const q of flats) { const d = Math.hypot(u - q.u, v - q.v) * O.S; if (d < q.r * 2) { const w = 1 - smooth(q.r, q.r * 2, d); f = Math.max(f, w); if (q.h === undefined) q.h = hAt(FZ, q.u, q.v); if (q.h === q.h) h = lerp(h, q.h, w); else { q.h = undefined; return NaN; } } }
-  k *= 1 - f; const g = 1 - f, w1 = noise(x / 90, y / 90), rid = (l, o) => 1 - Math.abs(noise((x * .8 + y * .6) / l + o, (y * .8 - x * .6) / l) * 2 - 1);
+  k *= 1 - f; const g = 1 - f, w1 = noise(x / 90, y / 90), rid = (l, o) => { const r = 1 - Math.abs(noise((x * .8 + y * .6) / l + o, (y * .8 - x * .6) / l) * 2 - 1); return r * r * 1.25; };
   if (k > .01) {
     /* 여러 겹의 바위 등: 큰 굴곡 위에 작은 굴곡, 앞 겹의 등성이에서 다음 겹이 더 거칠다 */
-    let a = rid(38, w1 * 2), n = (a - .5) * 13, p = a; for (const [l, m] of [[17, 7], [8, 3.6], [3.7, 1.7], [1.8, .8]]) { a = rid(l, l); n += (a - .5) * m * (.35 + p); p = a; } h += k * n;
+    let a = rid(38, w1 * 2), n = (a - .5) * 15, p = a; for (const [l, m] of [[17, 7], [8, 3.6], [3.7, 1.7], [1.8, .8]]) { a = rid(l, l); n += (a - .5) * m * (.35 + p); p = a; } h += k * n;
     /* 가파른 곳은 지층을 따라 턱이 지게 */
-    const t = smooth(.62, 1.25, s) * g * (.35 + .5 * smooth(.35, .65, noise(x / 60 + 7, y / 60))); if (t > .01) { const st = 7 + w1 * 6, q = (h + (noise(x / 14, y / 14) - .5) * 5) / st, z = Math.floor(q), r = q - z; h += (z + smooth(.55, .95, r) - q) * st * t; }
+    const t = smooth(.52, 1.1, s) * g * (.45 + .5 * smooth(.35, .65, noise(x / 60 + 7, y / 60))); if (t > .01) { const st = 7 + w1 * 6, q = (h + (noise(x / 14, y / 14) - .5) * 5) / st, z = Math.floor(q), r = q - z; h += (z + smooth(.60, .94, r) - q) * st * t; }
   }
   /* 평지에도 있는 잔굴곡 */
   return h + ((noise(x / 21, y / 21) - .5) * .9 + (noise(x / 6, y / 6) - .5) * .4 + (noise(x / 2.2, y / 2.2) - .5) * .14) * g * (.5 + smooth(.01, .12, s));

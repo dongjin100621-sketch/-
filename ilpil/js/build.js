@@ -1,6 +1,6 @@
 /* 전각·탑·장성 같은 건물. 색을 입힌 도형을 하나로 합치고, 딛고 막히는 자리(solids)를 함께 낸다 */
 import * as THREE from './three.module.min.js';
-import { shared, MIST, SHADE } from './ink.js';
+import { shared, MIST, SHADE, ROCK } from './ink.js';
 import { buddhaMesh, crag, pillar } from './sculpt.js';
 import { rng } from './util.js';
 /* aK: 재료(0 민짜, 1 기와, 2 돌·벽돌, 3 나무, 4 회벽, 5 바위) */
@@ -16,20 +16,21 @@ c *= instanceColor;
 vec4 w = M * vec4(position, 1.); vC = c; vP = w.xyz; vL = position * sc; vK = aK; vN = mat3(M) * (normal / (sc * sc)); vD = distance(w.xyz, cameraPosition); gl_Position = projectionMatrix * viewMatrix * w; }`;
 const FS = `precision highp float; varying vec3 vC, vN, vP, vL; varying float vD; flat varying float vK; ${MIST}
 ${SHADE}
-void main() { vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; vec2 g = vP.xz + uOff; float K = floor(vK + .5), nr = ss(260., 40., vD), up = abs(n.y); vec3 t = normalize(vec3(n.z, 0., -n.x) + 1e-5); float u = dot(vec3(vP.xz, 0.), vec3(t.xz, 0.)), y = vP.y; if (K > 5.5) u = g.x + g.y; vec3 c = vC;
+${ROCK}
+void main() { vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; vec3 gn = n, gx = dFdx(vP), gy = dFdy(vP); vec2 g = vP.xz + uOff; float K = floor(vK + .5), nr = ss(260., 40., vD), up = abs(n.y); vec3 t = normalize(vec3(n.z, 0., -n.x) + 1e-5); float u = dot(vec3(vP.xz, 0.), vec3(t.xz, 0.)), y = vP.y; if (K > 5.5) u = g.x + g.y; vec3 c = vC;
 float p = texture2D(uInk, vec2(g.x + g.y, -y) / 9.).b, f = texture2D(uInk, vec2(u, -y) / 3.).b, drip = texture2D(uInk, vec2(u / 5., -y / 40.)).b;
 c *= .84 + .32 * p; c *= 1. + (f - .5) * .3 * nr; c *= mix(1., .80, ss(.52, .72, drip) * (1. - up));
 if (K == 1.) { /* 기와골 */ float r = abs(fract(u / .62) - .5) * 2., q = abs(fract(length(vec2(dot(vP.xz, n.xz) / max(length(n.xz), .05), y)) / .8) - .5) * 2.; c *= mix(1., .58 + .62 * ss(.1, .8, r), ss(420., 90., vD)); c *= mix(1., .86 + .14 * ss(.0, .3, q), nr); n = normalize(n + t * (fract(u / .62) - .5) * .9 * nr); c = mix(c, vec3(.42, .44, .30), ss(.55, .75, p) * .3); }
 else if (K == 2.) { float h = .55, row = floor(y / h), b = max(ss(.90, .97, abs(fract(y / h) - .5) * 2.), ss(.94, .98, abs(fract((up > .6 ? g.x : u) / 1.3 + mod(row, 2.) * .5) - .5) * 2.)); if (up > .6) b = max(ss(.95, .98, abs(fract(g.x / 1.1) - .5) * 2.), ss(.95, .98, abs(fract(g.y / 1.1) - .5) * 2.)); c *= 1. - b * .38 * nr; c *= 1. + (fract(sin(row * 12.9 + floor((up > .6 ? g.x : u) / 1.3 + mod(row, 2.) * .5) * 78.2) * 437.) - .5) * .18 * nr; }
 else if (K == 3.) { float l = texture2D(uInk, vec2(u / .9, y / 9.)).b; c *= .82 + .36 * l; }
-else if (K == 5.) { n = normalize(n + vec3(texture2D(uInk, vec2(g.x, -y) / 4.).b - .4, 0., texture2D(uInk, vec2(g.y, -y) / 4.).b - .4) * .9); float ln = texture2D(uInk, vec2(u, -y) / exp2(floor(log2(clamp(vD * .5, 8., 2048.))))).r * (1. - up); c = mix(c, c * .42, ln * .55); }
+else if (K == 5.) { n = normalize(n + vec3(texture2D(uInk, vec2(g.x, -y) / 4.).b - .4, 0., texture2D(uInk, vec2(g.y, -y) / 4.).b - .4) * .9); float ln = texture2D(uInk, vec2(u, -y) / exp2(floor(log2(clamp(vD * .5, 8., 2048.))))).r * (1. - up); c = mix(c, c * .42, ln * .35); vec3 cl = cleft(gn, g, y, vD, gx, gy); float grn = ss(.0, .06, c.g - max(c.r, c.b)), veg = ss(-.05, .1, n.y - .62 + (cl.z - .485) * 1.6) * grn; c *= mix(1., .42, cl.x * (1. - grn) * .9); c *= .92 + .12 * ss(.1, .9, sin(cl.z * 40.) * .5 + .5); }
 #ifdef HOME
 /* 창과 문, 기둥, 처마 밑 그늘: 집의 실제 치수로 */
 if (up < .4) { vec2 q = vec2(abs(normal2.x) > .5 ? vL.z : vL.x, vL.y); float tall = step(12.5, size2.y), fl = mix(2.9, 3.1, tall), bay = mix(2.7, 3.4, tall), W = abs(normal2.x) > .5 ? size2.z : size2.x, nb = max(1., floor(W / bay)), x = (q.x / W + .5) * nb, yy = q.y / fl, i = floor(x), j = floor(yy); vec2 e = vec2(fract(x) - .5, fract(yy) - .5); float front = step(.5, normal2.z), door = front * step(abs(i - floor(nb * .5)), .1) * step(j, .1) * (1. - tall);
 float win = step(abs(e.x), mix(.26, .33, tall)) * step(abs(e.y - .04), .24) * step(q.y, size2.y - .4) * step(0., q.y); win *= 1. - door; win *= max(tall, max(front, step(.6, fract(sin(i * 7.1 + j * 3.7 + size2.x) * 43.7)))); float dr = door * step(abs(e.x), .24) * step(yy, .74); float bar = max(step(.86, abs(fract(e.x * 9.) - .5) * 2.), step(.88, abs(fract(e.y * 9.) - .5) * 2.)) * (1. - tall);
 vec3 glass = mix(vec3(.30, .29, .27), vec3(.34, .42, .46), tall); c = mix(c, mix(glass, vec3(.40, .27, .18), bar), win * ss(700., 200., vD)); c = mix(c, vec3(.36, .22, .15), dr); c = mix(c, c * .62, (1. - tall) * step(.955, abs(e.x) * 2.) * nr); c = mix(c, c * .78, tall * step(.93, abs(e.y) * 2.)); c *= 1. - .35 * ss(1.1, .0, size2.y - q.y) * (1. - tall); c *= 1. - .28 * ss(.9, .0, q.y); c += vec3(1., .66, .28) * uNight * win * step(.45, fract(sin(i * 12.9 + j * 78.2 + size2.x * 3.1) * 437.)) * .75; }
 #endif
-float raw = dot(n, uSun), l = clamp(raw * .72 + .36, 0., 1.); l = mix(l, ss(.28, .62, l), .55) * mix(.34, 1., shade(vP, n));
+float raw = dot(n, uSun), l = clamp(raw * .72 + .36, 0., 1.); l = mix(l, ss(.28, .62, l), .55) * mix(.34, 1., shade(vP, gn));
 c = mix(c * vec3(.48, .52, .62), c * vec3(1.08, 1.04, .97), l); c *= uAmb + uSunC * (.35 + .65 * l); c += vC * vec3(1., .62, .25) * uNight * step(.985, vC.r) * .9; gl_FragColor = vec4(mist(c, vP, vD), 1.); }`;
 const HOMEV = VS.replace('varying float vD;', 'varying float vD; varying vec3 normal2, size2;').replace('vK = aK;', 'vK = aK; normal2 = normal; size2 = sc;'), HOMEF = '#define HOME\n' + FS.replace('varying float vD;', 'varying float vD; varying vec3 normal2, size2;');
 export const paintMat = (o = {}) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: shared({}), side: THREE.DoubleSide, ...o });
