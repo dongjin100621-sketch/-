@@ -49,12 +49,14 @@ export function atlas(q) {
 /* aI = 자리와 종류, aS = 너비·높이·밝기·흔들림, aQ = 몇 번째 겹. 0번 겹은 늘 눈을 보고, 가까이에서는 땅에 박힌 두 겹이 엇갈려 서서 돌아볼 때 속이 찬다 */
 export const TVS = `attribute vec4 aI, aS; attribute float aQ; varying vec2 vU; varying vec3 vP, vT, vN, vL; varying float vD, vS, vE, vH; ${MIST}
 ${SHADE}
-uniform vec3 uHero; uniform float uGR;
+uniform vec3 uHero; uniform float uGR, uT3;
 float h1(vec2 p) { return fract(sin(dot(floor(p * 4.), vec2(12.9898, 78.233))) * 43758.5453); }
 void main() { vec3 o = (modelMatrix * vec4(aI.xyz, 1.)).xyz;
 #ifndef GRASS
-/* 겹친 장은 가까이에서만 */
-if (aQ > .5 && (distance(cameraPosition.xz, o.xz) > 95. || aS.y > 40. || aS.y < 3.)) { gl_Position = vec4(2., 2., 2., 1.); return; }
+#ifndef DEPTH
+/* 가까운 나무는 입체 모형(trees.js)이 맡는다 */
+{ float k3 = floor(aI.w + 1e-4); if ((k3 < 7.5 || k3 == 10. || k3 == 14. || (k3 > 15.5 && k3 < 18.5)) && distance(o.xz, uHero.xz) <= uT3) { gl_Position = vec4(2., 2., 2., 1.); return; } }
+#endif
 #endif
 vec2 id = aI.xz, wo = o.xz + uOff; float rnd = h1(id), r2 = h1(id + 17.3), h = position.y, s = floor(aI.w + 1e-4), lk = floor(fract(aI.w + 1e-4) * 1024.); vec2 ln = lk < 1. ? vec2(0.) : (vec2(floor(lk / 32.), mod(lk, 32.)) - 16.) / 10.; vec2 dc = cameraPosition.xz - o.xz; float dd = length(dc); dc /= max(dd, 1e-3); vec2 r = vec2(dc.y, -dc.x); vE = 0.; float keep = 1.;
 #ifdef GRASS
@@ -98,13 +100,13 @@ vS = 1.;
 vS = shade(o + vec3(0., h * aS.y, 0.) + uSun * aS.x * .75, vec3(0., 1., 0.)); { float sl = ss(-.10, .32, dot(normalize(vec3(-ln.x, 1., -ln.y)), uSun)); vS = min(vS, mix(sl, 1., clamp(h * aS.y / 14., 0., .8))); }
 #endif
 vD = distance(w, cameraPosition); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`;
-export const TFS = `precision highp float; uniform sampler2D uMap; uniform vec3 uHero; varying vec2 vU; varying vec3 vP, vT, vN, vL; varying float vD, vS, vE, vH; ${MIST}
-void main() { vec2 u = vU; float nr = ss(90., 20., vD);
+export const TFS = `precision highp float; uniform sampler2D uMap; varying vec2 vU; varying vec3 vP, vT, vN, vL; varying float vD, vS, vE, vH; ${MIST}
+void main() { vec2 u = vU; float nr = ss(90., 20., vD), fd = 1.;
 /* 잎이 바르르 떨고, 가장자리는 붓 끝처럼 흩어진다 */
 if (nr > .0) { float j = texture2D(uInk, vU * 7. + uTime * vec2(.031, .023)).b - .485; u += vec2(j, -j) * .0055 * nr * vH; } vec4 t = texture2D(uMap, u); if (t.a < .2) discard; float th = texture2D(uMap, vU, 3.2).a, fr = 0.; if (nr > .0) fr = (texture2D(uInk, vU * 21.).b - .485) * nr; if (t.a < max(.25, .40 + vE * .7 + fr * 1.5 * ss(.75, .35, th))) discard;
 #ifndef GRASS
-/* 눈앞과, 눈과 도사 사이를 막는 잎과 줄기는 흩어 지운다 */
-if (vD < 24.) { vec3 hv = uHero + vec3(0., 1.1, 0.) - cameraPosition, pv = vP - cameraPosition; float hd = length(hv), al = dot(pv, hv) / hd, pd = length(pv - hv * al / hd) * hd / max(al, .1); if (fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) > min(ss(2.2, 6., vD), al > 0. && al < hd - .5 ? mix(.22, 1., ss(1., 2.4, pd)) : 1.)) discard; }
+/* 눈앞의 갈대와 덤불은 가장자리부터 가늘어지며 사라진다. 테두리 선도 함께 옅어진다 */
+fd = ss(.8, 3.2, vD); if (t.a < mix(1.01, .3, fd)) discard;
 #endif
 vec3 c = t.rgb / max(t.a, .01); float lf = ss(.02, .10, c.g - max(c.r * .96, c.b)); if (vE > .0 && lf < .3 && c.r < .45) discard; float lm = dot(c, vec3(.3, .55, .15)); c = mix(c, vL * lm * 1.80, lf * .78) * vT;
 vec3 V = normalize(vP - cameraPosition), n = normalize(vN); float d = dot(n, uSun), l = clamp(.42 + d * .52, 0., 1.); l *= mix(.30, 1., vS); l *= .72 + .28 * ss(.0, .45, vH);
@@ -115,7 +117,7 @@ float s = max(dot(V, uSun), 0.), thin = 1. - ss(.35, .98, th), bk = pow(s, 3.) *
 thin = .25 + .75 * vH;
 #endif
 o += c * vec3(1.30, 1.20, .68) * uGlow * bk * (.22 + 1.5 * thin) * mix(.25, 1., vS) * soft * (1. - uNight);
-gl_FragColor = vec4(mist(o, vP, vD), .10); }`;
+gl_FragColor = vec4(mist(o, vP, vD), .10 * fd); }`;
 export const TDF = `uniform sampler2D uMap; varying vec2 vU; void main() { if (texture2D(uMap, vU).a < .5) discard; gl_FragColor = vec4(1.); }`;
 /* 겹친 네모들. 바람에 휘도록 위아래로 몇 마디를 둔다 */
 export function cards(n, seg) { const P = [], Q = [], I = []; for (let q = 0; q < n; q++) for (let j = 0; j <= seg; j++) for (const x of [-.5, .5]) { P.push(x, j / seg, 0); Q.push(q); if (x > 0 && j < seg) { const a = P.length / 3 - 2; I.push(a, a + 1, a + 3, a, a + 3, a + 2); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aQ', new THREE.Float32BufferAttribute(Q, 1)); g.setIndex(I); return g; }

@@ -19,12 +19,14 @@ export class Brush {
   project(S, cam, hero, max, quick) {
     if (S.length < 2) return null; const f = cam.getWorldDirection(new THREE.Vector3()), a = S[0], b = S.at(-1), dep = (x, y, t) => this.ray(cam, x, y).direction.dot(f) * t;
     const hp = _w.set(hero.x, hero.y + .2, hero.z).clone(), hs = hp.clone().project(cam), hx = (hs.x + 1) / 2 * innerWidth, hy = (1 - hs.y) / 2 * innerHeight, hd = hp.clone().sub(cam.position).dot(f);
-    let ta = this.hit(cam, ...a), tb = this.hit(cam, ...b), da = ta ? dep(...a, ta) : 0, db = tb ? dep(...b, tb) : 0; const feet = Math.hypot(a[0] - hx, a[1] - hy) < Math.min(innerWidth, innerHeight) * .2; if (feet) da = hd;
-    if (!da) da = db || hd; const sky = !db || db - da > max * 1.3; if (sky) db = da;
+    let ta = this.hit(cam, ...a), tb = this.hit(cam, ...b), da = ta ? dep(...a, ta) : 0, db = tb ? dep(...b, tb) : 0; const feet = !this.first && Math.hypot(a[0] - hx, a[1] - hy) < Math.min(innerWidth, innerHeight) * .2; if (feet) da = hd;
+    /* 1인칭: 발은 화면 밖에 있다. 첫 점이 벼랑 너머 허공이면 발 높이의 허공에서 시작해 발밑까지 이어 준다 */
+    let lead = false; if (this.first) { const r = this.ray(cam, ...a), t = r.direction.y < -.02 ? (r.origin.y - hp.y) / -r.direction.y : 1e9; if (t < 14 && (!ta || ta > t + 2.5)) { da = dep(...a, t); lead = true; } }
+    if (!da) da = db || (this.first ? 6 : hd); const sky = !db || db - da > max * 1.3; if (sky) db = da;
     const c = [0]; for (let i = 1; i < S.length; i++) c.push(c[i - 1] + Math.hypot(S[i][0] - S[i - 1][0], S[i][1] - S[i - 1][1])); const T = c.at(-1); if (T < 12) return null;
     /* 끝이 하늘이거나 한 획으로 닿지 않을 만큼 멀면 화면에 그은 길이만큼 앞으로 뻗게, 끝점의 거리를 맞춘다 */
     if (sky) { const goal = clamp(T / (Math.min(innerWidth, innerHeight) * .7), .06, 1) * max * .98, R = [], m = 12; let k = 0; for (let i = 0; i <= m; i++) { const q = i / m * T; while (k < S.length - 2 && c[k + 1] < q) k++; const u = clamp((q - c[k]) / Math.max(1e-6, c[k + 1] - c[k])), r = this.ray(cam, lerp(S[k][0], S[k + 1][0], u), lerp(S[k][1], S[k + 1][1], u)).direction; R.push(r.clone().divideScalar(r.dot(f))); } const size = (e) => { let l = 0; for (let i = 0; i <= m; i++) { _s.copy(R[i]).multiplyScalar(1 / lerp(1 / da, 1 / e, i / m)); if (i) l += _s.distanceTo(_v); _v.copy(_s); } return l; }; let lo = da, hi = da + max * 1.5; for (let i = 0; i < 14; i++) { const e = (lo + hi) / 2; size(e) < goal ? lo = e : hi = e; } db = lo; }
-    const P = [], ox = feet ? hx - a[0] : 0, oy = feet ? hy - a[1] : 0, n = quick ? 28 : 90; let k = 0, len = 0, dry = false;
+    const P = [], ox = feet ? hx - a[0] : 0, oy = feet ? hy - a[1] : 0, n = quick ? 28 : 90; let k = 0, len = 0, dry = false; if (lead) P.push(hp.clone());
     for (let i = 0; i <= n; i++) { const q = i / n * T; while (k < S.length - 2 && c[k + 1] < q) k++; const u = clamp((q - c[k]) / Math.max(1e-6, c[k + 1] - c[k])), w = Math.max(0, 1 - i / n * 3), x = lerp(S[k][0], S[k + 1][0], u) + ox * w, y = lerp(S[k][1], S[k + 1][1], u) + oy * w, D = 1 / lerp(1 / da, 1 / db, i / n), r = this.ray(cam, x, y), t = D / r.direction.dot(f); const p = new THREE.Vector3().copy(r.origin).addScaledVector(r.direction, t); const g = this.api.ground(p.x, p.z); if (g === g && p.y < g + .12) p.y = g + .12; if (P.length) { const d = p.distanceTo(P.at(-1)); if (len + d > max) { P.push(P.at(-1).clone().lerp(p, (max - len) / d)); len = max; dry = true; break; } len += d; } P.push(p); }
     return { P, len, dry, frac: P.length / (n + 1), loop: this.loop(S, T) };
   }
