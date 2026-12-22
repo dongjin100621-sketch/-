@@ -110,7 +110,7 @@ fd = ss(.8, 3.2, vD); if (t.a < mix(1.01, .3, fd)) discard;
 #endif
 vec3 c = t.rgb / max(t.a, .01); float lf = ss(.02, .10, c.g - max(c.r * .96, c.b)); if (vE > .0 && lf < .3 && c.r < .45) discard; float lm = dot(c, vec3(.3, .55, .15)); c = mix(c, vL * lm * 1.80, lf * .78) * vT;
 vec3 V = normalize(vP - cameraPosition), n = normalize(vN); float d = dot(n, uSun), l = clamp(.42 + d * .52, 0., 1.); l *= mix(.30, 1., vS); l *= .72 + .28 * ss(.0, .45, vH);
-c = mix(c * vec3(.48, .52, .74), c * vec3(1.14, 1.09, .93), l); vec3 o = c * (uAmb + uSunC * (.42 + .58 * l));
+c = mix(c * mix(vec3(.48, .52, .74), vec3(.68, .82, .86), lf), c * mix(vec3(1.14, 1.09, .93), vec3(1.42, 1.46, 1.16), lf), l); vec3 o = c * (uAmb + uSunC * (.42 + .58 * l));
 /* 역광: 얇은 잎과 우듬지의 가장자리로 햇빛이 비쳐 나온다 */
 float s = max(dot(V, uSun), 0.), thin = 1. - ss(.35, .98, th), bk = pow(s, 3.) * .55 + pow(s, 14.) * .8, soft = mix(.12, 1., lf);
 #ifdef GRASS
