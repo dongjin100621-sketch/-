@@ -30,6 +30,7 @@ float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0., 1.)
 vec3 air(vec3 d) { float s = max(dot(d, uSun), 0.); return mix(uPaper, uGlow, (pow(s, 3.) * .48 + pow(s, 12.) * .56) * (1. - uNight)); }
 vec3 mist(vec3 c, vec3 p, float d) {
   vec3 v = (p - cameraPosition) / max(d, .01); v.y = max(v.y, 0.); float x = d * uFog, far = 1. - exp(-x * x), g = dot(c, vec3(.3, .55, .15));
+  c = mix(c, mix(vec3(g), uHaze * g * 1.15, .55), (1. - exp(-max(d - 25., 0.) / 420.)) * .30);
   c = mix(c, uHaze * (.35 + .9 * g), (1. - exp(-x * 2.5)) * .80);
   return mix(c, air(v), far);
 }`;

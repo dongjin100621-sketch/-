@@ -28,10 +28,12 @@ void main() {
   vec2 ci = floor(wo / .62), cj = vec2(h1(mod(ci, 512.) + 7.7), h1(mod(ci, 512.) + 2.9)), cd = (ci + .22 + cj * .56) * .62 - wo; float cr = h1(mod(ci, 512.) + 5.1), pull = (1. - crop) * mix(.18, .46, tf.x); q += cd * pull; vec2 out_ = -cd / max(length(cd), .04);
   /* 군락: 우거진 데는 무릎 위까지, 성긴 데는 발목 아래로 깔린다. 포기마다도 키가 다르다 */
   float h = mix(mix(.20, .56, tf.x * tf.x * .6 + tf.x * .4) * (.62 + .76 * cr) * (.62 + .60 * rnd) * mix(.30, 1., grow), .42 + .42 * fract(fh * 7.3) + .10 * rnd, crop) * mix(.4, 1., live);
+  /* 섞여 나는 종류: 포기의 일부는 가늘고 긴 마른 풀, 일부는 납작하게 퍼지는 넓은 잡초 */
+  float sp = h1(mod(ci, 512.) + 9.4), old = step(sp, .15) * (1. - crop) * step(rnd, .8), wide = step(.76, sp) * (1. - crop), tiny = step(.15, sp) * step(sp, .50) * (1. - crop); h *= mix(1., 1.22, old) * mix(1., .50, wide) * mix(1., .58, tiny);
   if (kind > .5) { if (m2 < .50 + r2 * .10 && rnd > .16) return; h = h * .85 + .15; }
-  float an = rnd * 6.2832 + (m3 - .485) * 9., weed = (1. - grow) * (1. - crop), wd = WK * mix(.0270, .0235, crop) * (.75 + .6 * r2) * (1. + weed * .7) * mix(1.10, 1., tf.x) / sqrt(max(keep, .10)); vec2 dir = normalize(vec2(cos(an), sin(an)) * .75 + out_ * (1. - crop) + 1e-4), dc = normalize(cameraPosition.xz - q), sd = normalize(vec2(-dir.y, dir.x) + vec2(dc.y, -dc.x) * .8 * sign(dot(vec2(-dir.y, dir.x), vec2(dc.y, -dc.x)) + 1e-4));
+  float an = rnd * 6.2832 + (m3 - .485) * 9., weed = (1. - grow) * (1. - crop), wd = WK * mix(.0270, .0235, crop) * (.75 + .6 * r2) * (1. + weed * .7) * mix(1.10, 1., tf.x) * mix(1., .55, old) * mix(1., 1.75, wide) / sqrt(max(keep, .10)); vec2 dir = normalize(vec2(cos(an), sin(an)) * .75 + out_ * (1. - crop) + 1e-4), dc = normalize(cameraPosition.xz - q), sd = normalize(vec2(-dir.y, dir.x) + vec2(dc.y, -dc.x) * .8 * sign(dot(vec2(-dir.y, dir.x), vec2(dc.y, -dc.x)) + 1e-4));
   /* 바람: 들판을 훑고 가는 물결 + 풀잎마다의 떨림 */
-  vec2 wn = vec2(.90, .42); float gust = ss(.36, .66, texture2D(uInk, wo / 74. - uTime * wn * .052).b), fl = sin(uTime * (2.1 + rnd * 1.7) + rnd * 40. + wo.x * .5) * .5; vec2 bend = dir * (.42 + .62 * r2 + weed * .7) * (1. - crop * .55) + wn * (.10 + .60 * gust + fl * (.07 + .13 * gust));
+  vec2 wn = vec2(.90, .42); float gust = ss(.36, .66, texture2D(uInk, (wo + (cj - .5) * 5.) / 74. - uTime * wn * .052).b) * mix(.50, 1.20, cr), fl = sin(uTime * (2.1 + rnd * 1.7) + rnd * 40. + wo.x * .5) * .5; vec2 bend = dir * (.42 + .62 * r2 + weed * .7 + wide * .8) * (1. - crop * .55) + wn * (.10 + .60 * gust + fl * (.07 + .13 * gust));
   /* 밟고 지나간 자리: 바깥으로 눕고 천천히 일어선다 */
   float base = H.x + uGB.w, flat_ = 0.; for (int i = 0; i < 6; i++) { vec2 e = q - uTr[i].xy; float l = length(e), k = uTr[i].z * ss(1.05, .15, l); bend += e / max(l, .05) * k * 1.5; flat_ = max(flat_, k); } h *= 1. - flat_ * .45;
   /* 휘어도 길이는 그대로: 눕는 만큼 낮아진다 */
@@ -40,10 +42,10 @@ void main() {
   /* 빛: 풀잎의 옆면이 아니라 하늘 쪽을 보는 법선으로 받는다. 땅과 같은 두 단의 명암이라 풀만 하얗게 뜨지 않는다 */
   vec3 nn = normalize(n + vec3(0., .55, 0.) + vec3(cos(an), 0., sin(an)) * .16); float sh = shade(vec3(q.x, base + .1, q.y), n), lit = clamp(dot(nn, uSun) * .80 + .30, 0., 1.); lit = mix(lit, ss(.22, .62, lit), .5) * mix(.30, 1., sh);
   /* 빛깔: 뿌리는 땅 그대로, 끝은 구역마다 짙은 초록·연두·밀짚. 끝의 밝기는 땅의 밝기를 따라간다 */
-  vec3 g = G.rgb; float gn = ss(-.02, .07, g.g - max(g.r * .96, g.b)), z = clamp(tf.y + (cr - .5) * .22 + (r2 - .5) * .20, 0., 1.);
-  vec3 pal = z < .5 ? mix(vec3(.27, .45, .28), vec3(.46, .60, .27), z * 2.) : mix(vec3(.46, .60, .27), vec3(.74, .69, .33), ss(.5, 1., z)), dry = mix(vec3(.45, .51, .26), vec3(.72, .62, .33), ss(.25, .85, z)); if (crop > .5) dry = pal = mix(vec3(.44, .60, .30), vec3(.80, .69, .36), ss(.62, .80, fract(fh * 3.7)));
-  const vec3 LM = vec3(.3, .55, .15); vec3 tip = mix(dry, pal, gn); float gl = dot(g, LM), tl = dot(tip, LM); tip *= clamp(gl * mix(1.34, 1.90, tf.x) / tl, .78, 1.12) * (.90 + .20 * rnd); tip = mix(tip, g * 1.30, .18); tip = mix(g * 1.28, tip, mix(.35, 1., edge));
-  vec3 c = mix(g * mix(1., mix(.80, .56, tf.x), edge * live * ss(44., 10., d)), tip, ss(.06, .92, t)); c = mix(c, c * vec3(1.26, 1.22, .98), gust * t * t * .85);
+  vec3 g = G.rgb; float gn = ss(-.02, .07, g.g - max(g.r * .96, g.b)), z = clamp(tf.y * .72 + .02 + (cr - .5) * .52 + (r2 - .5) * .20, 0., 1.);
+  vec3 pal = z < .5 ? mix(vec3(.27, .45, .28), vec3(.46, .60, .27), z * 2.) : mix(vec3(.46, .60, .27), vec3(.63, .65, .34), ss(.5, 1., z)), dry = mix(vec3(.38, .50, .26), vec3(.66, .61, .34), ss(.30, .95, z)); if (crop > .5) dry = pal = mix(vec3(.44, .60, .30), vec3(.80, .69, .36), ss(.62, .80, fract(fh * 3.7)));
+  const vec3 LM = vec3(.3, .55, .15); vec3 tip = mix(dry, pal, gn); float gl = dot(g, LM), tl = dot(tip, LM); { tip = mix(tip, vec3(.76, .66, .42), old * .75); tip = mix(tip, vec3(.30, .47, .24), wide * .55); tl = dot(tip, LM); } tip *= clamp(gl * mix(1.34, 1.90, tf.x) / tl, .78, 1.12) * (.90 + .20 * rnd); tip = mix(tip, g * 1.30, .18); tip = mix(g * 1.28, tip, mix(.35, 1., edge));
+  vec3 c = mix(g * mix(1., mix(.80, .56, tf.x), edge * live * ss(44., 10., d)), tip, ss(.06, .92, t)); c = mix(c, c * vec3(1.26, 1.22, .98), gust * t * t * .85 * (1. - uNight)); c *= mix(vec3(1.), vec3(.66, .72, .84), uNight * t);
   if (kind > 1.5) { float f = fract(m2 * 23. + r2 * .5); c = f < .55 ? vec3(.97, .95, .90) : vec3(.96, .80, .30); if (abs(aE.x) + abs(aE.y) < 1e-4) c *= vec3(1., .82, .45); }
   c = mix(c * mix(vec3(.43, .47, .66), vec3(.56, .63, .72), t), c * vec3(1.10, 1.06, .98), lit) * (uAmb + uSunC * (.35 + .65 * lit));
   /* 역광: 해를 마주 보면 풀잎 윗부분이 연노랑으로 비친다 */

@@ -73,7 +73,7 @@ void main() {
   { float fl = (1. - ss(.16, .34, s0)); ph *= (1. - snow) * fl; dirt *= (1. - snow * .7) * fl; } float grv = 0.; if (ph + dirt > .01) { float n1 = texture2D(uInk, g / 2.3).b, st1 = texture2D(uInk, g / 1.7).g, st2 = texture2D(uInk, g.yx / .83 + .4).g; vec3 so = mix(vec3(.62, .52, .39), vec3(.47, .38, .29), ss(.35, .62, n1 * .6 + nea * .4)); so = mix(so, c * vec3(1.20, 1.0, .78), .30); so = mix(so, vec3(.70, .47, .34), red * .4);
     /* 자갈이 모인 데는 자갈빛으로, 길 한가운데는 밟혀 환하게 */
     float ga = max(ss(.47, .56, texture2D(uInk, g / 27. + .6).b), ss(.05, .25, ph) * ss(.75, .45, ph) * .8); grv = ss(.50, .74, max(st1, st2 * .9)) * mix(.30, 1., ga) * ss(70., 14., vD); so = mix(so, mix(vec3(.62, .61, .57), vec3(.80, .78, .72), st2), grv * .8); so *= 1. - .32 * ss(.30, .48, max(st1, st2)) * (1. - ss(.50, .62, max(st1, st2))) * ss(50., 10., vD) * (.4 + .6 * ga);
-    c = mix(c, so * mix(1., 1.10, ph), max(ph * .92, 0.)); c = mix(c, so * vec3(.74, .70, .66), dirt * (1. - ph) * .85); }
+    c = mix(c, so * mix(1., 1.10, ph), max(ph * .92, 0.)); c = mix(c, so * vec3(.74, .70, .66), dirt * (1. - ph) * .85); /* 맨흙과 풀의 사이에는 이끼가 얼룩진다 */ float mo = ss(.10, .30, dirt + ph) * ss(.72, .42, dirt + ph) * ss(.47, .54, texture2D(uInk, g / 2.1 + .3).b) * ss(.08, .3, green) * ss(60., 20., vD); c = mix(c, vec3(.25, .32, .15) * (.8 + .5 * nea), mo * .62); }
   c = mix(c, mix(vec3(.97, .965, .95), vec3(.80, .86, .92), ss(.4, .7, gr.b) * .35), snow * (1. - steep * .5));
   /* 풀밭(meadow.js)에 넘길 그림: 볕을 받기 전의 땅 빛깔과 풀이 자라는 몫. 논밭은 1을 넘는다 */
   float gw = 0.; if (vD < 80.) { gw = max(green, ss(.18, .42, wet) * .85) * (1. - ss(.10, .45, steep)) * (1. - ss(.15, .5, snow)) * ss(.42, .16, m.r) * ss(.92, .74, m.b) * (1. - ss(.08, .62, ph)) * (1. - .9 * dirt);
