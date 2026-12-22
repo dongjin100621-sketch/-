@@ -6,6 +6,7 @@ import { UI } from './ui.js';
 import * as Story from './story.js';
 import { PLACE } from './data.js';
 import { actOf, bind } from './keys.js';
+import { nextSchool } from './arts.js';
 import { initSound, play, Snd, volume, hush } from './sound.js';
 
 const $ = (s) => document.querySelector(s), KEY = 'murim.save.v1', OPT = 'murim.opt.v1', url = new URLSearchParams(location.search);
@@ -52,11 +53,11 @@ addEventListener('keydown', (e) => {
   if (m !== 'load' && c) setTouch(false); const box = { title: $('#title'), cut: $('#end'), menu: $('#menu') }[m] || (m === 'dialog' && G.ui.opt);
   if (box && DIR[c]) { e.preventDefault(); return pick(box, DIR[c]); } if (m === 'title' || m === 'cut' || !m) return;
   if (a || c === 'Escape') { if (!(m !== 'play' && (c === 'Enter' || c === 'Space') && document.activeElement?.closest?.('#menu,#opts'))) e.preventDefault(); } if (e.repeat) return; K[c] = true;
-  const tab = { menu: 'train', map: 'map', help: 'keys' }[a]; if (c === 'Escape' || tab) { if (m === 'play') G.toggleMenu(tab); else if (m === 'menu') { if (tab && tab !== G.ui.tab) G.ui.menu(tab); else G.toggleMenu(); } return; }
+  const tab = { menu: 'train', arts: 'arts', map: 'map', help: 'keys' }[a]; if (c === 'Escape' || tab) { if (m === 'play') G.toggleMenu(tab); else if (m === 'menu') { if (tab && tab !== G.ui.tab) G.ui.menu(tab); else G.toggleMenu(); } return; }
   if (m === 'dialog') { if (G.ui.opt) { const n = +e.key; if (n) G.ui.pickOpt(n - 1); else if (a === 'act' && c !== 'Enter' || a === 'light') document.activeElement?.closest?.('#opts button')?.click(); } else if (['act', 'jump', 'light'].includes(a) || c === 'Enter') G.ui.adv(); return; }
   if (m !== 'play' || !a) return;
   if (['up', 'down', 'left', 'right'].includes(a)) { const t = performance.now(); if (a === tapA && t - tapAt < 280) tap = 1; tapA = a; tapAt = t; }
-  if (['jump', 'light', 'heavy', 'wave', 'whirl', 'flash', 'potion', 'dodge'].includes(a)) press(a);
+  if (['jump', 'light', 'heavy', 'wave', 'whirl', 'flash', 'ult', 'potion', 'dodge'].includes(a)) press(a); if (a === 'school') nextSchool();
   if (a === 'dodge') I.sprint = true; if (a === 'lock') lockOn(); if (a === 'act') interact(); if (a === 'block') I.block = true; if (a === 'jump') I.glide = true; if (a === 'camB') { C.back = G.player.a.yaw; C.man = 0; I.head = null; }
   if (a === 'run') { I.auto = !I.auto; G.ui.toast(I.auto ? '계속 달린다' : '걷는다'); }
 });
@@ -76,7 +77,7 @@ document.addEventListener('visibilitychange', () => { hush(document.hidden); if 
   cv.addEventListener('pointermove', (e) => { if (mv?.id === e.pointerId) { const dx = e.clientX - mv.x, dy = e.clientY - mv.y, l = Math.hypot(dx, dy), k = Math.min(1, l / 56); I.jx = l ? dx / l * k : 0; I.jy = l ? -dy / l * k : 0; I.sprint = l > 74; st.classList.toggle('run', I.sprint); nub.style.transform = `translate(${I.jx * 56}px,${-I.jy * 56}px)`; } else if (lk?.id === e.pointerId) { look((e.clientX - lk.x) * 2.3, (e.clientY - lk.y) * 2); lk.x = e.clientX; lk.y = e.clientY; } });
   const up = (e) => { if (mv?.id === e.pointerId) { mv = null; I.jx = I.jy = 0; I.sprint = false; st.classList.remove('on', 'run'); nub.style.transform = ''; } if (lk?.id === e.pointerId) lk = null; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   document.querySelectorAll('#pad button').forEach((b) => { const k = b.dataset.k; b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.classList.add('dn'); if (k === 'block') I.block = true; else if (k === 'lock') lockOn(); else { if (k === 'jump') I.glide = true; press(k); } }); const u = () => { b.classList.remove('dn'); if (k === 'block') I.block = false; if (k === 'jump') I.glide = false; }; b.addEventListener('pointerup', u); b.addEventListener('pointercancel', u); b.addEventListener('pointerleave', u); }); }
-$('#near').onclick = interact; $('#bMap').onclick = () => G.toggleMenu('map'); $('#bMenu').onclick = () => G.toggleMenu('train');
+$('#near').onclick = interact; $('#school').onclick = () => { if (G.mode === 'play') nextSchool(); }; $('#bMap').onclick = () => G.toggleMenu('map'); $('#bMenu').onclick = () => G.toggleMenu('train');
 
 /* ── 흐름 ── */
 G.enter = (m) => { G.mode = m; document.body.dataset.mode = m; if (m !== 'play') { I.jx = I.jy = 0; I.block = I.sprint = I.run = I.glide = I.auto = false; tap = 0; if (document.pointerLockElement) { G.wasLock = false; document.exitPointerLock(); } } else { document.activeElement?.blur(); grab(); } };

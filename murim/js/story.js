@@ -7,7 +7,7 @@ import { play, Snd } from './sound.js';
 
 const say = (w, t) => G.ui.say(w, t), ask = (o) => G.ui.ask(o), F = () => G.S.flags, ME = '나';
 const save = () => G.save();
-const learn = (k, n) => { G.S.sk[k] = 1; play('learn'); G.ui.banner('무공을 익혔다', n); G.ui.hud(); };
+const learn = (k, n) => { G.S.sk[k] = 1; play('learn'); G.ui.banner('무공을 익혔다', n); G.ui.hud(); G.ui.tip('art'); };
 const near = (id) => G.npcs.find((n) => n.id === id);
 
 const NPC = [
@@ -101,7 +101,7 @@ async function seoIntro() { const e = G.seo, f = F(), S = G.S; e.a.yaw = 0; awai
   await say('서문강', '백 일을 기다렸다. 뽑아라, 막내야. 스승의 검이 어디까지 왔는지 보자.'); } else await say('서문강', '숨을 골랐으면, 다시.'); }, e); arenaStart(e, { x: 0, z: -207, r: 17 }); }
 G.onPhase = (e) => { e.phase = 2; e.inv = 4; e.state = 'rest'; e.atk = null; e.post = 0; e.a.stop(); e.a.hold('back'); e.hp = Math.min(e.hp, e.hpM * .5); G.slowmo(.8, .25); play('gong'); G.world.override = 'blood'; G.ui.sub('서문강', F().told ? '좋다. 그럼 숨기지 않으마. 스승께 배운 전부다.' : '그 분노로는 부족하다. 나를 베려거든, 나만 보아라!'); G.fx.ring(e.pos, 9, '#a3241c', 1, .3); G.shake = .5; later(2.6, () => { if (e.dead) return; e.state = 'chase'; e.cd = .3; e.inv = 0; e.a.hold('guardIdle'); }); };
 G.onBoss = (e) => { G.player.lock = null; G.player.inv = 99; Snd.mood = 'calm'; later(1.7, () => (e.type === 'gwak' ? gwakEnd(e) : seoEnd(e))); };
-G.onGroup = (id) => { if (CAMP.includes(id)) G.S.done[id] = 0; };
+G.onGroup = (id) => { G.ui.tip('art'); if (CAMP.includes(id)) G.S.done[id] = 0; };
 async function gwakEnd(e) {
   const f = F(), S = G.S, P = G.player; P.reset(); P.pos.x = e.pos.x + 2.3; P.pos.z = e.pos.z; G.arena = null; P.a.yaw = -Math.PI / 2; e.a.yaw = Math.PI / 2;
   await scene(async () => {
