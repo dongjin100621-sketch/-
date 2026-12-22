@@ -23,8 +23,8 @@ void main() {
   if (live < .04 || (kind > .5 && crop > .5)) return;
   vec3 n = vec3(H.y, sqrt(max(.05, 1. - H.y * H.y - H.z * H.z)), H.z); float m1 = texture2D(uInk, wo / 170.).b, m2 = texture2D(uInk, wo / 41. + .3).b, m3 = texture2D(uInk, wo / 9.).b;
   /* 군락: 키와 눕는 쪽이 이웃끼리 닮는다. 꽃은 몇몇 자리에만 모여 핀다 */
-  float tuftH = clamp(.70 + (m3 - .485) * 2.8 + (m2 - .485) * 2.2, .30, 1.35), h = mix(.52 * tuftH * (.55 + .75 * rnd), .40 + .45 * fract(fh * 7.3) + .10 * rnd, crop) * mix(.35, 1., live);
-  if (kind > .5) { if (m2 < .52 + r2 * .10) return; h = h * .8 + .16; }
+  float tuftH = clamp(.70 + (m3 - .485) * 2.8 + (m2 - .485) * 2.2, .30, 1.35), h = mix(.42 * tuftH * (.50 + .80 * rnd), .40 + .45 * fract(fh * 7.3) + .10 * rnd, crop) * mix(.35, 1., live);
+  if (kind > .5) { if (m2 < .50 + r2 * .10 && rnd > .16) return; h = h * .8 + .16; }
   float an = rnd * 6.2832 + (m3 - .485) * 9., wd = WK * mix(.0165, .019, crop) * (.75 + .6 * r2) / sqrt(max(keep, .10)); vec2 dir = vec2(cos(an), sin(an)), dc = normalize(cameraPosition.xz - q), sd = normalize(vec2(-dir.y, dir.x) + vec2(dc.y, -dc.x) * .8 * sign(dot(vec2(-dir.y, dir.x), vec2(dc.y, -dc.x)) + 1e-4));
   /* 바람: 들판을 훑고 가는 물결 + 풀잎마다의 떨림 */
   vec2 wn = vec2(.90, .42); float gust = ss(.36, .66, texture2D(uInk, wo / 74. - uTime * wn * .052).b), fl = sin(uTime * (2.1 + rnd * 1.7) + rnd * 40. + wo.x * .5) * .5; vec2 bend = dir * (.20 + .34 * r2) * (1. - crop * .6) + wn * (.06 + .62 * gust + fl * (.07 + .13 * gust));
@@ -39,7 +39,7 @@ void main() {
   vec3 g = G.rgb; float gn = ss(-.02, .07, g.g - max(g.r * .96, g.b)), z = clamp((m1 - .485) * 2.6 + (m2 - .485) * 1.5 + .46 + (r2 - .5) * .30, 0., 1.);
   vec3 pal = z < .5 ? mix(vec3(.25, .43, .33), vec3(.45, .59, .30), z * 2.) : mix(vec3(.45, .59, .30), vec3(.78, .74, .38), ss(.5, 1., z)); if (crop > .5) pal = mix(vec3(.44, .60, .30), vec3(.80, .69, .36), ss(.62, .80, fract(fh * 3.7)));
   vec3 tip = mix(g * 1.28, pal * 1.12, mix(.30, .74, gn)) * (.88 + .24 * rnd); tip = mix(g, tip, mix(.35, 1., edge)); vec3 c = mix(g * mix(1., .70, edge * live * ss(40., 8., d)), tip, ss(.05, 1., t)); c *= 1. + gust * t * .16;
-  if (kind > 1.5) { float f = fract(m1 * 23. + r2 * .5); c = f < .3 ? vec3(.93, .90, .84) : f < .55 ? vec3(.90, .74, .34) : f < .8 ? vec3(.66, .56, .82) : vec3(.84, .50, .46); if (abs(aE.x) + abs(aE.y) < 1e-4) c *= vec3(1., .82, .5); }
+  if (kind > 1.5) { float f = fract(m1 * 23. + r2 * .5); c = f < .55 ? vec3(.97, .95, .90) : vec3(.96, .80, .30); if (abs(aE.x) + abs(aE.y) < 1e-4) c *= vec3(1., .82, .45); }
   c = mix(c * mix(vec3(.43, .47, .66), vec3(.52, .60, .66), t), c * vec3(1.10, 1.06, .98), lit) * (uAmb + uSunC * (.35 + .65 * lit));
   /* 역광: 해를 마주 보면 풀잎 윗부분이 연노랑으로 비친다 */
   vec3 V = normalize(p - cameraPosition); float bk = max(dot(V, uSun), 0.); c += tip * vec3(1.15, 1.12, .52) * uGlow * (pow(bk, 3.) * .50 + pow(bk, 12.) * .70) * t * t * mix(.2, 1., sh) * mix(.4, 1., gn) * (1. - uNight);
@@ -56,11 +56,11 @@ function sheet(n, seg, fl, seed) {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aB', new THREE.Float32BufferAttribute(B, 4)); g.setAttribute('aE', new THREE.Float32BufferAttribute(E, 2)); g.setIndex(I); return g; } };
 }
 export class Meadow {
-  constructor(scene, view, land, life, q) {
-    Object.assign(this, { view, land, life }); this.R = q === 'low' ? 46 : q === 'high' ? 92 : 70; this.D0 = q === 'low' ? 10 : q === 'high' ? 17 : 13; const N = Math.round((q === 'low' ? 40 : q === 'high' ? 66 : 54) * S * S), T = view.rt.texture.type;
+  constructor(scene, view, land, life, q, soil) {
+    Object.assign(this, { view, land, life, soil }); this.R = q === 'low' ? 46 : q === 'high' ? 92 : 70; this.D0 = q === 'low' ? 10 : q === 'high' ? 17 : 13; const N = Math.round((q === 'low' ? 40 : q === 'high' ? 66 : 54) * S * S), T = view.rt.texture.type;
     this.W = this.R * 2 + 28; const px = q === 'low' ? 320 : 512, rt = () => new THREE.WebGLRenderTarget(px, px, { type: T, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }); this.col = rt(); this.hgt = rt(); this.ok = T === THREE.HalfFloatType;
     this.tr = Array.from({ length: 6 }, () => new THREE.Vector3(0, 0, 0)); this.uB = new THREE.Vector4(0, 0, this.W, 0); this.px = { value: 0 };
-    this.mat = new THREE.ShaderMaterial({ defines: { WK: q === 'low' ? '1.25' : '1.05' }, vertexShader: VS, fragmentShader: FS, side: THREE.DoubleSide, uniforms: shared({ uGC: { value: this.col.texture }, uGH: { value: this.hgt.texture }, uGB: { value: this.uB }, uGR: { value: this.R }, uD0: { value: this.D0 }, uPix: this.px, uTr: { value: this.tr } }) });
+    this.mat = new THREE.ShaderMaterial({ defines: { WK: q === 'low' ? '1.1' : '.86' }, vertexShader: VS, fragmentShader: FS, side: THREE.DoubleSide, uniforms: shared({ uGC: { value: this.col.texture }, uGH: { value: this.hgt.texture }, uGB: { value: this.uB }, uGR: { value: this.R }, uD0: { value: this.D0 }, uPix: this.px, uTr: { value: this.tr } }) });
     this.g = new THREE.Group(); scene.add(this.g); const max = Math.ceil((this.R * 2 / S + 3) ** 2);
     this.lv = LV.map(([k, seg], i) => { const g = sheet(N, seg, i === 0 ? 22 : i === 1 ? 14 : 0, 5).cut(k), a = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aI', a); g.instanceCount = 0; const m = new THREE.Mesh(g, this.mat); m.frustumCulled = false; this.g.add(m); return { m, g, a, n: 0 }; });
     this.near = LV.map((_, i) => (i < 2 ? this.D0 * LV[i + 1][0] ** (-2 / 3) * 1.06 : 1e9));
@@ -81,7 +81,7 @@ export class Meadow {
   }
   update(dt, p, cam, high) {
     this.g.visible = this.ok && !high && !!this.land.shown?.size; if (!this.g.visible) { this.at = null; return; }
-    const { land, life, tr, R } = this; this.wait = (this.wait || 0) - dt; let sig = land.stamp + life.stamp * 1009; for (const c of land.shown) sig += (c.tex ? 7 : 0) + (c.sat ?? 0) * 13 + 1; const far = !this.at || Math.hypot(p.x - this.at[0], p.z - this.at[1]) > 9; if (far || (sig !== this.sig && this.wait < 0)) { if (sig !== this.sig) this.hy.clear(); this.sig = sig; this.wait = .5; this.bake(p); }
+    const { land, life, tr, R } = this; this.wait = (this.wait || 0) - dt; let sig = land.stamp + life.stamp * 1009 + this.soil.stamp * 77; for (const c of land.shown) sig += (c.tex ? 7 : 0) + (c.sat ?? 0) * 13 + 1; const far = !this.at || Math.hypot(p.x - this.at[0], p.z - this.at[1]) > 9; if (far || (sig !== this.sig && this.wait < 0)) { if (sig !== this.sig) this.hy.clear(); this.sig = sig; this.wait = .5; this.bake(p); }
     /* 발자국: 맨 앞은 늘 도사, 나머지는 지나온 자리 */
     const on = p.air === 0 && Math.abs(p.y - ground(p.x, p.z)) < .7 ? 1 : 0; tr[0].set(p.x, p.z, on); for (let i = 1; i < 6; i++) tr[i].z = Math.max(0, tr[i].z - dt * .55); this.last ||= [1e9, 0, 1]; if (on && Math.hypot(p.x - this.last[0], p.z - this.last[1]) > .7) { tr[this.last[2]].set(p.x, p.z, .9); this.last = [p.x, p.z, this.last[2] % 5 + 1]; }
     const C = cam.position, X = U.uOff.value.x, Z = U.uOff.value.y, i0 = Math.floor((C.x + X) / S), j0 = Math.floor((C.z + Z) / S), m = Math.ceil(R / S); this.f.setFromProjectionMatrix(this.M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const l of this.lv) l.n = 0; if (this.hy.size > 6000) this.hy.clear(); this.px.value = 2 * Math.tan(cam.fov * Math.PI / 360) / this.view.rt.height;
