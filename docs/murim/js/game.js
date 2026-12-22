@@ -14,13 +14,16 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const faceTo = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
 export const later = (t, f) => G.timers.push({ t, f }); G.timers = [];
 
+export const ME = { robe: '#eeebe2', trim: '#3f5f78', pants: '#4b5561', weapon: 'sword', ribbon: '#b23b30', pin: '#c9a552', skirt: .7 };
 /* ── 주인공 ── */
 export class Player {
   constructor(scene) {
-    this.a = new Actor(scene, { robe: '#eeebe2', trim: '#3f5f78', pants: '#4b5561', weapon: 'sword', ribbon: '#b23b30', pin: '#c9a552', skirt: .7 });
+    this.a = new Actor(scene, ME);
     this.pos = this.a.pos; this.vel = V(); this.kb = V(); this.reset();
   }
   get S() { return G.S; }
+  /* 회상에서는 다른 사람의 몸으로 움직인다 */
+  wear(look) { const o = this.a, a = new Actor(G.scene, look); a.pos.copy(o.pos); a.yaw = o.yaw; this.a = a; this.pos = a.pos; o.dispose(); }
   get hpM() { return CFG.hp + this.S.st.body * 18; } get mpM() { return CFG.mp + this.S.st.qi * 15; }
   get atkM() { return (1 + this.S.st.blade * .1) * (1 + this.flow * .06); } get busy() { return !['move', 'block'].includes(this.state); }
   reset() { this.state = 'move'; this.st = 0; this.ground = true; this.jumps = 0; this.dashes = 0; this.combo = 0; this.comboT = 0; this.inv = 0; this.post = 0; this.postT = 0; this.blockT = 9; this.buf = null; this.atk = null; this.sprint = false; this.lock = null; this.combat = 0; this.flow = 0; this.hits = 0; this.hitsT = 0; this.counterT = 0; this.linkT = 0; this.last = ''; this.freeT = 0; this.ult = null; this.vel?.set(0, 0, 0); this.kb?.set(0, 0, 0); this.safe = V(); this.stepT = 0; this.a?.stop(); if (this.a) { this.a.base = 'idle'; this.a.air = 0; } }
@@ -168,7 +171,7 @@ export function hurt(e, dmg, post, o = {}) {
   if (e.state === 'broken' && !o.exec) dmg *= 1.35; e.hp -= dmg; train(o.skill ? 2 : 1); play(o.big ? 'big' : 'hit'); G.fx.ink(c, o.big ? 20 : 9, '#17151a', o.big ? 6 : 4, .1); G.fx.ink(c, 4, e.T.look[0].wood ? '#b08a5a' : '#8f201b', 4, .07); e.a.hitFlash(0x665544, .08);
   if (o.yaw !== undefined && !e.boss) { const k = (o.big ? 7 : 3.2) / e.a.look.scale; e.kb.set(Math.sin(o.yaw) * k, 0, Math.cos(o.yaw) * k); }
   if (e.hp <= 0) { if (e.boss) { e.hp = 1; if (e.spar) return G.onSpar?.(true), true; e.dead = true; e.state = 'down'; e.a.stop(); e.a.hold('broken'); G.slowmo(1.4, .2); G.shake = .6; play('gong'); G.onBoss(e); return true; } die(e); return true; }
-  if (e.boss && e.type === 'seo' && e.phase === 1 && e.hp < e.hpM * .5) { G.onPhase(e); return true; }
+  if (e.boss && e.T.two && e.phase === 1 && e.hp < e.hpM * .5) { G.onPhase(e); return true; }
   posture(e, post * (e.boss ? CFG.bossPost : 1)); if (e.state === 'broken') return true;
   if (!e.T.armor && !e.boss) { e.fl++; e.flT = 1.2; if (e.fl <= 4 && !(e.atk && e.atk.lit && !o.big)) flinch(e, o.big ? .5 : .3); else if (e.fl > 4) { e.fl = 0; e.state = 'chase'; e.cd = 0; } } else if (o.big && e.atk && !e.atk.lit && !e.boss) flinch(e, .3);
   return true;

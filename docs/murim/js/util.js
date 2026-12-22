@@ -73,3 +73,37 @@ export function windy(mat, amt, ref = 1) {
   mat.customProgramCacheKey = () => `w${amt}_${ref}`; // 재질마다 다른 셰이더로 만든다
   return mat;
 }
+
+/* 붓질: 물체의 자리에 맞춰 먹 자국을 덧그린다. 그림 파일 없이 바위 주름, 잎 뭉치, 흙과 풀의 결을 낸다 */
+export const NOISE = 'float h2(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13+p.y*3.71);}float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}';
+const STROKE = `float crease(float a,float y){a+=n2(vec2(a*.13,y*.09))*7.;return n2(vec2(a*.6,y*.085))*.62+n2(vec2(a*1.9,y*.24))*.38;}
+  vec3 rocky(vec3 c,vec3 w,vec3 n,float k,float far){float q=smoothstep(.35,.65,abs(n.x)/(abs(n.x)+abs(n.z)+.001));float s=mix(crease(w.x*k,w.y*k),crease(w.z*k,w.y*k),q);
+  float dry=n2(vec2((w.x+w.z)*5.,w.y*1.3)*k);float ink=smoothstep(.55,.63,s+(dry-.5)*.12*far);float lit=smoothstep(.43,.33,s);c=mix(c,c*vec3(.42,.45,.52),ink*.72);return mix(c,c*1.2+.015,lit*.75);}`;
+const DAB = {
+  ground: `float far=smoothstep(70.,10.,length(vWp-cameraPosition));float st=smoothstep(.16,.42,1.-vWn.y);vec3 c=diffuseColor.rgb;float g=n2(vWp.xz*.55)*.55+n2(vWp.xz*2.3)*.45;float way=smoothstep(.0,.05,c.r-c.g);
+    vec3 f=c*(.86+.28*g);f=mix(f,f*vec3(.72,.8,.7),smoothstep(.56,.64,n2(vWp.xz*vec2(1.7,2.9)))*.5*(1.-way)*far);f=mix(f,f*1.16,smoothstep(.74,.8,n2(vWp.xz*6.))*way*far*.8);f=mix(f,f*.8,smoothstep(.78,.84,n2(vWp.xz*4.3+9.))*way*far*.7);
+    diffuseColor.rgb=mix(f,rocky(c,vWp,vWn,.55,far),st);`,
+  rock: `diffuseColor.rgb=rocky(diffuseColor.rgb,vWp,vWn+.001,2.1,1.);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.27,.16),smoothstep(.62,.95,vWn.y)*smoothstep(.42,.62,n2(vWp.xz*1.6))*.6);`,
+  leaf: `if(vColor.g>vColor.r||vColor.r>.2){vec3 e=normalize(cameraPosition-vWp);float rim=abs(dot(normalize(vWn),e));vec2 p=vec2(dot(vWp.xz,vec2(.8,.6)),vWp.y)*7.;float d=n2(p)*.6+n2(p*2.1+4.)*.4;float far=smoothstep(60.,14.,length(vWp-cameraPosition));if(rim<.42*far&&d>.3+rim*1.15)discard;
+    diffuseColor.rgb*=mix(1.,.66+.36*smoothstep(-.4,.8,vWn.y)+.42*smoothstep(.5,.66,d)-.3*smoothstep(.42,.32,d),.55+.45*far);}`,
+};
+export function dabs(mat, kind) {
+  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey?.() || '';
+  mat.onBeforeCompile = (s, r) => {
+    prev?.call(mat, s, r);
+    s.vertexShader = 'varying vec3 vWp,vWn;\n' + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    { vec4 q=vec4(transformed,1.);vec3 nn=normal;
+    #ifdef USE_INSTANCING
+      q=instanceMatrix*q;nn=mat3(instanceMatrix)*nn;
+    #endif
+      vWp=(modelMatrix*q).xyz;vWn=normalize(mat3(modelMatrix)*nn); }`);
+    s.fragmentShader = 'varying vec3 vWp,vWn;\n' + NOISE + STROKE + '\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n{' + DAB[kind] + '}');
+  };
+  mat.customProgramCacheKey = () => key.slice(0, 40) + kind; return mat;
+}
+/* 사람의 가장자리에 도는 빛 */
+export const rimU = { value: new THREE.Color('#fff') };
+export function rim(mat) {
+  mat.onBeforeCompile = (s) => { s.uniforms.uRim = rimU; s.fragmentShader = 'uniform vec3 uRim;\n' + s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight+=uRim*pow(1.-abs(dot(normalize(normal),normalize(vViewPosition))),3.)*(.35+.65*diffuseColor.rgb)*.42;\n#include <opaque_fragment>'); };
+  mat.customProgramCacheKey = () => 'rim'; return mat;
+}

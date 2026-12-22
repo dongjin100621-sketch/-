@@ -1,5 +1,5 @@
 /* 붓자국 검로, 먹 튐, 검기, 먹선 후처리 */
-import { THREE, clamp, rand } from './util.js';
+import { THREE, clamp, rand, NOISE } from './util.js';
 import { paperTex } from './world.js';
 
 const arcG = (() => { const p = [], uv = [], idx = [], N = 40; for (let i = 0; i <= N; i++) { const a = (i / N - .5) * 3.9; for (const r of [0, 1]) { const R = .55 + r * .45; p.push(Math.sin(a) * R, 0, Math.cos(a) * R); uv.push(i / N, r); } if (i < N) { const n = i * 2; idx.push(n, n + 1, n + 2, n + 1, n + 3, n + 2); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g; })();
@@ -49,26 +49,45 @@ const _c = new THREE.Color();
 /* 날아가는 검기 */
 export function waveMesh(c1, c2) { const m = new THREE.Mesh(arcG, arcMat()); m.material.uniforms.c.value.set(c1); m.material.uniforms.c2.value.set(c2); m.material.uniforms.k.value = .52; m.frustumCulled = false; m.renderOrder = 6; const g = new THREE.Group(); g.add(m); m.rotation.z = -1.25; m.scale.setScalar(1.7); m.position.z = -1.2; return g; }
 
-/* 먹선 + 종이 후처리 */
+/* 먹선 + 종이 후처리. 작은 화면에 밝은 곳만 뽑아 번지게 하고(빛 번짐, 빛줄기), 큰 화면에서 먹선·그늘·안개와 합친다 */
+const quad = 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}';
 export class Post {
   constructor(r, q) {
-    this.r = r; this.scene = new THREE.Scene(); this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    this.u = { tC: { value: null }, tD: { value: null }, tP: { value: paperTex() }, res: { value: new THREE.Vector2() }, px: { value: 1 }, n: { value: .15 }, f: { value: 1400 }, t: { value: 0 }, hurt: { value: 0 }, gray: { value: 0 }, line: { value: 1 }, fog: { value: .01 }, ink: { value: 0 } };
-    this.scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: this.u, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
-      fragmentShader: `varying vec2 u;uniform sampler2D tC,tD,tP;uniform vec2 res;uniform float px,n,f,t,hurt,gray,line,fog,ink;
+    this.r = r; this.scene = new THREE.Scene(); this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.hi = q.msaa > 2; this.glow = q.msaa > 0;
+    this.u = { tC: { value: null }, tD: { value: null }, tB: { value: null }, tP: { value: paperTex() }, res: { value: new THREE.Vector2() }, px: { value: 1 }, n: { value: .15 }, f: { value: 1400 }, t: { value: 0 }, hurt: { value: 0 }, gray: { value: 0 }, line: { value: 1 }, fog: { value: .01 }, ink: { value: 0 }, iv: { value: new THREE.Matrix4() }, eye: { value: new THREE.Vector3() }, my: { value: 0 }, mist: { value: .5 }, fogC: { value: new THREE.Color() }, sunC: { value: new THREE.Color() }, sun: { value: new THREE.Vector3() } };
+    const mat = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ uniforms, depthTest: false, depthWrite: false, vertexShader: quad, fragmentShader });
+    this.mainM = mat(`varying vec2 u;uniform sampler2D tC,tD,tP,tB;uniform vec2 res;uniform float px,n,f,t,hurt,gray,line,fog,ink,my,mist;uniform mat4 iv;uniform vec3 eye,fogC,sunC,sun;${NOISE}
+      #define RN ${this.hi ? '14.' : '7.'}
+
       float D(vec2 p){float z=texture2D(tD,p).x*2.-1.;return 2.*n*f/(f+n-z*(f-n));}
       void main(){vec3 pp=texture2D(tP,gl_FragCoord.xy/(256.*px)).rgb;vec2 w=(texture2D(tP,gl_FragCoord.xy/(900.*px)).rg-.86)*2.5;vec2 q=u;vec2 e=px*1.05/res;vec2 j=w*e*1.2;
       vec3 c=texture2D(tC,q).rgb;float d=D(q+j);float a=D(q+j+vec2(e.x,0.)),b=D(q+j-vec2(e.x,0.)),g=D(q+j+vec2(0.,e.y)),h=D(q+j-vec2(0.,e.y));
       float mn=min(d,min(min(a,b),min(g,h)));float lap=abs(a+b-2.*d)+abs(g+h-2.*d);float ed=smoothstep(.018,.07,lap/mn);ed*=exp(-mn*fog*1.7)*smoothstep(190.,60.,mn);
+      ${this.hi ? `if(d<60.){float oc=0.;float R=min(.5/d,.09);float an=h2(gl_FragCoord.xy)*6.28;for(int i=0;i<8;i++){float r=(float(i)+.5)/8.;an+=2.4;vec2 o=vec2(cos(an),sin(an)*res.x/res.y)*R*r;float v=d-D(q+o)-.03-d*.004;oc+=smoothstep(0.,.18,v)*smoothstep(1.4,.5,v);}c*=1.-min(oc/8.,.75)*.62*smoothstep(60.,25.,d)*vec3(1.,.95,.86);}` : ''}
       c=mix(c,c*vec3(.13,.12,.14),ed*line*.88);
-      float L=dot(c,vec3(.3,.59,.11));c=mix(vec3(L),c,.8*(1.-gray));c=mix(c,c*c*(3.-2.*c),.35);
+      if(d<600.){vec4 W=iv*vec4(u*2.-1.,texture2D(tD,u).x*2.-1.,1.);vec3 p=W.xyz/W.w;float hz=smoothstep(3.4,-1.2,p.y-my)*(1.-exp(-d*.022))*smoothstep(3.,16.,d);float m=n2(p.xz*.055+vec2(t*.05,t*.02))*.65+n2(p.xz*.16-t*.06)*.35;c=mix(c,fogC*1.04,hz*smoothstep(.25,.75,m)*mist);}
+      ${this.glow ? `vec4 bl=texture2D(tB,u);c+=bl.rgb*.6;float ray=0.;if(sun.z>0.){vec2 s=(sun.xy-u)/RN;vec2 k=u+s*h2(gl_FragCoord.xy+t)*.9;for(float i=0.;i<RN;i++){ray+=texture2D(tB,k).a*(1.-i/RN*.78);k+=s;}c+=sunC*ray/RN*sun.z*.34;}` : ''}
+      c=max(c,0.)*1.16;c=mix(c,1.-exp(-(c-.6)/.4)*.4,step(.6,c));float L=dot(c,vec3(.3,.59,.11));c=max(mix(vec3(L),c,1.14*(1.-gray)),0.);c=mix(c,c*c*(3.-2.*c),.34);c=mix(c*vec3(.93,.98,1.09),c*vec3(1.05,1.,.94),smoothstep(.05,.6,L));
       c=pow(max(c,0.),vec3(1./2.2));c*=mix(vec3(1.),pp*1.13,.62);vec2 v=u-.5;float vg=dot(v,v);c*=1.-vg*.42;c=mix(c,vec3(.55,.06,.05),smoothstep(.1,.5,vg)*hurt);
-      float m=texture2D(tP,u*vec2(1.3,.8)).r+texture2D(tP,u*3.7).g*.5;c=mix(c,vec3(.07,.065,.075),smoothstep(m-.2,m+.1,ink*1.75));gl_FragColor=vec4(c,1.);}` })));
-    this.size(q);
+      float m=texture2D(tP,u*vec2(1.3,.8)).r+texture2D(tP,u*3.7).g*.5;c=mix(c,vec3(.07,.065,.075),smoothstep(m-.2,m+.1,ink*1.75));gl_FragColor=vec4(c,1.);}`, this.u);
+    this.bu = { tS: { value: null }, tD: this.u.tD, d: { value: new THREE.Vector2() }, sun: this.u.sun, as: { value: 1 } };
+    /* 밝은 곳은 색에, 해 둘레의 트인 하늘은 알파에 담는다 */
+    this.brightM = mat(`varying vec2 u;uniform sampler2D tS,tD;uniform vec2 d;uniform vec3 sun;uniform float as;void main(){vec3 c=vec3(0.);for(int i=0;i<4;i++)c+=min(texture2D(tS,u+d*vec2(i<2?-1.:1.,mod(float(i),2.)<.5?-1.:1.)).rgb,vec3(3.));c*=.25;float l=max(c.r,max(c.g,c.b));vec2 s=(u-sun.xy)*vec2(as,1.);float sk=step(.9996,texture2D(tD,u).x)*smoothstep(.75,.0,length(s));gl_FragColor=vec4(c*smoothstep(.86,1.5,l),sk);}`, this.bu);
+    this.blurM = mat('varying vec2 u;uniform sampler2D tS;uniform vec2 d;void main(){vec4 c=texture2D(tS,u)*.227;c+=(texture2D(tS,u+d*1.385)+texture2D(tS,u-d*1.385))*.316;c+=(texture2D(tS,u+d*3.231)+texture2D(tS,u-d*3.231))*.0703;gl_FragColor=c;}', this.bu);
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mainM); this.mesh.frustumCulled = false; this.scene.add(this.mesh); this.size(q);
   }
   size(q) {
-    if (this.rt) this.rt.dispose(); const s = this.r.getDrawingBufferSize(new THREE.Vector2()); const d = new THREE.DepthTexture(s.x, s.y); d.type = THREE.UnsignedIntType;
-    this.rt = new THREE.WebGLRenderTarget(s.x, s.y, { type: THREE.HalfFloatType, samples: q.msaa, depthTexture: d }); this.u.tC.value = this.rt.texture; this.u.tD.value = d; this.u.res.value.copy(s); this.u.px.value = Math.max(.8, s.y / 900);
+    if (this.rt) { this.rt.dispose(); this.sm?.forEach((x) => x.dispose()); } const s = this.r.getDrawingBufferSize(new THREE.Vector2()); const d = new THREE.DepthTexture(s.x, s.y); d.type = THREE.UnsignedIntType;
+    this.rt = new THREE.WebGLRenderTarget(s.x, s.y, { type: THREE.HalfFloatType, samples: q.msaa, depthTexture: d }); this.u.tC.value = this.rt.texture; this.u.tD.value = d; this.u.res.value.copy(s); this.u.px.value = Math.max(.8, s.y / 900); this.bu.as.value = s.x / s.y;
+    if (this.glow) { const w = Math.max(2, s.x >> 2), h = Math.max(2, s.y >> 2); this.sm = [0, 1].map(() => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false })); this.u.tB.value = this.sm[0].texture; }
   }
-  render(scene, cam) { this.u.n.value = cam.near; this.u.f.value = cam.far; this.r.setRenderTarget(this.rt); this.r.render(scene, cam); this.r.setRenderTarget(null); this.r.render(this.scene, this.cam); }
+  pass(m, src, dst, x, y) { this.mesh.material = m; this.bu.tS.value = src; this.bu.d.value.set(x, y); this.r.setRenderTarget(dst); this.r.render(this.scene, this.cam); }
+  render(scene, cam, W, my) {
+    const u = this.u; u.n.value = cam.near; u.f.value = cam.far; u.iv.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse); u.my.value = my; u.fogC.value.copy(W.cur.fog); u.sunC.value.copy(W.cur.sun); u.mist.value = W.cur.mist ?? .6;
+    _s.copy(W.skyU.sunD.value).multiplyScalar(500).add(cam.position).project(cam); const e = Math.max(Math.abs(_s.x), Math.abs(_s.y)); u.sun.value.set(_s.x * .5 + .5, _s.y * .5 + .5, _s.z < 1 ? clamp((1.7 - e) / .7) : 0);
+    this.r.setRenderTarget(this.rt); this.r.render(scene, cam);
+    if (this.glow) { const [a, b] = this.sm, w = a.width, h = a.height; this.pass(this.brightM, this.rt.texture, a, .25 / w, .25 / h); for (const k of [1, 2.2]) { this.pass(this.blurM, a.texture, b, k / w, 0); this.pass(this.blurM, b.texture, a, 0, k / h); } }
+    this.mesh.material = this.mainM; this.r.setRenderTarget(null); this.r.render(this.scene, this.cam);
+  }
 }
+const _s = new THREE.Vector3();

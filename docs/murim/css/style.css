@@ -55,6 +55,8 @@ body:not([data-mode=play]) #hud button{pointer-events:none}
 #banner{position:fixed;left:0;right:0;top:15%;text-align:center;pointer-events:none;text-shadow:0 0 14px #000c,0 1px 3px #000}
 .banner{animation:fd 3.9s forwards}.banner small{display:block;font-size:16px}.banner b{font:46px/1.15 Brush,serif;font-weight:400}.banner.big b{font-size:96px;line-height:1}.banner.big{animation-duration:3.4s}
 .subt{display:inline-block;margin-top:46vh;background:#1a181bc9;padding:8px 24px;animation:fd 4.2s forwards}.subt b{color:var(--gold);margin-right:8px}
+.chap{display:inline-block;animation:fd 5.2s forwards;padding:14px 90px;background:linear-gradient(90deg,transparent,#141216b0 22%,#141216b0 78%,transparent)}.chap small{display:block;font-size:17px;letter-spacing:.3em;color:var(--gold)}.chap b{display:block;font:74px/1.1 Brush,serif;font-weight:400}.chap p{font-size:17px;opacity:.9;margin-top:4px}
+.log{columns:2 300px;column-gap:40px}.log section{break-inside:avoid;margin-bottom:12px}.log p{font-size:16px;line-height:1.55;margin:3px 0;padding-left:14px;border-left:2px solid #1a181b33}
 #hint{position:fixed;left:50%;bottom:11%;transform:translateX(-50%);max-width:min(600px,80vw);background:var(--paper);color:var(--ink);padding:9px 20px;opacity:0;transition:opacity .4s;pointer-events:none;text-align:center;word-break:keep-all;clip-path:polygon(.6% 8%,99.5% 0,100% 92%,0 100%)}
 body[data-mode=play] #hint.on{opacity:1}
 #talk{position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));width:min(780px,92vw);min-height:132px;transform:translateX(-50%);background:#efe7d6f2;color:var(--ink);padding:26px 34px 20px;display:none;cursor:pointer;clip-path:polygon(.4% 5%,30% 1%,99.6% 3%,100% 95%,60% 99%,0 97%)}

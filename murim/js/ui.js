@@ -15,7 +15,8 @@ export class UI {
   brush(t, p, c = '#fff') { const [x, y, v] = this.proj(p); if (!v) return; const e = el('brush', t); e.style.cssText = `left:${x}px;top:${y - 60}px;color:${c}`; $('#world').append(e); setTimeout(() => e.remove(), 900); }
   ult(t, c) { const e = el('ultname', t); e.style.color = c; $('#banner').replaceChildren(e); setTimeout(() => e.remove(), 1500); }
   school() { this.nextT = 0; this.hud(); const e = $('#school'); e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); }
-  banner(a, b, big) { const e = el('banner' + (big ? ' big' : ''), `<small>${a}</small><b>${b}</b>`); $('#banner').replaceChildren(e); setTimeout(() => e.remove(), big ? 3400 : 3900); }
+  banner(a, b, big) { if (!a && $('#banner .chap')) return; const e = el('banner' + (big ? ' big' : ''), `<small>${a}</small><b>${b}</b>`); $('#banner').replaceChildren(e); setTimeout(() => e.remove(), big ? 3400 : 3900); }
+  chapter(n, t, s) { const e = el('chap', `<small>제${n}장</small><b>${t}</b><p>${s}</p>`); $('#banner').replaceChildren(e); play('gong'); setTimeout(() => e.remove(), 5200); }
   sub(w, t) { const e = el('subt', `<b>${w}</b> ${t}`); $('#banner').replaceChildren(e); setTimeout(() => e.remove(), 4200); }
   hint(t, id) { const f = G.S.hints = G.S.hints || {}; if (f[id]) return; f[id] = 1; const e = $('#hint'); e.textContent = t; e.className = 'on'; clearTimeout(this.ht); this.ht = setTimeout(() => { e.className = ''; }, 7500); }
   tip(k) { this.hint(fill(TIPS[G.touch ? 'touch' : 'key'][k]), k); }
@@ -52,8 +53,8 @@ export class UI {
   /* 차림표 */
   menu(tab = this.tab || 'train') {
     const M = $('#menu'), top = tab === this.tab ? M.firstChild?.scrollTop || 0 : 0, f = document.activeElement, keep = tab === this.tab && M.contains(f) && ['a', 's', 'o', 't', 'k', 'w'].map((k) => f.dataset[k] && `[data-${k}="${f.dataset[k]}"]`).find(Boolean); this.tab = tab; this.wait = null;
-    const tabs = [['train', '수련'], ['arts', '무공'], ['map', '지도'], ['keys', '조작']].map(([k, n]) => `<button data-t="${k}" class="${k === tab ? 'now' : ''}">${n}</button>`).join('');
-    M.innerHTML = `<div class="sheet"><header><h2>묵검행</h2><nav>${tabs}</nav><button data-a="close">닫기</button></header>${tab === 'map' ? '<canvas id="map"></canvas>' : tab === 'arts' ? this.artSheet() : tab === 'keys' ? this.keySheet() : this.train()}</div>`; M.className = 'on'; M.firstChild.scrollTop = top; if (tab === 'map') inkMap($('#map'), this.tgt);
+    const tabs = [['train', '수련'], ['arts', '무공'], ['map', '지도'], ['log', '여정'], ['keys', '조작']].map(([k, n]) => `<button data-t="${k}" class="${k === tab ? 'now' : ''}">${n}</button>`).join('');
+    M.innerHTML = `<div class="sheet"><header><h2>묵검행</h2><nav>${tabs}</nav><button data-a="close">닫기</button></header>${tab === 'map' ? '<canvas id="map"></canvas>' : tab === 'arts' ? this.artSheet() : tab === 'log' ? this.log() : tab === 'keys' ? this.keySheet() : this.train()}</div>`; M.className = 'on'; M.firstChild.scrollTop = top; if (tab === 'map') inkMap($('#map'), this.tgt);
     if (!G.touch) (M.querySelector(keep || '.now') || M.querySelector('.now')).focus({ preventScroll: true });
     M.onclick = (e) => { const b = e.target.closest('button'); if (!b) { if (e.target === M) G.toggleMenu(); return; } const D = b.dataset, S = G.S; play('ui');
       if (D.t) this.menu(D.t); else if (D.s) { S.pts--; S.st[D.s]++; if (D.s === 'body') G.player.hp += 18; play('learn'); G.save(); this.menu(); } else if (D.w) { if (G.player.combat > 0) this.toast('싸우는 중에는 갈래를 바꿀 수 없다'); else { const [k, i] = D.w.split('-'); S.way[k] = +i; G.save(); this.menu(); } } else if (D.o) { G.setOpt(D.o); this.menu(); }
@@ -74,6 +75,7 @@ export class UI {
         ${row(2, r >= 2, `<b>갈래</b><div class="ways">${A.forks.map(([n, d], i) => `<button data-w="${k}-${i}" class="${r >= 2 && S.way[k] === i ? 'now' : ''}" ${r >= 2 ? '' : 'disabled'}>${n}</button>`).join('')}</div><small>${A.forks.map(([n, d]) => `${n}: ${d}`).join('<br>')}</small>`)}
         ${row(3, r >= 3, `<b>절초 ${A.ult[0]}</b><small>${A.ult[1]}</small>`)}${row(4, r >= 4, `<b>심화</b><small>${A.deep}</small>`)}${row(5, r >= 5, '<b>극의</b><small>절초를 쓰고도 기세 하나가 남는다.</small>')}</section>`; }).join('')}</div>`;
   }
+  log() { return `<div class="log">${G.journal().map(([t, L]) => `<section><h3>${t}</h3>${L.map((l) => `<p>${l}</p>`).join('')}</section>`).join('')}</div>`; }
   train() {
     const S = G.S, nx = CFG.xp[S.lvl], pv = CFG.xp[S.lvl - 1] || 0, o = G.opt, h = (k, n, v) => `<button data-o="${k}">${n} <b>${v}</b></button>`;
     return `<div class="cols"><section><h3>${RANK[S.lvl]} <small>${nx ? `다음 경지까지 ${nx - S.xp}` : '더 오를 경지가 없다'}</small></h3><div class="xp"><i style="width:${nx ? clamp((S.xp - pv) / (nx - pv)) * 100 : 100}%"></i></div><p class="pts">수련 점수 <b>${S.pts}</b></p>${Object.entries(STATS).map(([k, s]) => `<div class="stat"><div><b>${s.name}</b> <em>${'●'.repeat(S.st[k])}${'○'.repeat(Math.max(0, 6 - S.st[k]))}</em><small>${s.desc}</small></div><button data-s="${k}" ${S.pts && S.st[k] < 6 ? '' : 'disabled'}>수련</button></div>`).join('')}</section>
