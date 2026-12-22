@@ -74,7 +74,7 @@ export class Player {
     let sp = 0, mx = 0, mz = 0; const base = CFG.walk * (1 + S.st.step * .04);
     if (this.state === 'move' || this.state === 'block') {
       if (free && I.block && this.ground && !this.swim) { if (this.state !== 'block') { this.set('block'); this.blockT = 0; } } else if (this.state === 'block') this.set('move');
-      this.sprint = this.state === 'move' && I.sprint && w.l > .5; const fight = this.combat > 0 || this.lock; sp = w.l * (this.state === 'block' ? 2.2 : this.swim ? 2.3 : this.sprint ? CFG.sprint * (1 + S.st.step * .04) : base); if (w.l < .12) sp = 0;
+      this.sprint = this.state === 'move' && (I.sprint || I.run) && w.l > .5; const fight = this.combat > 0 || this.lock; sp = w.l * (this.state === 'block' ? 2.2 : this.swim ? 2.3 : this.sprint ? CFG.sprint * (1 + S.st.step * .04) : base); if (w.l < .12) sp = 0;
       mx = Math.sin(w.yaw) * sp; mz = Math.cos(w.yaw) * sp; const tg = this.lock || (this.state === 'block' && this.target(8)); a.strafe = 0;
       if (tg && !this.sprint) { a.yaw = dampAng(a.yaw, faceTo(p, tg.pos), 14, dt); a.strafe = 1; } else if (sp > .2) a.yaw = dampAng(a.yaw, w.yaw, 13, dt);
       a.base = this.state === 'block' ? 'block' : !this.ground ? (this.vel.y > 0 ? 'jump' : 'fall') : fight && !this.sprint ? 'guardIdle' : 'idle';

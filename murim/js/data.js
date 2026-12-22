@@ -5,7 +5,7 @@ export const CFG = {
   parry: .2, dodge: .42, iframe: .3, // 흘리기 허용 시간, 회피 길이, 무적 시간(초)
   mpHit: 5, mpParry: 14, mpDodge: 12, mpRegen: 3.2, waterCost: 13,
   xp: [60, 150, 270, 420, 600, 820, 1080], points: 2,
-  foeDmg: 1.3, // 적이 주는 피해 배수. 어려우면 1, 쉬우면 1.6
+  foeDmg: 1.3, // 적이 주는 피해 배수. 1이면 쉽고 1.6이면 어렵다
   bossPost: .55, // 두목은 막 두드려서는 자세가 잘 무너지지 않는다. 흘리기가 답이다
   tokens: 2, // 졸개가 한꺼번에 공격할 수 있는 수
 };
@@ -58,5 +58,5 @@ export const CAMP = ['road', 'camp1', 'camp2'];
 export const PLACE = { village: '청석촌', bamboo: '대숲 길', camp: '흑풍채', mount: '청송산', summit: '운해대' };
 export const TIPS = {
   touch: { move: '왼쪽을 밀어 움직이고, 오른쪽을 밀어 둘러봐. 끝까지 밀면 달려.', fight: '흰 빛이 나면 막기를 맞춰 눌러 흘리고, 붉은 빛이 나면 회피해.', water: '물가에서 끝까지 밀어 달리면 내력으로 물 위를 달려.', air: '뛰고 나서 한 번 더 뛸 수 있어. 누르고 있으면 천천히 내려와.' },
-  key: { move: 'WASD로 움직이고 마우스로 둘러봐. Shift를 누르고 있으면 달려.', fight: '흰 빛이 나면 오른쪽 버튼을 맞춰 눌러 흘리고, 붉은 빛이 나면 Shift로 피해.', water: 'Shift를 누른 채 물로 달리면 내력으로 물 위를 달려.', air: 'Space를 공중에서 한 번 더 누르면 다시 뛰고, 누르고 있으면 천천히 내려와.' },
+  key: { move: '이동은 {up} {left} {down} {right} 또는 화살표. 같은 쪽을 두 번 빠르게 누르면 달려. 모든 키는 조작({help})에서 볼 수 있어.', fight: '흰 빛이 나면 막기({block}, 오른쪽 버튼)를 맞춰 눌러 흘리고, 붉은 빛이 나면 회피({dodge})로 피해.', water: '달리면서 물로 들어가면 내력으로 물 위를 달려.', air: '공중에서 뛰기({jump})를 한 번 더 누르면 다시 뛰고, 누르고 있으면 천천히 내려와.' },
 };
