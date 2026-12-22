@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>묵검행</title>
+<meta name="description" content="먹으로 그린 강호를 달리는 3D 무협 RPG">
+<meta name="theme-color" content="#1a181b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-mode="load">
+<canvas id="cv"></canvas>
+<div id="world"><div id="mark" hidden><i></i><span></span></div></div>
+<div id="hud">
+  <div id="vit"><span id="rank"></span><div><div id="hp" class="bar"><u></u><i></i></div><div id="mp" class="bar"><i></i></div></div></div>
+  <div id="quest"></div>
+  <div id="slots"><div id="sk-wave"><kbd>1</kbd>월광참</div><div id="sk-whirl"><kbd>2</kbd>회풍검</div><div id="sk-flash"><kbd>3</kbd>일섬</div><div id="pot"><kbd>R</kbd>금창약 <b>3</b></div></div>
+  <button id="bMenu">차림표<i id="ptsDot" hidden></i></button>
+  <div id="post"><i></i></div>
+  <button id="near" hidden><kbd>F</kbd><b></b></button>
+  <div id="boss" hidden><small></small><b></b><div class="bar"><i id="bhp"></i></div><div class="pbar"><i id="bpo"></i></div></div>
+</div>
+<div id="stick"><i></i></div>
+<div id="pad">
+  <button data-k="light" class="a">공격</button><button data-k="heavy" class="b">강공</button><button data-k="block" class="c">막기</button><button data-k="dodge" class="d">회피</button><button data-k="jump" class="e">경공</button>
+  <button data-k="wave" class="s s1" id="t-wave">월광참</button><button data-k="whirl" class="s s2" id="t-whirl">회풍검</button><button data-k="flash" class="s s3" id="t-flash">일섬</button><button data-k="potion" class="s s4">약</button><button data-k="lock" class="s s5">겨눔</button>
+</div>
+<p id="hint"></p><div id="toasts"></div><div id="banner"></div>
+<div id="talk"><b id="who"></b><p id="line"></p><div id="opts"></div></div>
+<div id="menu"></div><div id="intro"></div><div id="end"></div>
+<div id="title"><h1>묵검행</h1><p>먹으로 그린 강호, 검 한 자루의 길</p><nav><button id="bCont" hidden>이어 하기</button><button id="bNew">새로운 여정</button></nav></div>
+<div id="load">먹을 가는 중</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
