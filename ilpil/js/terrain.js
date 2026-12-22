@@ -5,9 +5,9 @@ import { vtile, vsweep } from './mvt.js';
 import { satFor, satTex, ssweep, touch } from './sat.js';
 import { shared, MIST, SHADE, ROCK } from './ink.js';
 import { clamp } from './util.js';
-const VS = `attribute vec3 aN; attribute vec3 aB; uniform vec4 uM, uSt, uNt; varying vec3 vP, vN, vB; varying vec2 vM, vS, vNm; varying float vD, vH; flat varying float vF;
-void main() { vec4 w = modelMatrix * vec4(position, 1.); vH = position.y; vP = w.xyz; vN = aN; vB = aB; vM = uM.xy + position.xz * uM.z; vS = uSt.xy + position.xz * uSt.z; vNm = uNt.xy + position.xz * uNt.z; vF = fract(sin(dot(position.xz, vec2(127.1, 311.7))) * 43758.5); vD = distance(w.xyz, cameraPosition); vec2 q = w.xz - cameraPosition.xz; w.y -= dot(q, q) / 12742000.; gl_Position = projectionMatrix * viewMatrix * w; }`;
-const FS = `precision highp float; uniform sampler2D uMask, uSat, uNm; uniform float uHas, uHasS, uHasN; uniform vec3 uHero, uTer; varying vec3 vP, vN, vB; varying vec2 vM, vS, vNm; varying float vD, vH; flat varying float vF;
+const VS = `attribute vec3 aN; attribute vec3 aB; uniform vec4 uM, uSt, uNt; uniform float uBake; varying vec3 vP, vN, vB; varying vec2 vM, vS, vNm; varying float vD, vH; flat varying float vF;
+void main() { vec4 w = modelMatrix * vec4(position, 1.); vH = position.y; vP = w.xyz; vN = aN; vB = aB; vM = uM.xy + position.xz * uM.z; vS = uSt.xy + position.xz * uSt.z; vNm = uNt.xy + position.xz * uNt.z; vF = fract(sin(dot(position.xz, vec2(127.1, 311.7))) * 43758.5); vD = uBake > .5 ? 14. : distance(w.xyz, cameraPosition); vec2 q = w.xz - cameraPosition.xz; w.y -= dot(q, q) / 12742000.; gl_Position = projectionMatrix * viewMatrix * w; }`;
+const FS = `precision highp float; uniform sampler2D uMask, uSat, uNm; uniform float uHas, uHasS, uHasN, uBake; uniform vec3 uHero, uTer; varying vec3 vP, vN, vB; varying vec2 vM, vS, vNm; varying float vD, vH; flat varying float vF;
 ${MIST}
 ${SHADE}
 ${ROCK}
@@ -63,6 +63,8 @@ void main() {
   float tr = uTer.z > 0. ? ss(uTer.z, uTer.z * .75, length(vP.xz - uTer.xy)) * ss(.02, .06, s0) * (1. - ss(.42, .6, s0)) * ss(.38, .5, big * .5 + mid * .3 + .22) * (1. - m.r) : 0.;
   if (tr > .01) { float st = mix(9., 3., ss(900., 250., vD)), y = vH / st + (mid - .5) * .8, id = floor(y), l = fract(y), wtr = step(.35, fract(sin(id * 12.99 + floor(big * 9.)) * 437.5)); vec3 pd = mix(vec3(.58, .72, .42), vec3(.80, .88, .86), wtr * (.6 + .4 * ss(.9, .2, l))); c = mix(c, pd, tr * .9); c = mix(c, vec3(.24, .32, .22), tr * ss(.72, .95, l) * .8 * ss(5000., 900., vD)); }
   c = mix(c, mix(vec3(.97, .965, .95), vec3(.80, .86, .92), ss(.4, .7, gr.b) * .35), snow * (1. - steep * .5));
+  /* 풀밭(meadow.js)에 넘길 그림: 볕을 받기 전의 땅 빛깔과 풀이 자라는 몫. 논밭은 1을 넘는다 */
+  if (uBake > .5) { float gw = max(green, ss(.18, .42, wet) * .85) * (1. - ss(.10, .45, steep)) * (1. - ss(.15, .5, snow)) * ss(.42, .16, m.r) * ss(.92, .74, m.b); gl_FragColor = vec4(c, gw + step(.5, gw) * ss(.35, .6, farm)); return; }
   /* 붓질: 화면에서 늘 비슷한 크기로 보이게 거리마다 결의 크기를 바꾼다 */
   float lv = log2(clamp(vD * .5, 8., 16384.)), k = floor(lv), ln = mix(cun(n0, exp2(k)), cun(n0, exp2(k + 1.)), lv - k); float rock = ss(.05, .36, s0) * (1. - snow * .5) * (1. - wf * .45);
   float sd = shade(vP, n0), raw = dot(n, uSun), lit = clamp(raw * .80 + .30, 0., 1.); lit = mix(lit, ss(.22, .62, lit), .5) * mix(.32, 1., sd);

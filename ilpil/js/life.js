@@ -11,7 +11,7 @@ import { PLACES } from './places.js';
 import { rng, hash, lerp, smooth, noise, clamp } from './util.js';
 /* 선 땅의 기울기를 종류 번호의 소수 자리에 함께 적는다. 그늘진 비탈의 풀과 나무는 함께 어두워진다 */
 const lean = (k, a, b) => k + (clamp(Math.round(a * 10) + 16, 0, 31) * 32 + clamp(Math.round(b * 10) + 16, 0, 31)) / 1024;
-/* 발밑의 풀·작물·마른 덤불·자갈: 도사 둘레에만 촘촘히 심고, 걸으면 따라 옮긴다. 자리는 땅에 매여 있어 다시 와도 같다 */
+/* 발밑의 마른 덤불과 자갈(풀잎은 meadow.js): 도사 둘레에만 촘촘히 심고, 걸으면 따라 옮긴다. 자리는 땅에 매여 있어 다시 와도 같다 */
 export class Grass {
   constructor(life, q) { this.life = life; this.R = q === 'low' ? 18 : q === 'high' ? 44 : 34; this.st = q === 'low' ? 1.25 : q === 'high' ? .9 : .95; this.at = null; this.m = null; const u = life.mat.uniforms; this.mat = new THREE.ShaderMaterial({ vertexShader: '#define GRASS\n' + TVS, fragmentShader: '#define GRASS\n' + TFS, side: THREE.DoubleSide, uniforms: { ...u, uGR: { value: this.R } } }); }
   update(p, force) {
@@ -22,8 +22,7 @@ export class Grass {
       const a = I + i, b = J + j, h1 = hash(a, b), h2 = hash(b + 7, a), h3 = hash(a + 31, b + 5), uu = (a + h1) / k, vv = (b + h2) / k, [x, z] = toXZ(uu, vv), d = Math.hypot(x - p.x, z - p.z); if (d > this.R) continue; const M = maskAt(uu, vv, O.S); if (!M || M[0] > 90 || M[2] > 150) continue; const X = uu * n14, Y = vv * n14, Z = satData(X | 0, Y | 0); if (Z === null) continue; const [l, g] = Z ? satAt(Z, X % 1, Y % 1) : [.3, wet > .4 ? .1 : -.1]; if (l > .72 && tm < 6) continue;
       const y = ground(x, z); if (y !== y) continue; const ga = (ground(x + 1.5, z) - y) / 1.5, gb = (ground(x, z + 1.5) - y) / 1.5, sl = Math.hypot(ga, gb); if (near.some(([X, Z, s]) => { const e = x - X, f = z - Z; return Math.abs(e * s.fz - f * s.fx) < s.hw + .3 && Math.abs(e * s.fx + f * s.fz) < s.hl + .3; })) continue; const lush = clamp(g * 4 + .25) * smooth(.05, .5, wet), farm = sl < .1 && wet > .3 && tm > 1.5 && g > -.02 && M[1] < 180 && l < .5;
       if (sl < 1.1 && h3 < .035 + (g < 0 ? .06 : 0) + smooth(.4, 1, sl) * .2) { const s = .12 + h1 * .4; T.push(x, y - s * .12, z, lean(9, ga, gb), s * 1.5, s, .85 + h2 * .3, 0); continue; } if (sl > .95) continue;
-      if (farm) { const fx = Math.floor(uu * O.S / 96) + Math.floor(vv * O.S / 64) * 13, c = hash(fx, 3); if (h3 > .86) continue; const tall = c < .3 ? 1.05 : c < .6 ? .7 : .42; T.push(x, y, z, lean(8, ga, gb), 1, tall * (.75 + h2 * .5), .82 + h1 * .35 + (c > .85 || g < .02 ? 2 : 0), .5); continue; }
-      const gold = g < .06 && wet > .13 && h2 > g * 12; if (h3 > .04 + Math.max(lush * .9, smooth(.1, .4, wet) * .75)) continue; const dry = wet < .16 || (g < -.03 && h1 > .93), fl = !dry && h2 > .965, sp = fl && wet > .35 && hash(Math.floor(uu * O.S / 40), Math.floor(vv * O.S / 40)) > .6; T.push(x, y, z, lean(dry ? 13 : sp ? 19 : fl ? 12 : 8, ga, gb), .5 + h1 * .45, (dry ? .30 : .42) * (.7 + h2 * .9) * (M[1] > 180 ? 1.4 : 1) * (sp ? 1.9 : 1), .78 + h1 * .4 + (gold && !dry ? 2 : 0), 1);
+      if (!farm && wet < .16 && h3 <= .04 + lush * .9) T.push(x, y, z, lean(13, ga, gb), .5 + h1 * .45, .30 * (.7 + h2 * .9), .78 + h1 * .4, 1);
     }
     if (this.m) { this.life.g.remove(this.m); this.m.geometry.dispose(); this.m = null; } if (!T.length) return; const g = this.life.trees(T, this.life.tuft); g.material = this.mat; g.userData.dm = null; this.life.g.add(g); this.m = g;
   }

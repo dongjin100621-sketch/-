@@ -7,7 +7,7 @@ import { Life } from './life.js';
 import { Brush } from './stroke.js';
 import { Hero } from './hero.js';
 import { Drift } from './drift.js';
-import { Mirage } from './mirage.js';
+import { Meadow } from './meadow.js';
 import { View } from './view.js';
 import { Atlas } from './map.js';
 import { brushes, icon, hint, card, drops, book, settings, rank } from './ui.js';
@@ -17,13 +17,13 @@ import { $, clamp, lerp, smooth, damp, dampAng, angDiff } from './util.js';
 
 const Q = new URLSearchParams(location.search), KEY = 'ilpil.save', AK = 'ilpil.album', read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
 const save = { done: [], opt: {}, ...read(KEY, {}) }, touch = Q.has('touch') || matchMedia('(pointer: coarse)').matches;
-const opt = { q: touch ? 'low' : 'mid', snd: 'on', hour: 'flow', mirage: 'on', follow: 'on', keys: 'on', ...save.opt }; if (Q.get('q')) opt.q = Q.get('q');
+const opt = { q: touch ? 'low' : 'mid', snd: 'on', hour: 'flow', follow: 'on', keys: 'on', ...save.opt }; if (Q.get('q')) opt.q = Q.get('q');
 const p = { x: 0, y: 0, z: 0, vy: 0, yaw: Math.PI, v: 0, state: 'idle', run: 0, turn: 0, cl: null, cd: 0, air: 0 };
 const cam = { yaw: Math.PI, pitch: .1, d: 6.5, l: 6.5, man: 0 }, I = { k: {}, x: 0, y: 0, jump: false, run: false };
 const G = window.__G = { p, cam, save, opt, touch, mode: 'load', panel: null, ink: 3, maxInk: 3, cloudT: 0, hour: 7.4, play, V, U, Net, sites: [], fast: Q.has('fast') };
 document.body.classList.toggle('touch', touch); brushes(); document.querySelectorAll('[data-i]').forEach((e) => { e.innerHTML = icon(e.dataset.i); });
 V.px = opt.q === 'high' ? 1024 : 512; Snd.on = opt.snd === 'on'; document.body.classList.toggle('nokeys', opt.keys === 'off');
-const view = G.view = new View($('#cv'), opt.q); U.uInk.value = inkTex(); const scene = view.scene, land = G.land = new Terrain(scene, opt.q), life = G.life = new Life(scene, opt.q); G.sites = life.init(); const brush = G.brush = new Brush(scene, { ground, life }), hero = G.hero = new Hero(scene), drift = G.drift = new Drift(scene, opt.q, ground), mirage = G.mirage = new Mirage(scene);
+const view = G.view = new View($('#cv'), opt.q); U.uInk.value = inkTex(); const scene = view.scene, land = G.land = new Terrain(scene, opt.q), life = G.life = new Life(scene, opt.q); G.sites = life.init(); const brush = G.brush = new Brush(scene, { ground, life }), hero = G.hero = new Hero(scene), drift = G.drift = new Drift(scene, opt.q, ground), meadow = G.meadow = new Meadow(scene, view, land, life, opt.q);
 const ov = $('#ov'), og = ov.getContext('2d'); G.atlas = new Atlas(G);
 const mode = (m) => { G.mode = m; document.body.dataset.mode = m; };
 G.keep = () => { const [u, v] = G.here(); save.u = u; save.v = v; save.yaw = p.yaw; save.hour = G.hour; save.opt = opt; try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* 저장 못 하는 브라우저 */ } };
@@ -32,7 +32,7 @@ G.setOpt = (k, v) => { opt[k] = v; if (k === 'snd') { Snd.on = v === 'on'; volum
 const level = () => { G.maxInk = inkOf(save.done.length); G.ink = Math.min(G.ink, G.maxInk); drops(G); };
 
 /* 기준점 옮기기: 멀리 걸어도 숫자가 커지지 않게 */
-function rebase() { const [u, v] = toUV(p.x, p.z), dx = p.x, dz = p.z; setOrigin(u, v); p.x = 0; p.z = 0; cp.x -= dx; cp.z -= dz; U.uOff.value.x = (U.uOff.value.x + dx) % 65536; U.uOff.value.y = (U.uOff.value.y + dz) % 65536; brush.rebase(dx, dz); drift.rebase(dx, dz); hero.bird.x -= dx; hero.bird.z -= dz; if (dry) { dry[0] -= dx; dry[1] -= dz; } settle(); land.rebase(); life.rebase(); view.fresh = true; }
+function rebase() { const [u, v] = toUV(p.x, p.z), dx = p.x, dz = p.z; setOrigin(u, v); p.x = 0; p.z = 0; cp.x -= dx; cp.z -= dz; U.uOff.value.x = (U.uOff.value.x + dx) % 65536; U.uOff.value.y = (U.uOff.value.y + dz) % 65536; brush.rebase(dx, dz); drift.rebase(dx, dz); meadow.rebase(dx, dz); hero.bird.x -= dx; hero.bird.z -= dz; if (dry) { dry[0] -= dx; dry[1] -= dz; } settle(); land.rebase(); life.rebase(); view.fresh = true; }
 function settle() { life.setNear(); setFlats(life.near.filter((q) => q.r > 0)); }
 const cp = new THREE.Vector3(); let dry = null, stamp = 0;
 
@@ -155,7 +155,7 @@ function tickWorld(dt) {
   /* 구름 바다: 산이 깊고 물기가 있는 곳에서, 늘 발아래에만 고인다. 내려가면 구름도 따라 내려가다 걷힌다 */
   if (val !== null) { const S = view.uSea.value, top = Math.min(val + clamp(rel * .36, 60, 800), p.y - 150), th = clamp(rel * .14, 45, 170), am = smooth(260, 650, rel) * smooth(.12, .42, w) * smooth(20, 130, top - val) * (.62 + .38 * day), k = G.loading ? 99 : .35; S.x = damp(S.x, top, k, dt); S.y = damp(S.y, am, k, dt); S.z = damp(S.z, th, k, dt); } U.uHero.value.set(p.x, p.y, p.z); const tr = life.near.find((q) => q.id === 'longji' || q.id === 'yuanyang'); if (tr) { const [x, z] = toXZ(tr.u, tr.v); U.uTer.value.set(x, z, 2600); } else U.uTer.value.z = 0;
 }
-function draw(dt) { hero.update(dt, { ...p, draw: !!D, state: p.state }); drift.update(dt, p, cam.yaw, G.loading, U.uNight.value, view.rt.height); brush.update(dt); camera(Math.max(dt, .001)); mirage.update(dt, view.cam, opt.mirage === 'on', G.loading, G.wet ?? .8); land.cull(view.cam); view.pu.uDraw.value = damp(view.pu.uDraw.value, D ? 1 : 0, 9, dt); const w = view.pu.uWash; w.value = damp(w.value, G.wash ? 1.02 : -.02, G.wash ? 5 : 1.7, dt); overlay(dt); if (!G.loading && G.mode !== 'load') { view.shadow(p, land, life, view.fresh); } view.render(view.fresh && !G.loading); if (!G.loading && G.mode !== 'load') view.fresh = false; }
+function draw(dt) { hero.update(dt, { ...p, draw: !!D, state: p.state }); drift.update(dt, p, cam.yaw, G.loading, U.uNight.value, view.rt.height); brush.update(dt); camera(Math.max(dt, .001)); meadow.update(dt, p, view.cam, G.loading || p.y - ground(p.x, p.z) > 90); land.cull(view.cam); view.pu.uDraw.value = damp(view.pu.uDraw.value, D ? 1 : 0, 9, dt); const w = view.pu.uWash; w.value = damp(w.value, G.wash ? 1.02 : -.02, G.wash ? 5 : 1.7, dt); overlay(dt); if (!G.loading && G.mode !== 'load') { view.shadow(p, land, life, view.fresh); } view.render(view.fresh && !G.loading); if (!G.loading && G.mode !== 'load') view.fresh = false; }
 G.step = tickWorld; G.draw = draw; G.move = move; G.I = I; G.where = where; G.top = top; G.rebase = rebase; G.ground = ground; G.wetAt = wet;
 let last = performance.now(), slowN = 0, fr = 0; function loop(t) { requestAnimationFrame(loop); if (G.manual) return; const dt = Math.min(.1, (t - last) / 1000); last = t; if (document.hidden) return; tickWorld(dt); if (G.mode !== 'load' || view.pu.uWash.value < 1) draw(dt); if (G.mode === 'play' && !Q.has('fast')) { fr = lerp(fr, dt, .05); if (fr > .034 && ++slowN > 160 && view.scale > .55) { view.scale *= .85; view.size(); slowN = 0; } else if (fr < .03) slowN = 0; } }
 const size = () => { view.size(); ov.k = Math.min(2, devicePixelRatio || 1); ov.width = innerWidth * ov.k; ov.height = innerHeight * ov.k; if (G.panel === 'map') G.atlas.fit(); }; addEventListener('resize', size); size(); document.addEventListener('visibilitychange', () => { hush(document.hidden); if (document.hidden && G.mode === 'play') G.keep(); last = performance.now(); });
