@@ -19,5 +19,4 @@ export function inkMap(cv, tgt) {
   for (const a of G.world.altars) { const [x, y] = at(a.x, a.z); g.fillStyle = a.id === G.S.altar ? '#c79b4a' : '#6f5a35'; g.strokeStyle = '#efe7d6'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 8, 0, 7); g.fill(); g.stroke(); }
   if (tgt) { const [x, y] = at(tgt.x, tgt.z); g.save(); g.translate(x, y); g.rotate(Math.PI / 4); g.fillStyle = '#a5322a'; g.strokeStyle = '#efe7d6'; g.lineWidth = 4; g.fillRect(-10, -10, 20, 20); g.strokeRect(-10, -10, 20, 20); g.restore(); }
   const P = G.player, [x, y] = at(P.pos.x, P.pos.z); g.save(); g.translate(x, y); g.rotate(-P.a.yaw - Math.PI / 2); g.fillStyle = '#1a181b'; g.strokeStyle = '#efe7d6'; g.lineWidth = 4; g.beginPath(); g.moveTo(0, -19); g.lineTo(12, 13); g.lineTo(0, 6); g.lineTo(-12, 13); g.closePath(); g.stroke(); g.fill(); g.restore();
-  const L = [['나', '#1a181b'], ['목표', '#a5322a'], ['향로', '#6f5a35']]; g.textAlign = 'left'; L.forEach(([t, c], i) => { g.fillStyle = c; g.fillRect(16, 18 + i * 30, 15, 15); g.font = '21px Batang'; g.fillStyle = '#1a181b'; g.fillText(t, 40, 32 + i * 30); });
 }

@@ -15,26 +15,25 @@
 <canvas id="cv"></canvas>
 <div id="world"><div id="mark" hidden><i></i><span></span></div></div>
 <div id="hud">
-  <div id="vit"><span id="rank"></span><div><div id="hp" class="bar"><u></u><i></i></div><div id="mp" class="bar"><i></i></div></div></div>
-  <button id="school"><b></b><small></small><span id="flow"><i></i><i></i><i></i></span></button>
-  <div id="chain" hidden><b></b>연타</div>
+  <div id="vit"><span id="rank"></span><div><button id="school"><b></b><small></small><span id="flow"><i></i><i></i><i></i></span></button><div id="hp" class="bar"><u></u><i></i></div><div id="mp" class="bar"><i></i></div></div></div>
+  <div id="slots"><div id="sk-wave" class="sk"><i data-i="wave"></i><kbd data-key="wave">1</kbd><span></span></div><div id="sk-whirl" class="sk"><i data-i="whirl"></i><kbd data-key="whirl">2</kbd><span></span></div><div id="sk-flash" class="sk"><i data-i="flash"></i><kbd data-key="flash">3</kbd><span></span></div><div id="sk-ult" class="sk" hidden><i data-i="ult"></i><kbd data-key="ult">G</kbd><span></span></div><div id="pot" class="sk"><i data-i="potion"></i><kbd data-key="potion">R</kbd><span>금창약</span><b>3</b></div></div>
+  <div id="keybar"><span><kbd data-key="light"></kbd>공격</span><span><kbd data-key="heavy"></kbd>강공</span><span><kbd data-key="block"></kbd>막기</span><span><kbd data-key="dodge"></kbd>회피</span><span><kbd data-key="jump"></kbd>뛰기</span><span><kbd data-key="lock"></kbd>겨누기</span><span><kbd data-key="school"></kbd>심법</span><span><kbd data-key="help"></kbd>조작</span></div>
   <div id="quest"></div>
-  <div id="slots"><div id="sk-wave"><kbd data-key="wave">1</kbd><span></span></div><div id="sk-whirl"><kbd data-key="whirl">2</kbd><span></span></div><div id="sk-flash"><kbd data-key="flash">3</kbd><span></span></div><div id="sk-ult" hidden><kbd data-key="ult">G</kbd><span></span></div><div id="pot"><kbd data-key="potion">R</kbd>금창약 <b>3</b></div></div>
-  <div id="keybar"><span><kbd data-key="light"></kbd>공격</span><span><kbd data-key="heavy"></kbd>강공</span><span><kbd data-key="block"></kbd>막기</span><span><kbd data-key="dodge"></kbd>회피</span><span><kbd data-key="jump"></kbd>뛰기</span><span><kbd data-key="lock"></kbd>겨누기</span><span><kbd data-key="school"></kbd>심법</span><span><kbd data-key="arts"></kbd>무공</span><span><kbd data-key="help"></kbd>조작</span></div>
-  <button id="bMap">지도</button><button id="bMenu">차림표<i id="ptsDot" hidden></i></button>
+  <div id="tools"><button id="bMap" aria-label="지도"><i data-i="map"></i><small><kbd data-key="map"></kbd>지도</small></button><button id="bMenu" aria-label="차림표"><i data-i="menu"></i><small><kbd data-key="menu"></kbd>차림표</small><u id="ptsDot" hidden></u></button></div>
+  <div id="chain" hidden><b></b>연타</div>
   <div id="post"><i></i></div>
   <button id="near" hidden><kbd data-key="act">F</kbd><b></b></button>
-  <div id="boss" hidden><small></small><b></b><div class="bar"><i id="bhp"></i></div><div class="pbar"><i id="bpo"></i></div></div>
+  <div id="boss" hidden><p><small></small><b></b></p><div class="bar"><i id="bhp"></i></div><div class="pbar"><i id="bpo"></i></div></div>
 </div>
 <div id="stick"><i></i></div>
 <div id="pad">
-  <button data-k="light" class="a">공격</button><button data-k="heavy" class="b">강공</button><button data-k="block" class="c">막기</button><button data-k="dodge" class="d">회피</button><button data-k="jump" class="e">경공</button>
-  <button data-k="wave" class="s s1" id="t-wave"><span></span></button><button data-k="whirl" class="s s2" id="t-whirl"><span></span></button><button data-k="flash" class="s s3" id="t-flash"><span></span></button><button data-k="ult" class="s s6" id="t-ult" hidden></button><button data-k="potion" class="s s4">약</button><button data-k="lock" class="s s5">겨눔</button>
+  <button data-k="light" class="a"><i data-i="light"></i><span>공격</span></button><button data-k="heavy" class="b"><i data-i="heavy"></i><span>강공</span></button><button data-k="block" class="c"><i data-i="block"></i><span>막기</span></button><button data-k="dodge" class="d"><i data-i="dodge"></i><span>회피</span></button><button data-k="jump" class="e"><i data-i="jump"></i><span>경공</span></button>
+  <button data-k="wave" class="s s1" id="t-wave"><i data-i="wave"></i><span></span></button><button data-k="whirl" class="s s2" id="t-whirl"><i data-i="whirl"></i><span></span></button><button data-k="flash" class="s s3" id="t-flash"><i data-i="flash"></i><span></span></button><button data-k="ult" class="s s6" id="t-ult" hidden><i data-i="ult"></i><span></span></button><button data-k="potion" class="s s4"><i data-i="potion"></i><span>약</span><b id="potN"></b></button><button data-k="lock" class="s s5"><i data-i="lock"></i><span>겨눔</span></button>
 </div>
 <p id="hint"></p><div id="toasts"></div><div id="banner"></div>
 <div id="talk"><b id="who"></b><p id="line"></p><div id="opts"></div></div>
 <div id="menu"></div><div id="intro"></div><div id="end"></div>
-<div id="title"><h1>묵검행</h1><p>먹으로 그린 강호, 검 한 자루의 길</p><nav><button id="bCont" hidden>이어 하기</button><button id="bNew">새로운 여정</button></nav></div>
+<div id="title"><h1>묵검행</h1><div><p>먹으로 그린 강호, 검 한 자루의 길</p><nav><button id="bCont" hidden>이어 하기</button><button id="bNew">새로운 여정</button></nav></div></div>
 <div id="load">먹을 가는 중</div>
 <script type="module" src="js/main.js"></script>
 </body>

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>일필만리</title>
+<meta name="description" content="붓으로 길을 그리며 실제 크기의 중국을 떠도는 3D 오픈월드 게임">
+<meta name="theme-color" content="#e9e1d0">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-mode="load">
+<canvas id="cv"></canvas><canvas id="ov"></canvas>
+<div id="hud">
+  <div id="spot"><b></b><small></small></div>
+  <button id="goal" aria-label="다음 명승"><i></i><span><b></b><small></small></span></button>
+  <div id="ink"><div id="drops"></div><small></small></div>
+  <div id="keys"><span><kbd>왼쪽 끌기</kbd>붓</span><span><kbd>오른쪽 끌기</kbd>시점</span><span><kbd>W A S D</kbd>걷기</span><span><kbd>Shift</kbd>달리기</span><span><kbd>Space</kbd>뛰기, 활공</span><span><kbd>P</kbd>그리기</span><span><kbd>X</kbd>획 지우기</span></div>
+  <div id="tools"><button id="bMap"><i data-i="map"></i><small>지도 <kbd>M</kbd></small></button><button id="bBook"><i data-i="book"></i><small>화첩 <kbd>B</kbd></small></button><button id="bSet"><i data-i="menu"></i><small>설정 <kbd>Esc</kbd></small></button></div>
+</div>
+<div id="stick"><i></i></div>
+<div id="pad"><button data-k="brush" class="a"><i data-i="brush"></i><span>붓</span></button><button data-k="jump" class="b"><i data-i="jump"></i><span>뛰기</span></button><button data-k="run" class="c"><i data-i="run"></i><span>달리기</span></button><button data-k="paint" class="d"><i data-i="seal"></i><span>그리기</span></button><button data-k="wash" class="e"><i data-i="wash"></i><span>지우기</span></button></div>
+<p id="hint"></p><div id="card"></div>
+<section id="map"><canvas id="mapcv"></canvas><div id="mapinfo"></div><button class="x" data-x aria-label="닫기">닫기</button></section>
+<section id="book"></section><section id="set"></section>
+<div id="title"><h1>일필만리</h1><div><p>붓 한 자루로 길을 그리며 떠도는, 실제 크기의 중국</p><nav><button id="bCont" hidden>이어 하기</button><button id="bNew">길을 떠난다</button></nav><p class="src">지형 Terrain Tiles (Mapzen, AWS). 지도 © OpenStreetMap contributors, OpenMapTiles, OpenFreeMap. 인터넷이 있어야 땅을 그릴 수 있어.</p></div></div>
+<div id="load"><span>먹을 가는 중</span><i></i><button class="x">첫 화면으로</button></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

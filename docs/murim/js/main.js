@@ -36,8 +36,9 @@ const look = (dx, dy) => { const s = .0024 * G.opt.sens; turn(-dx * s); C.pitch 
 const DIR = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] };
 function pick(root, [dx, dy]) {
   const L = [...root.querySelectorAll('button:not(:disabled)')].filter((b) => b.offsetParent), cur = document.activeElement; if (!L.length) return; if (!L.includes(cur)) return L[0].focus();
+  const book = root.id === 'menu' && innerWidth > 700; if (book && cur.closest('nav') && dx) { if (dx > 0) (root.querySelector('.page .now:not(:disabled)') || root.querySelector('.page button:not(:disabled)'))?.focus(); return play('page'); } // 색인에서 오른쪽은 본문
   const mid = (b) => { const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, [cx, cy] = mid(cur); let best = null, bs = 1e9;
-  for (const b of L) { if (b === cur) continue; const [x, y] = mid(b), a = (x - cx) * dx + (y - cy) * dy, c = Math.abs((x - cx) * dy) + Math.abs((y - cy) * dx); if (a < 4) continue; const s = a + c * 2.2; if (s < bs) { bs = s; best = b; } } if (best) { best.focus(); play('page'); }
+  for (const b of L) { if (b === cur) continue; const [x, y] = mid(b), a = (x - cx) * dx + (y - cy) * dy, c = Math.abs((x - cx) * dy) + Math.abs((y - cy) * dx); if (a < 4) continue; const s = a + c * 2.2; if (s < bs) { bs = s; best = b; } } if (best) { if (book && best.closest('nav') && !cur.closest('nav')) best = root.querySelector('nav .now'); best.focus(); play('page'); }
 }
 const setTouch = (t) => { if (G.touch !== t) { G.touch = t; document.body.classList.toggle('touch', t); I.jx = I.jy = 0; } };
 addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') setTouch(true); }, true);
@@ -82,7 +83,7 @@ $('#near').onclick = interact; $('#school').onclick = () => { if (G.mode === 'pl
 /* ── 흐름 ── */
 G.enter = (m) => { G.mode = m; document.body.dataset.mode = m; if (m !== 'play') { I.jx = I.jy = 0; I.block = I.sprint = I.run = I.glide = I.auto = false; tap = 0; if (document.pointerLockElement) { G.wasLock = false; document.exitPointerLock(); } } else { document.activeElement?.blur(); grab(); } };
 G.toggleMenu = (tab) => { if (G.mode === 'play') { G.enter('menu'); G.ui.menu(tab || 'train'); } else if (G.mode === 'menu') { $('#menu').className = ''; G.enter('play'); } };
-G.setOpt = (k) => { const o = G.opt; if (k === 'snd') { o.snd = Snd.on = !Snd.on; volume(); } if (k === 'q') { o.q = { low: 'mid', mid: 'high', high: 'low' }[o.q]; G.ui.toast('화질은 다시 열 때 바뀐다'); } if (k === 'sens') o.sens = o.sens >= 2 ? .4 : +(o.sens + .2).toFixed(1); if (k === 'shake') o.shake = !o.shake; if (k === 'follow') o.follow = { on: 'soft', soft: 'off', off: 'on' }[o.follow] || 'on'; write(OPT, o); };
+G.setOpt = (k, v) => { const o = G.opt; if (k === 'snd') { o.snd = Snd.on = v === 'true'; volume(); } else if (k === 'q') { if (o.q !== v) G.ui.toast('화질은 다시 열 때 바뀐다'); o.q = v; } else if (k === 'sens') o.sens = clamp(+(o.sens + v * .2).toFixed(1), .4, 2); else if (k === 'follow') o.follow = v; else o[k] = v === 'true'; write(OPT, o); };
 G.save = () => { const S = G.S; if (S.flags.end || G.mem) return; S.hp = 1; write(KEY, S); };
 G.quest = Story.quest; G.journal = Story.journal;
 G.fade = (v) => { if (v) G.enter('fade'); inkT = v; return new Promise((r) => setTimeout(r, G.fast ? 30 : 1300)); };
