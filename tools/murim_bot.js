@@ -1,15 +1,15 @@
 /* 묵검행 자동 플레이 검사: 화면을 그리지 않고 시간을 빠르게 돌려 처음부터 결말까지 간다.
-   node tools/murim_bot.js [spare|kill] [0|1|2 마지막 선택] [흘리기 성공률 0~1]
+   node tools/murim_bot.js [spare|kill] [0|1|2 마지막 선택] [흘리기 성공률 0~1] [곁가지 1|0] [심법 moon|wind|thun|mix]
    playwright 가 필요하다. */
 const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
 const T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png' }, root = path.join(__dirname, '..');
-const [mercy = 'spare', last = '2', skill = '.6', side = '1'] = process.argv.slice(2);
+const [mercy = 'spare', last = '2', skill = '.6', side = '1', art = 'mix'] = process.argv.slice(2);
 (async () => {
   const s = http.createServer((r, w) => { let p = path.join(root, r.url.split('?')[0]); if (p.endsWith('/')) p += 'index.html'; fs.readFile(p, (e, d) => { w.writeHead(e ? 404 : 200, { 'content-type': T[path.extname(p)] || 'text/plain' }); w.end(d); }); }); await new Promise((r) => s.listen(0, r));
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), pg = await b.newPage({ viewport: { width: 320, height: 200 } }); const errs = []; pg.on('pageerror', (e) => errs.push(e.stack)); pg.on('console', (m) => { if (m.type() === 'log') console.log(m.text()); if (m.type() === 'error') errs.push(m.text()); });
   await pg.goto(`http://localhost:${s.address().port}/murim/?q=low&debug&fast`); await pg.waitForFunction(() => document.body.dataset.mode === 'title');
-  const r = await pg.evaluate(async ([mercy, last, skill, side]) => {
-    const G = __M, I = G.input, P = G.player, C = G.C, W = G.world, wait = (t) => new Promise((r) => setTimeout(r, t)); G.manual = true; G.player.lock = null; let sim = 0, deaths = 0, said = 0; const log = (t) => console.log(`${(sim / 60).toFixed(1)}분 ${t} hp${P.hp | 0} lv${G.S.lvl} 약${G.S.pot} 죽음${deaths}`);
+  const r = await pg.evaluate(async ([mercy, last, skill, side, art]) => {
+    const G = __M, I = G.input, P = G.player, C = G.C, W = G.world, wait = (t) => new Promise((r) => setTimeout(r, t)); G.manual = true; G.player.lock = null; let sim = 0, deaths = 0, said = 0; const qi = { up: 0, down: 0 }; let fl = 0; Object.defineProperty(P, 'flow', { get: () => fl, set: (v) => { if (v > fl) qi.up++; else if (v === fl - 1) qi.down++; fl = v; } }); const use1 = {}, op = P.unleash.bind(P); P.unleash = () => { const f = P.flow; const r = op(); if (P.state === 'ult' && f >= 3) use1[G.S.school] = (use1[G.S.school] || 0) + 1; return r; }; const log = (t) => console.log(`${(sim / 60).toFixed(1)}분 ${t} hp${P.hp | 0} lv${G.S.lvl} 성취${Object.values(G.S.art).join('/')} 약${G.S.pot} 죽음${deaths}`);
     document.querySelector('#bNew').click(); while (G.mode !== 'play') await wait(20);
     const od = G.onDeath; let dead = false; G.onDeath = () => { deaths++; dead = true; od(); };
     const go = (x, z, run) => { const y = Math.atan2(x - P.pos.x, z - P.pos.z); const a = C.yaw - y; I.jx = Math.sin(a); I.jy = Math.cos(a); I.sprint = run; };
@@ -21,7 +21,7 @@ const [mercy = 'spare', last = '2', skill = '.6', side = '1'] = process.argv.sli
       if (foes.length) {
         let act = false; for (const e of foes) { const A = e.atk; if (e.state !== 'attack' || !A || A.a.shoot === 'arrow') continue; const wdT = A.a.wind * (e.phase > 1 ? .9 : 1), left = wdT - A.t, d = Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z); if (!plan.has(A)) plan.set(A, Math.random() < skill); if (left > -.12 && left < .3 && d < 8) { if (A.a.red) { if (left < .16 && P.state !== 'dodge' && plan.get(A)) { const y = Math.atan2(P.pos.x - e.pos.x, P.pos.z - e.pos.z) + 1.3; const a = C.yaw - y; I.jx = Math.sin(a); I.jy = Math.cos(a); P.press('dodge'); } act = true; } else if (plan.get(A)) { act = true; if (left < .11) I.block = true; } } }
         foes.sort((a, b) => Math.hypot(a.pos.x - P.pos.x, a.pos.z - P.pos.z) - Math.hypot(b.pos.x - P.pos.x, b.pos.z - P.pos.z)); const e = foes.find((q) => q.state === 'broken') || foes[0], d = Math.hypot(e.pos.x - P.pos.x, e.pos.z - P.pos.z);
-        if (!act) { if (P.hp < P.hpM * .4 && G.S.pot && d > 2.5 && P.state === 'move') P.press('potion'); else if (d > 3) go(e.pos.x, e.pos.z, false); else { I.jx = I.jy = 0; if (Math.random() < .1) P.press(G.S.sk.flash && P.mp > 60 ? 'flash' : P.mp > 50 && G.S.sk.whirl && foes.length > 2 ? 'whirl' : 'light'); } if (d > 6 && P.mp > 60 && Math.random() < .02) P.press('wave'); }
+        if (!act) { if (P.hp < P.hpM * .4 && G.S.pot && d > 2.5 && P.state === 'move') P.press('potion'); else if (d > 3) go(e.pos.x, e.pos.z, false); else { I.jx = I.jy = 0; if (art !== 'mix') G.S.school = art; const S = G.S, m = (k) => S.sk[k] && P.mp > 60 && (art === 'mix' || { moon: 'wave', wind: 'whirl', thun: 'flash' }[art] === k); if (Math.random() < .1) P.press(P.flow >= 3 && e.state !== 'broken' ? 'ult' : e.state === 'broken' ? 'light' : e.state === 'guard' ? 'heavy' : m('whirl') && foes.length > 1 ? 'whirl' : m('flash') ? 'flash' : m('wave') ? 'wave' : S.school === 'thun' && Math.random() < .6 ? 'heavy' : 'light'); } if (d > 6 && P.mp > 60 && ['mix', 'moon'].includes(art) && Math.random() < .02) P.press('wave'); }
       } else if (nav) nav(); G.step(1 / 60); sim += 1 / 60; if (++wd % 60 === 0) await wait(0);
       if (G.S.pts) { const k = ['body', 'blade', 'qi', 'step'].sort((a, b) => G.S.st[a] - G.S.st[b])[0]; G.S.pts--; G.S.st[k]++; }
     };
@@ -38,7 +38,7 @@ const [mercy = 'spare', last = '2', skill = '.6', side = '1'] = process.argv.sli
     log('산채로'); const G1 = () => !!G.S.flags.gwak; for (let k = 0; k < 14 && !G1(); k++) { for (const p of [[-8, -50], [-30, -56.5], [-46, -62.5], [-60, -64.5], [-76, -66]]) { if (await to(...p) === 'dead') break; } let t = 0; while ((G.boss || G.timers.length) && t++ < 20000 && !G1()) { if (await tick() === 'dead') break; if (t % 200 === 0) await wait(1); } for (let i = 0; i < 200; i++) await tick(); await dlg(); if (!G1()) log('산채 재도전 ' + (k + 1)); } if (!G1()) throw Error('곽철'); await wait(10); await dlg(); log('곽철 끝 ' + G.S.flags.gwak);
     for (const p of [[-48, -62.5], [-30, -56], [-8, -50], [-0.9, -57, .8]]) await to(...p); await use('산문'); await route([[1, -59], [22, -80], [41, -109], [45.7, -112.8, .7]], () => true); await use('향로'); await route([[42, -110], [14, -138], [-10, -158], [-15.6, -162.3, .7]], () => true); await use('향로'); log('정상으로');
     const G2 = () => !!G.S.flags.end; for (let k = 0; k < 20 && !G2(); k++) { for (const p of [[-12, -164], [-1.6, -184], [0, -196], [0, -204]]) { if (G2() || G.boss) break; if (await to(...p) === 'dead') break; } let t = 0; while ((G.boss || G.timers.length) && t++ < 30000 && !G2()) { if (await tick() === 'dead') break; if (t % 200 === 0) await wait(1); } for (let i = 0; i < 100 && G.mode !== 'cut'; i++) await tick(); if (!G2()) log('결전 재도전 ' + (k + 1) + ` 상대${G.seo.hp | 0}`); } if (!G2()) throw Error('서문강');
-    await wait(900); log(`결말 ${G.S.flags.end} 대사${said}`); return { ending: document.querySelector('#end').innerText, min: (sim / 60).toFixed(1), deaths, flags: G.S.flags, st: G.S.st };
-  }, [mercy, last, +skill, side]).catch((e) => ({ err: e.message.slice(0, 700) }));
+    await wait(900); log(`결말 ${G.S.flags.end} 대사${said}`); return { ending: document.querySelector('#end').innerText, min: (sim / 60).toFixed(1), deaths, flags: G.S.flags, st: G.S.st, art: G.S.art, ult: use1, qi };
+  }, [mercy, last, +skill, side, art]).catch((e) => ({ err: e.message.slice(0, 700) }));
   console.log(JSON.stringify(r, null, 1), '오류', errs); await b.close(); s.close(); process.exit(r.err || errs.length ? 1 : 0);
 })();
