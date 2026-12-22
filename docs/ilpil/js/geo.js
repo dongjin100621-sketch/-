@@ -38,12 +38,12 @@ export function tile(z, x, y, p = z) {
   if (!t) {
     t = { h: null, use: 0, dead: false }; dem.set(k, t);
     job(p, async () => {
-      if (z < 11) { t.h = (await raw(z, x, y)).slice(); return; }
+      if (z < 11) { t.h = (await raw(z, x, y)).slice(); t.nm = relief(t.h, N, 0, C * Math.cos(vLat((y + .5) / 2 ** z) * Math.PI / 180) / 2 ** z / N); return; }
       const lat = vLat((y + .5) / 2 ** z), lon = uLon((x + .5) / 2 ** z), m = C * Math.cos(lat * Math.PI / 180) / 2 ** z / N, wp = hook.water ? hook.water(z, x, y).catch(() => null) : null;
       const R = await Promise.all([-1, 0, 1].flatMap((b) => [-1, 0, 1].map((a) => (a || b ? raw(z, x + a, y + b).catch(() => null) : raw(z, x, y))))), h = new Float32Array(W * W);
       for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const a = i - PAD, b = j - PAD, ta = a < 0 ? 0 : a >= N ? 2 : 1, tb = b < 0 ? 0 : b >= N ? 2 : 1, q = R[tb * 3 + ta]; h[j * W + i] = q ? q[(b + N) % N * N + (a + N) % N] : R[4][Math.max(0, Math.min(N - 1, b)) * N + Math.max(0, Math.min(N - 1, a))]; }
-      if (lat > 23 && lat < 26.4 && lon > 104 && lon < 112) karst(h, m); const L = await wp; if (L) level(h, L, m);
-      const o = new Float32Array(N * N); for (let j = 0; j < N; j++) o.set(h.subarray((j + PAD) * W + PAD, (j + PAD) * W + PAD + N), j * N); t.h = o;
+      if (lat > 23 && lat < 26.4 && lon > 104 && lon < 112) karst(h, m); const L = await wp; if (L) { peaks(h, L, m); level(h, L, m); }
+      const o = new Float32Array(N * N); for (let j = 0; j < N; j++) o.set(h.subarray((j + PAD) * W + PAD, (j + PAD) * W + PAD + N), j * N); t.nm = relief(h, W, PAD, m); t.h = o;
     }, () => { t.dead = true; setTimeout(() => dem.delete(k), 8000); });
   }
   t.use = tick; return t.h ? t : null;
@@ -57,6 +57,13 @@ function karst(h, m) {
   const R = Math.min(5, Math.max(2, Math.round(150 / m))), lo = avg(slide(h, R, Math.min), R), hi = avg(slide(h, R, Math.max), R);
   for (let o = 0; o < h.length; o++) { const d = hi[o] - lo[o]; if (d < 50) continue; const w = Math.min(1, (d - 50) / 70) * .85, q = Math.min(1, Math.max(0, (h[o] - lo[o]) / d)), t = Math.min(1, Math.max(0, (q - .16) / .36)), n = lo[o] + d * (t * t * (3 - 2 * t) * .5 + q * q * .5); if (h[o] > lo[o] && h[o] < hi[o]) h[o] += (n - h[o]) * w; }
 }
+/* 바늘 같은 봉우리는 위성 레이더 자료에서 뭉개져 낮게 나온다(화산은 150미터쯤). 지도에 적힌 봉우리 높이가 더 높으면 그만큼 뾰족하게 올린다 */
+function peaks(h, L, m) {
+  const done = [], R = Math.min(PAD - 4, Math.max(3, Math.round(260 / m))); for (const f of (L.mountain_peak || []).map((f) => ({ x: Math.round(f.rings[0][0] * N + PAD), y: Math.round(f.rings[0][1] * N + PAD), e: parseFloat(f.p.ele) })).filter((f) => f.e > 100 && f.x >= 0 && f.y >= 0 && f.x < W && f.y < W).sort((a, b) => b.e - a.e)) {
+    if (done.some((d) => Math.hypot(d.x - f.x, d.y - f.y) < R)) continue; let t = -1e9, X = 0, Y = 0; for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { const x = f.x + i, y = f.y + j; if (x < 0 || y < 0 || x >= W || y >= W) continue; const v = h[y * W + x]; if (v > t) { t = v; X = x; Y = y; } }
+    const d = f.e - t; done.push(f); if (d < 6 || d > 260 || d > t * .25) continue; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const x = X + i, y = Y + j, q = Math.hypot(i, j) / R; if (q >= 1 || x < 0 || y < 0 || x >= W || y >= W) continue; const w = (1 - q) ** 2 * (1 + q * .6); h[y * W + x] += d * w; }
+  }
+}
 /* 강과 호수 자리의 땅을 둘레의 가장 낮은 높이로 고른다. 고도 자료와 지도의 강이 조금 어긋나 물이 비탈을 타고 오르는 것을 막는다 */
 export const hook = { water: null };
 function level(h, L, m) {
@@ -66,7 +73,14 @@ function level(h, L, m) {
   if (!any) return; const d = wx.getImageData(0, 0, W, W).data, a = new Float32Array(W * W); for (let i = 0; i < a.length; i++) a[i] = d[i * 4] / 255; const R = Math.min(4, Math.max(2, Math.round(130 / m))), lo = avg(slide(avg(h, 1), R, Math.min), Math.max(1, R >> 1)), k = avg(a, 1);
   for (let o = 0; o < h.length; o++) if (k[o] > 0) h[o] += (lo[o] - h[o]) * Math.min(1, k[o] * 1.25);
 }
-export function sweep() { tick++; if (dem.size > 170) for (const [k, t] of [...dem].sort((a, b) => a[1].use - b[1].use).slice(0, dem.size - 140)) if (t.h && t.use < tick - 3) dem.delete(k); }
+/* 고도 자료의 결을 하나도 버리지 않으려고, 조각마다 비탈의 방향과 골·등성이(둘레보다 낮은지 높은지)를 그림으로 구워 멀리 있는 산의 명암에 쓴다 */
+function relief(h, w, pad, m) {
+  const o = new Uint8Array(N * N * 4), box = (r) => { const a = new Float32Array(w * w), b = new Float32Array(w * w); for (let j = 0; j < w; j++) { let s = 0; for (let i = -r; i <= r; i++) s += h[j * w + clamp(i, 0, w - 1)]; for (let i = 0; i < w; i++) { a[j * w + i] = s; s += h[j * w + Math.min(w - 1, i + r + 1)] - h[j * w + Math.max(0, i - r)]; } } for (let i = 0; i < w; i++) { let s = 0; for (let j = -r; j <= r; j++) s += a[clamp(j, 0, w - 1) * w + i]; for (let j = 0; j < w; j++) { b[j * w + i] = s; s += a[Math.min(w - 1, j + r + 1) * w + i] - a[Math.max(0, j - r) * w + i]; } } const k = (2 * r + 1) ** 2; for (let i = 0; i < b.length; i++) b[i] /= k; return b; };
+  const a = box(2), b = box(9), e = (v) => Math.round(127.5 + 127.5 * Math.sign(v) * Math.sqrt(Math.abs(v)));
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const q = (j + pad) * w + i + pad, l = i + pad > 0 ? 1 : 0, r = i + pad < w - 1 ? 1 : 0, u = j + pad > 0 ? w : 0, d = j + pad < w - 1 ? w : 0, nx = (h[q - l] - h[q + r]) / ((l + r) * m), nz = (h[q - u] - h[q + d]) / ((u + d) / w * m), k = 1 / Math.hypot(nx, 1, nz), p = (j * N + i) * 4; o[p] = e(nx * k); o[p + 1] = e(nz * k); o[p + 2] = clamp(127.5 + (h[q] - a[q]) / m * 420, 0, 255); o[p + 3] = clamp(127.5 + (h[q] - b[q]) / m * 110, 0, 255); }
+  return o;
+}
+export function sweep() { tick++; if (dem.size > 240) for (const [k, t] of [...dem].sort((a, b) => a[1].use - b[1].use).slice(0, dem.size - 200)) if (t.h && t.use < tick - 3) { t.nt?.dispose(); dem.delete(k); }; }
 const px = (z, i, j) => { const t = tile(z, i >> 8, j >> 8); return t ? t.h[(j & 255) * N + (i & 255)] : NaN; };
 const cub = (a, b, c, d, t) => b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 export function hAt(z, u, v) {
@@ -84,11 +98,18 @@ function slopeAt(u, v) { const s = N * 2 ** FZ, X = u * s - .5, Y = v * s - .5, 
 export function fine(u, v) {
   let h = hAt(FZ, u, v); if (h !== h) return h; const s = slopeAt(u, v), x = u * UN, y = v * UN; let k = smooth(.18, 1.1, s), f = 0;
   for (const q of flats) { const d = Math.hypot(u - q.u, v - q.v) * O.S; if (d < q.r * 2) { const w = 1 - smooth(q.r, q.r * 2, d); f = Math.max(f, w); if (q.h === undefined) q.h = hAt(FZ, q.u, q.v); if (q.h === q.h) h = lerp(h, q.h, w); else { q.h = undefined; return NaN; } } }
-  k *= 1 - f; if (k > .01) { const a = 1 - Math.abs(noise(x / 27, y / 27) * 2 - 1), b = 1 - Math.abs(noise(x / 11 + 9, y / 11) * 2 - 1); h += k * ((a - .5) * 13 + (b - .5) * 5 + (noise(x / 4, y / 4) - .5) * 1.6); }
-  return h + (noise(x / 9, y / 9) - .5) * .5 * (1 - f);
+  k *= 1 - f; const g = 1 - f, w1 = noise(x / 90, y / 90), rid = (l, o) => 1 - Math.abs(noise((x * .8 + y * .6) / l + o, (y * .8 - x * .6) / l) * 2 - 1);
+  if (k > .01) {
+    /* 여러 겹의 바위 등: 큰 굴곡 위에 작은 굴곡, 앞 겹의 등성이에서 다음 겹이 더 거칠다 */
+    let a = rid(38, w1 * 2), n = (a - .5) * 13, p = a; for (const [l, m] of [[17, 7], [8, 3.6], [3.7, 1.7], [1.8, .8]]) { a = rid(l, l); n += (a - .5) * m * (.35 + p); p = a; } h += k * n;
+    /* 가파른 곳은 지층을 따라 턱이 지게 */
+    const t = smooth(.62, 1.25, s) * g * (.35 + .5 * smooth(.35, .65, noise(x / 60 + 7, y / 60))); if (t > .01) { const st = 7 + w1 * 6, q = (h + (noise(x / 14, y / 14) - .5) * 5) / st, z = Math.floor(q), r = q - z; h += (z + smooth(.55, .95, r) - q) * st * t; }
+  }
+  /* 평지에도 있는 잔굴곡 */
+  return h + ((noise(x / 21, y / 21) - .5) * .9 + (noise(x / 6, y / 6) - .5) * .4 + (noise(x / 2.2, y / 2.2) - .5) * .14) * g * (.5 + smooth(.01, .12, s));
 }
 /* 가장 가까운 조각과 똑같은 삼각형 위의 높이 */
-export const GZ = 17, SEG = 48;
+export const GZ = 18, SEG = 48;
 export function ground(x, z) {
   const [u, v] = toUV(x, z), n = SEG * 2 ** GZ, X = u * n, Y = v * n, i = Math.floor(X), j = Math.floor(Y), a = X - i, b = Y - j;
   const p = gp(i, j, n), s = gp(i + 1, j + 1, n); return a > b ? (() => { const q = gp(i + 1, j, n); return p + (q - p) * a + (s - q) * b; })() : (() => { const q = gp(i, j + 1, n); return p + (q - p) * b + (s - q) * a; })();

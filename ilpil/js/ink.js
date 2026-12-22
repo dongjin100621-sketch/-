@@ -9,15 +9,18 @@ export function inkTex() {
   const R = rng(7);
   const cun = sheet((g) => { g.lineCap = 'round'; for (let i = 0; i < 620; i++) { const x = R() * N, y = R() * N, l = 26 + R() * 90, t = (R() - .5) * .75, w = .7 + R() * R() * 5, a = .25 + R() * .75, c = (R() - .5) * 18; wrap(x, y, 120, (X, Y) => { for (let k = 0; k < 9; k++) { const q = k / 9, e = (k + 1.25) / 9, W = w * Math.sin(Math.PI * (.12 + q * .88)) + .35; g.strokeStyle = `rgba(255,255,255,${a * (1 - q * .55)})`; g.lineWidth = W; g.beginPath(); g.moveTo(X + t * l * q + c * Math.sin(q * 3), Y + l * q); g.lineTo(X + t * l * e + c * Math.sin(e * 3), Y + l * e); g.stroke(); } }); } });
   const dab = sheet((g) => { for (let i = 0; i < 900; i++) { const x = R() * N, y = R() * N, r = 4 + R() * 10, a = .2 + R() * .6; wrap(x, y, 20, (X, Y) => { g.fillStyle = `rgba(255,255,255,${a})`; g.beginPath(); g.ellipse(X, Y, r * 1.25, r * .62, (R() - .5) * .5, 0, 7); g.fill(); }); } });
-  const cloud = new Float32Array(N * N); { let amp = .5; for (const f of [4, 8, 16, 32, 64]) { const G = Array.from({ length: f * f }, () => R()); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const X = x / N * f, Y = y / N * f, i = X | 0, j = Y | 0, a = X - i, b = Y - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b), q = (p, r) => G[(r % f) * f + p % f]; cloud[y * N + x] += amp * ((q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - v) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * v); } amp *= .5; } }
+  /* 구름결: 격자 자국이 남지 않는 기울기 잡음을 여러 겹. 밝기의 평균과 퍼짐을 맞춰 둔다 */
+  const cloud = new Float32Array(N * N); { let amp = .5; for (const f of [4, 8, 16, 32, 64]) { const G = Array.from({ length: f * f }, () => { const a = R() * 6.2832; return [Math.cos(a), Math.sin(a)]; }); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const X = x / N * f, Y = y / N * f, i = X | 0, j = Y | 0, a = X - i, b = Y - j, u = a * a * a * (a * (a * 6 - 15) + 10), v = b * b * b * (b * (b * 6 - 15) + 10), q = (p, r) => { const g = G[((j + r) % f) * f + (i + p) % f]; return g[0] * (a - p) + g[1] * (b - r); }; cloud[y * N + x] += amp * ((q(0, 0) * (1 - u) + q(1, 0) * u) * (1 - v) + (q(0, 1) * (1 - u) + q(1, 1) * u) * v); } amp *= .55; }
+    let m = 0, s = 0; for (const c of cloud) m += c; m /= N * N; for (const c of cloud) s += (c - m) ** 2; s = Math.sqrt(s / N / N); for (let i = 0; i < N * N; i++) cloud[i] = Math.min(1, Math.max(0, .485 + (cloud[i] - m) / s * .115)); }
   const fib = sheet((g) => { g.fillStyle = '#808080'; g.fillRect(0, 0, N, N); for (let i = 0; i < 2600; i++) { const x = R() * N, y = R() * N, l = 6 + R() * 34, a = R() * Math.PI; g.strokeStyle = R() < .5 ? 'rgba(255,255,255,.12)' : 'rgba(0,0,0,.1)'; g.lineWidth = .5 + R() * .8; wrap(x, y, 40, (X, Y) => { g.beginPath(); g.moveTo(X, Y); g.quadraticCurveTo(X + Math.cos(a) * l * .5 + (R() - .5) * 8, Y + Math.sin(a) * l * .5, X + Math.cos(a) * l, Y + Math.sin(a) * l); g.stroke(); }); } });
-  const d = new Uint8Array(N * N * 4); for (let i = 0; i < N * N; i++) { d[i * 4] = cun[i * 4]; d[i * 4 + 1] = dab[i * 4]; d[i * 4 + 2] = Math.min(255, cloud[i] * 262); d[i * 4 + 3] = fib[i * 4]; }
+  const d = new Uint8Array(N * N * 4); for (let i = 0; i < N * N; i++) { d[i * 4] = cun[i * 4]; d[i * 4 + 1] = dab[i * 4]; d[i * 4 + 2] = Math.min(255, cloud[i] * 255); d[i * 4 + 3] = fib[i * 4]; }
   const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
 /* 함께 쓰는 값 */
 export const U = {
   uInk: { value: null }, uTime: { value: 0 }, uOff: { value: new THREE.Vector2() }, uSun: { value: new THREE.Vector3(.5, .7, .4).normalize() }, uSunC: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() },
   uPaper: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() }, uFog: { value: 1 / 26000 }, uBank: { value: new THREE.Vector3(0, 60, 0) }, uNight: { value: 0 }, uHero: { value: new THREE.Vector3() }, uTer: { value: new THREE.Vector3() },
+  uS0: { value: null }, uS1: { value: null }, uM0: { value: new THREE.Matrix4() }, uM1: { value: new THREE.Matrix4() }, uSh: { value: 0 },
 };
 /* 산수화의 안개: 멀수록 종이로 돌아가고, 골짜기에는 흰 띠가 깔린다. uBank = (골짜기 바닥 높이, 두께, 짙기) */
 export const MIST = `
@@ -31,4 +34,12 @@ vec3 mist(vec3 c, vec3 p, float d) {
   float g = dot(c, vec3(.3, .55, .15)); c = mix(c, uHaze * (.35 + .9 * g), ss(1500., 30000., d) * .8);
   return mix(c, uPaper, clamp(1. - (1. - far) * (1. - bank), 0., 1.));
 }`;
-export const shared = (o) => ({ uInk: U.uInk, uTime: U.uTime, uOff: U.uOff, uSun: U.uSun, uSunC: U.uSunC, uAmb: U.uAmb, uPaper: U.uPaper, uHaze: U.uHaze, uFog: U.uFog, uBank: U.uBank, uNight: U.uNight, uHero: U.uHero, uTer: U.uTer, ...o });
+/* 해 그림자: 가까운 곳(나무·집까지)과 먼 산, 두 장의 그림자 지도에서 찾는다 */
+export const SHADE = `
+uniform sampler2D uS0, uS1; uniform mat4 uM0, uM1; uniform float uSh;
+float tapS(sampler2D t, vec3 q, float r) { vec2 x = q.xy * 2048. / r - .5, f = fract(x), b = (floor(x) + .5) * r / 2048.; float e = r / 2048.; f = f * f * (3. - 2. * f); return mix(mix(step(q.z, texture2D(t, b).r), step(q.z, texture2D(t, b + vec2(e, 0.)).r), f.x), mix(step(q.z, texture2D(t, b + vec2(0., e)).r), step(q.z, texture2D(t, b + e).r), f.x), f.y); }
+float shade(vec3 p, vec3 n) {
+  if (uSh < .5) return 1.; vec3 a = (uM0 * vec4(p + n * .55, 1.)).xyz, b = (uM1 * vec4(p + n * 22., 1.)).xyz; a.z -= .00012; b.z -= .00035; vec2 ea = abs(a.xy - .5), eb = abs(b.xy - .5); float wa = 1. - smoothstep(.42, .49, max(ea.x, ea.y)), wb = 1. - smoothstep(.42, .49, max(eb.x, eb.y));
+  float s = wb > 0. ? mix(1., tapS(uS1, b, 1.5), wb) : 1.; if (wa > 0.) s = min(mix(1., tapS(uS0, a, 1.6), wa), mix(s, 1., wa * .75)); return s;
+}`;
+export const shared = (o) => ({ uInk: U.uInk, uTime: U.uTime, uOff: U.uOff, uSun: U.uSun, uSunC: U.uSunC, uAmb: U.uAmb, uPaper: U.uPaper, uHaze: U.uHaze, uFog: U.uFog, uBank: U.uBank, uNight: U.uNight, uHero: U.uHero, uTer: U.uTer, uS0: U.uS0, uS1: U.uS1, uM0: U.uM0, uM1: U.uM1, uSh: U.uSh, ...o });

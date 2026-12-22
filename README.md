@@ -65,15 +65,19 @@
 
 실제 자료와 지어낸 것:
 
-- 땅의 높이는 약 30미터 간격의 자료입니다. 그보다 작은 바위나 벼랑은 원래 자료에 없습니다.
+- 땅의 높이는 약 30미터 간격의 자료입니다. 그보다 작은 골, 바위 층, 바위, 풀과 이삭은 지어낸 것입니다. 뾰족한 봉우리는 이 자료에서 낮게 나와서, 지도에 봉우리 높이가 적힌 곳은 그 높이까지 올렸습니다.
+- 땅의 색과 숲, 밭, 맨땅의 구분은 2020년 위성 사진(한 점이 약 10미터)에서 옵니다. 붓 그림에 맞게 색을 고쳤습니다.
+- 지도에 건물이 없는 마을은 위성 사진의 밝기를 보고 길가에 짐작해서 세웠습니다. 실제와 다를 수 있습니다.
 - 강, 호수, 길, 다리, 숲, 건물 자리, 땅 이름은 OpenStreetMap에서 옵니다. 건물 모양과 나무 한 그루 한 그루의 자리는 지어낸 것입니다.
 - 남쪽 석회암 지대(북위 23~26.4도, 동경 104~112도)는 봉우리의 바닥과 꼭대기 높이를 둔 채 비탈만 가파르게 고쳤습니다. 강과 호수 자리의 땅은 둘레의 가장 낮은 높이로 골랐습니다.
-- 장자제의 돌기둥, 석림의 돌, 장성이 지나는 자리, 계단논의 줄무늬, 명승의 건물 모양은 지어낸 것입니다.
+- 러산 대불의 생김새와 둘레 벼랑, 장자제의 돌기둥, 석림의 돌, 장성이 지나는 자리, 계단논의 줄무늬, 명승의 건물 모양은 지어낸 것입니다.
 - 나라 사이의 경계선은 그리지 않았습니다.
 
-명승은 `ilpil/js/places.js`, 땅은 `geo.js`와 `terrain.js`, 붓은 `stroke.js`에 있습니다. 글을 고친 뒤에는 `python3 tools/murim_font.py <글꼴 폴더> ilpil`로 글꼴을 다시 줄이세요. 아이콘은 `tools/ilpil_appicon.py`로 만듭니다.
+명승은 `ilpil/js/places.js`, 땅은 `geo.js`와 `terrain.js`, 위성 사진은 `sat.js`, 불상과 벼랑은 `sculpt.js`, 붓은 `stroke.js`에 있습니다. 글을 고친 뒤에는 `python3 tools/murim_font.py <글꼴 폴더> ilpil`로 글꼴을 다시 줄이세요. 아이콘은 `tools/ilpil_appicon.py`로 만듭니다.
 
-출처: 지형 [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen, AWS). 지도 © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [OpenMapTiles](https://openmaptiles.org/), [OpenFreeMap](https://openfreemap.org/).
+출처: 지형 [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen, AWS). 지도 © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, [OpenMapTiles](https://openmaptiles.org/), [OpenFreeMap](https://openfreemap.org/). 위성 사진 [EOxCloudless](https://cloudless.eox.at) by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2020), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+이 위성 사진은 비상업적으로만 쓸 수 있습니다. 게임으로 돈을 벌려면 `sat.js`의 사진을 다른 것으로 바꾸거나 EOX의 허락을 받아야 합니다.
 
 ## 묵검행 (`murim/`)
 
