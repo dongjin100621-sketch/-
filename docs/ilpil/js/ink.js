@@ -21,7 +21,24 @@ export const U = {
   uInk: { value: null }, uTime: { value: 0 }, uOff: { value: new THREE.Vector2() }, uSun: { value: new THREE.Vector3(.5, .7, .4).normalize() }, uSunC: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() },
   uPaper: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uFog: { value: 1 / 26000 }, uBank: { value: new THREE.Vector3(0, 60, 0) }, uNight: { value: 0 }, uHero: { value: new THREE.Vector3() }, uTer: { value: new THREE.Vector3() }, uTR: { value: new THREE.Vector2(300, 570) },
   uS0: { value: null }, uS1: { value: null }, uM0: { value: new THREE.Matrix4() }, uM1: { value: new THREE.Matrix4() }, uSh: { value: 0 }, uBake: { value: 0 }, uGd: { value: null }, uGdB: { value: new THREE.Vector4() },
+  uTop: { value: new THREE.Color() }, uCa: { value: null }, uCb: { value: null }, uCm: { value: 0 }, uRim: { value: 0 }, uWN: { value: null },
 };
+/* 물의 손잡이. 놀이를 켠 채 개발자 도구에서 __G.water.uWave.value.y = .5 처럼 바꾸면 바로 보인다 */
+export const WATER = {
+  uShal: { value: new THREE.Color().setRGB(.38, .64, .56) },   // 얕은 물빛: 옥색
+  uDeep: { value: new THREE.Color().setRGB(.075, .215, .265) },  // 깊은 물빛: 짙은 청록~남색
+  uAbs: { value: new THREE.Vector3(.62, .27, .33) },           // 1m마다 물이 삼키는 빛(빨강, 초록, 파랑). 작을수록 맑아 바닥이 깊이까지 보인다
+  uBed: { value: new THREE.Vector2(7, 9) },                 // 강바닥: x 가장 깊은 데(m), y 물가에서 이만큼(m) 나가면 그 3분의 2까지 깊어진다
+  uWave: { value: new THREE.Vector3(.075, 1, 1) },             // 잔물결: x 세기(0이면 거울), y 흐르는 빠르기, z 무늬 크기
+  uRefl: { value: new THREE.Vector3(.86, 5, 1) },              // 반사: x 가장 셀 때, y 프레넬 지수(클수록 눕혀 볼 때만 비친다), z 햇빛 반짝임의 밝기
+  uFoam: { value: new THREE.Vector3(.80, .06, .42) },          // 거품: x 짙기(0이면 끔), y~z 거품이 이는 물 깊이(m)
+};
+/* 잔물결의 기울기(RG)와 높이(B). 이어 붙는 물결 마흔 겹을 켤 때 한 번 굽는다 */
+export function waveTex() {
+  const n = 256, R = rng(23), W = Array.from({ length: 40 }, () => { const f = 2 + R() * R() * 22, t = R() * Math.PI * 2, i = Math.round(Math.cos(t) * f), j = Math.round(Math.sin(t) * f); return [i, j, R() * 6.283, 1 / (3 + Math.hypot(i, j))]; }), sn = Float32Array.from({ length: n }, (_, i) => Math.sin(i / n * Math.PI * 2)), d = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { let a = 0, b = 0, h = 0; for (const [i, j, p, k] of W) { const t = ((i * x + j * y + Math.round(p / 6.283 * n)) % n + n) % n, c = sn[(t + n / 4) % n]; a += c * i * k; b += c * j * k; h += sn[t] * k; } const o = (y * n + x) * 4, q = (v) => Math.max(0, Math.min(255, 127.5 + v)); d[o] = q(a * 20); d[o + 1] = q(b * 20); d[o + 2] = q(h * 90); d[o + 3] = 255; }
+  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = AN.ink; t.needsUpdate = true; return t;
+}
 /* 비스듬히 누운 먼 땅의 그림이 뭉개지지 않게 하는 이방성 필터의 세기. view.js가 기기에 맞춰 정한다 */
 export const AN = { ink: 4, map: 8 };
 /* 먼 산을 하늘빛으로 돌려보내는 공기(거리의 제곱으로 짙어진다). 골짜기에 고이는 안개는 sky.js가 따로 쌓는다. uBank = (골짜기 바닥 높이, 두께, 짙기) */

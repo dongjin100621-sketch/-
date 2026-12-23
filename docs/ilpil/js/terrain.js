@@ -3,10 +3,35 @@ import * as THREE from './three.module.min.js';
 import { O, C, hAt, fine, tile, FZ, GZ, SEG, toXZ, climate, uLon, vLat, sweep } from './geo.js';
 import { vtile, vsweep } from './mvt.js';
 import { satFor, satTex, ssweep, touch } from './sat.js';
-import { shared, AN, MIST, SHADE, ROCK, TURF } from './ink.js';
+import { shared, U, WATER, AN, MIST, SHADE, ROCK, TURF } from './ink.js';
 import { clamp } from './util.js';
 const VS = `attribute vec3 aN; attribute vec3 aB; uniform vec4 uM, uSt, uNt; uniform float uBake; varying vec3 vP, vN, vB; varying vec2 vM, vS, vNm; varying float vD, vH; flat varying float vF;
 void main() { vec4 w = modelMatrix * vec4(position, 1.); vH = position.y; vP = w.xyz; vN = aN; vB = aB; vM = uM.xy + position.xz * uM.z; vS = uSt.xy + position.xz * uSt.z; vNm = uNt.xy + position.xz * uNt.z; vF = fract(sin(dot(position.xz, vec2(127.1, 311.7))) * 43758.5); vD = uBake > .5 ? 14. : distance(w.xyz, cameraPosition); vec2 q = w.xz - cameraPosition.xz; w.y -= dot(q, q) / 12742000.; gl_Position = projectionMatrix * viewMatrix * w; }`;
+/* 물: 수면은 땅을 고르게 편 자리에 칠하고(물결로 꼭짓점을 움직이지 않는다), 깊이는 물가까지의 거리에서 얻는다.
+   고도 자료에는 강바닥이 아니라 수면의 높이가 적혀 있어, 깊이 그림이나 높이의 차로는 물의 깊이를 알 수 없다 */
+const SEA = `
+uniform sampler2D uWN, uCa, uCb; uniform float uCm, uRim; uniform vec3 uTop, uShal, uDeep, uAbs, uWave, uRefl, uFoam; uniform vec2 uBed;
+/* 물에 비친 하늘: 하늘빛, 구름 두루마리, 둘레 산의 어두운 그림자 */
+vec3 skyIn(vec3 d) { float h = max(d.y, .0), sp = max(dot(d, uSun), 0.), day = 1. - uNight; vec3 c = mix(air(d), uTop, 1. - pow(1. - ss(0., .75, h), 2.4)); float az = atan(d.z, d.x) / 6.28318; az = az < 0. ? az + 1. : az; vec2 k = vec2(az, sqrt(asin(clamp(h, 0., 1.)) / 1.5708)); vec4 t = mix(textureLod(uCa, k, 0.), textureLod(uCb, k, 0.), uCm);
+  if (t.a > .01) { vec3 z = t.rgb / t.a; c = mix(c, mix(uTop * .62, uPaper * .86, z.g * .75 + .1) + uGlow * z.r * mix(.72, .08, uNight), t.a * clamp(z.b * 1.12, 0., 1.) * ss(0., .04, h)); }
+  float rim = uRim * (.55 + 1.1 * textureLod(uInk, vec2(az * 3., .37), 1.).b); return mix(c, mix(uHaze, uAmb * vec3(.62, .80, .70), .6) * mix(.52, .78, ss(0., rim, h)), ss(rim, rim * .72, h) * .80 * step(.001, uRim)); }
+/* 두 방향으로 흐르는 잔물결. 멀어지면 무늬를 키워 화면에서 늘 비슷한 굵기로 보인다 */
+vec3 ripple(vec2 g, float d) { float l = log2(clamp(d * .055, 1., 256.)), f = fract(l), s = 7. * uWave.z * exp2(floor(l)), t = uTime * uWave.y; vec3 r = vec3(0.); for (int i = 0; i < 2; i++) { float k = (i == 0 ? 1. - f : f), v = t / sqrt(s) * .10; r += k * (texture2D(uWN, g / s + vec2(v, v * .36)).rgb + texture2D(uWN, mat2(.80, .60, -.60, .80) * g / (s * 1.73) - vec2(v * .42, v * .78)).rgb - 1.); s *= 2.; } return r; }
+/* c 물이 없을 때의 땅, dw 물가까지의 거리(m), li 받는 빛, sd 해가 드는 정도 */
+vec3 water(vec3 c, vec2 g, vec3 p, float d, float dw, float sd, float silt, float ice) {
+  vec3 v = normalize(cameraPosition - p); v.y = max(v.y, .012); vec3 r = ripple(g, d); vec3 n = normalize(vec3(r.x, 1. / max(uWave.x * mix(1., .55, ss(200., 3000., d)) * (1. - ice) * 2., .001), r.y));
+  float big = (texture2D(uInk, g / 210.).b - .485) * mix(1., .22, ss(120., 700., d)), dep = uBed.x * (1. - exp(-max(dw, 0.) / uBed.y)) * (1. + big * 1.6); vec3 li = uAmb + uSunC * .9 * mix(.35, 1., sd);
+  /* 꺾여 들어간 눈길이 바닥에 닿는 자리. 깊은 물일수록 빛을 많이 삼켜 바닥이 사라진다 */
+  float ct = sqrt(1. - (1. - v.y * v.y) / 1.777), path = dep / ct; vec3 tr = exp(-path * uAbs * (1. + silt * 5.)); vec2 b = g - normalize(v.xz + 1e-4) * dep * sqrt(1. - ct * ct) / ct + r.xy * dep * .10;
+  vec3 bed = mix(vec3(.46, .44, .34), vec3(.78, .74, .60), .5); if (d < 220. && tr.g > .03) { float k = ss(90., 14., d), s1 = texture2D(uInk, b / 2.7).g, s2 = texture2D(uInk, b.yx / 7.3).b; bed = mix(bed, mix(vec3(.43, .43, .36), vec3(.80, .77, .64), ss(.0, .85, s1 * .55 + (s2 - .3) * .9)), k * ss(3.2, .3, dep));
+    /* 바닥에 어른거리는 빛그물 */ if (d < 70.) { float q = min(abs(texture2D(uWN, b / 3.1 + uTime * uWave.y * .021).b - .5), abs(texture2D(uWN, b.yx / 4.3 - uTime * uWave.y * .017).b - .5)); bed *= 1. + ss(.05, 0., q) * .55 * sd * ss(70., 25., d) * ss(.05, .5, dep) * (1. - uNight); } }
+  vec3 sh = mix(uShal, vec3(.62, .52, .36), silt), dp = mix(uDeep, vec3(.34, .27, .17), silt), body = mix(sh, dp, 1. - exp(-dep * .40)); vec3 u = mix(body, mix(c / max(li, .2), bed, ss(.0, .25, dep)), tr) * li;
+  /* 프레넬: 내려다보면 비치지 않고, 눕혀 볼수록 하늘이 비친다. 햇빛은 작고 또렷하게 */
+  float f = .02 + .98 * pow(1. - clamp(dot(n, v), 0., 1.), uRefl.y); vec3 R = reflect(-v, n); R.y = abs(R.y); float sp = max(dot(R, uSun), 0.); vec3 o = mix(u, skyIn(normalize(R)), min(f, 1.) * uRefl.x);
+  o += uGlow * (pow(sp, 2600.) * 9. + pow(sp, 220.) * .16) * uRefl.z * sd * mix(1., .16, uNight) * (1. - ice * .7);
+  /* 물가의 얇은 거품: 얕은 데에만, 흩어지며 */
+  if (d < 260. && dep < uFoam.z * 1.8) { float a = texture2D(uInk, g / 6.1 + uTime * uWave.y * vec2(.010, .006)).b, e = texture2D(uInk, g.yx / 1.7 - uTime * uWave.y * vec2(.013, .019)).b, q = dep + (a - .485) * .42; o = mix(o, vec3(.97, .985, .98) * li, uFoam.x * ss(0., uFoam.y, q) * ss(uFoam.z, uFoam.z * .35, q) * ss(.47, .60, e * .65 + a * .35) * ss(260., 90., d) * (1. - ice)); }
+  return mix(o, vec3(.86, .92, .95) * li * (.9 + big * .5), ice); }`;
 const FS = `precision highp float; uniform sampler2D uMask, uSat, uNm; uniform float uHas, uHasS, uHasN, uBake; uniform vec3 uHero, uTer; uniform vec2 uTR; uniform sampler2D uGd; uniform vec4 uGdB; varying vec3 vP, vN, vB; varying vec2 vM, vS, vNm; varying float vD, vH; flat varying float vF;
 ${MIST}
 ${SHADE}
@@ -15,18 +40,24 @@ float cun(vec3 n, float p) { vec2 a = abs(n.xz); a = pow(a, vec2(3.)); a /= a.x 
 /* 붙어 있는 두 크기의 결을 거리에 따라 이어 붙인다: 가까이 가도 멀어져도 화면에서 늘 비슷한 촘촘함 */
 vec3 grain(vec2 g, float lv) { float k = floor(lv); return mix(texture2D(uInk, g / exp2(k)).rgb, texture2D(uInk, g / exp2(k + 1.)).rgb, lv - k); }
 ${TURF}
+${SEA}
+/* 흙탕물의 정도: 황허처럼 실제로 누런 강은 위성사진의 빛깔에서 알아본다 */
+float siltAt() { if (uHasS < .5) return 0.; vec3 k = texture2D(uSat, vS, 2.).rgb; return ss(.10, .34, (k.r - k.b) / max(k.g, .06)) * .85; }
 void main() {
   vec2 g = vP.xz + uOff; float lvl = log2(clamp(vD * .30, 1.6, 16384.)), near = 1. - ss(60., 420., vD);
   vec3 n0 = normalize(vN); float ridge = 0., hollow = 0.;
   if (uHasN > .5) { vec4 t = texture2D(uNm, vNm); vec2 q = (t.rg - .498) * 2.008; q *= abs(q); n0 = normalize(vec3(q.x, sqrt(max(.02, 1. - dot(q, q))), q.y)); ridge = (t.b - .498) * 2.; hollow = (t.a - .498) * 2.; }
   float s0 = 1. - n0.y;
+  vec4 m4 = uHas > .5 ? texture2D(uMask, vM) : vec4(0.); vec3 m = m4.rgb; float dw = m4.a * 48. - 12., T = vB.y - vH * .0065, nea = texture2D(uInk, g / 16.).b;
+  /* 물 한가운데: 땅의 빛깔을 하나도 셈하지 않고 물만 칠한다 */
+  if (uBake < .5 && m.r > .985 && m.b < .3 && dw > 5. && s0 < .09) { float sd = shade(vP, n0), sh = ss(.7, .1, length(vP.xz - uHero.xz)) * ss(9., 0., abs(vP.y - uHero.y)) * .45; gl_FragColor = vec4(mist(water(vec3(.4), g, vP, vD, dw + (nea - .5) * .6 * near, sd, siltAt(), ss(-6., -14., T)) * (1. - sh), vP, vD), .25); return; }
   /* 각진 면: 가까운 비탈은 삼각형 하나하나가 도끼로 찍은 바위 면처럼 보인다 */
   vec3 fn = normalize(cross(dFdx(vP), dFdy(vP))); fn *= sign(fn.y + 1e-5); float face = ss(900., 120., vD) * ss(.015, .12, s0); vec3 n = normalize(mix(n0, fn, face * .75));
   /* 더 잔 굴곡은 결 그림에서 */
   vec3 gr = grain(g, lvl + 2.), gf = grain(g.yx * vec2(1., -1.) + 31., lvl); float e = exp2(floor(lvl)) * .012; float b0 = grain(g, lvl + 1.6).b; vec2 db = vec2(grain(g + vec2(e, 0.), lvl + 1.6).b, grain(g + vec2(0., e), lvl + 1.6).b) - b0;
   n = normalize(n - vec3(db.x, 0., db.y) * (2.2 + 9. * ss(.02, .3, s0)));
-  float s = 1. - n.y, wet = vB.x, red = vB.z, T = vB.y - vH * .0065; vec3 m = uHas > .5 ? texture2D(uMask, vM).rgb : vec3(0.);
-  float big = texture2D(uInk, g / 1024.).b, mid = texture2D(uInk, g / 128.).b, nea = texture2D(uInk, g / 16.).b;
+  float s = 1. - n.y, wet = vB.x, red = vB.z;
+  float big = texture2D(uInk, g / 1024.).b, mid = texture2D(uInk, g / 128.).b;
   /* 땅의 빛깔은 위성사진에서 얻어 물감으로 옮긴다: 어두운 데를 종이 쪽으로 밝히고, 푸른 데는 석록으로 */
   vec3 c; float green, bare, snow, dark; float rough = 0.;
   if (uHasS > .5) {
@@ -98,14 +129,13 @@ void main() {
   /* 길: 큰길은 다져진 밝은 흙, 농로와 오솔길은 둘레 땅빛에 물든 흙길이다. 가장자리는 풀에 먹히고, 멀어지면 가는 길부터 땅에 스며 흰 실처럼 남지 않는다 */
   float wide = ss(.90, .98, m.b), wn = (nea - .485) * .5 + (mid - .485) * .5, rd2 = ss(.54, .70, m.b + wn * .18 * (1. - wide)); vec3 rs = mix(vec3(.56, .47, .35), vec3(.70, .60, .45), nea), rw2 = mix(vec3(.70, .63, .50), vec3(.82, .75, .61), nea); vec3 rc = mix(mix(c, rs * mix(.50, 1.12, lit), .80), rw2 * mix(.52, 1., lit), wide);
   c = mix(c, rc, rd2 * mix(mix(.80, .58, ss(150., 900., vD)) * ss(3400., 1100., vD) * (1. - .45 * ss(.50, .60, mid) * ss(120., 400., vD)), mix(.85, .50, ss(300., 2000., vD)) * ss(6000., 2000., vD), wide)); if (rd2 > .01 && vD < 60.) { float a = texture2D(uInk, g / 1.7).g, b = texture2D(uInk, g / 2.3).b; c *= 1. + rd2 * ss(60., 12., vD) * ((ss(.50, .72, a) - .35) * .22 + (b - .485) * .9); }
-  /* 물: 종이에 옅은 쪽물, 가는 물결, 물가의 먹선. 얕은 물가로 갈수록 바닥이 비친다 */
-  float bk = mix(.08, .02, near); float w = ss(.5 - bk, .5 + bk, m.r + (nea - .5) * .12 * near); if (m.r > .02) {
-    float dist2 = max(vD, 8.), wp = exp2(floor(log2(clamp(dist2 * .16, 3., 2048.)))); vec2 q = g / wp; float wl = sin((q.y + texture2D(uInk, q * .06 + uTime * .003).b * 5. + uTime * .05) * 6.283) ; wl = ss(.93, 1., wl) * ss(.42, .6, texture2D(uInk, q * vec2(.05, .3) + vec2(uTime * .004, 0.)).b);
-    vec3 v = normalize(cameraPosition - vP); float fr = pow(1. - clamp(v.y, 0., 1.), 3.); vec3 wb = uHasS > .5 ? clamp(texture2D(uSat, vS, 1.).rgb * .55 + vec3(.24, .40, .43), 0., .8) : vec3(.40, .66, .69); vec3 wc = mix(wb, uPaper, .10 + fr * .62); wc = mix(wc, vec3(.23, .34, .40), wl * .42); wc = mix(wc, vec3(.93, .95, .96), ss(-6., -14., T) * .8) * mix(.82, 1., sd);
-    wc = mix(wc, c, ss(.95, .5, m.r) * .35 * near); w *= 1. - rd2; c = mix(c, wc, w); c = mix(c, vec3(.16, .18, .20), (1. - rd2) * ss(mix(.12, .38, near), .5, m.r) * (1. - ss(.5, mix(.8, .56, near), m.r)) * .5 * ss(3000., 300., vD)); }
+  /* 물가: 젖은 모래와 돌은 한 뼘 짙다. 넓은 물이 벼랑에 걸리면(지도와 고도 자료가 어긋난 자리) 물 대신 바위를 드러낸다 */
+  float bk = mix(.08, .02, near), wob = (nea - .5) * .12 * near, w = ss(.5 - bk, .5 + bk, m.r + wob) * (1. - rd2) * mix(1., ss(.20, .09, s0), ss(2., 6., dw)); dw += wob * 5.;
+  c *= 1. - .34 * ss(-2.2, -.1, dw) * (1. - w) * (1. - rd2) * ss(.02, .2, m.r + ss(-3., 0., dw)) * near;
   c = mix(c, c * vec3(.46, .45, .52), gao);
-  c *= uAmb + uSunC * mix(.35 + .65 * lit, .9, w);
+  c *= uAmb + uSunC * (.35 + .65 * lit);
   float sh = ss(.7, .1, length(vP.xz - uHero.xz)) * ss(9., 0., abs(vP.y - uHero.y)) * .45; c *= 1. - sh;
+  if (w > .01) { c = mix(c, water(c, g, vP, vD, max(dw, ss(.5, 1., m.r) * 1.2), sd, siltAt(), ss(-6., -14., T)), w); }
   gl_FragColor = vec4(mist(c, vP, vD), mix(1., .25, max(w, ss(6000., 30000., vD) * .5)));
 }`;
 const DV = `void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`, DF = `void main() { gl_FragColor = vec4(1.); }`;
@@ -131,7 +161,7 @@ export class Terrain {
     }
     let o = w * w * 3; for (const f2 of [(i) => i, (i) => n * w + i, (i) => i * w, (i) => i * w + n]) for (let i = 0; i < w; i++) { const p = f2(i) * 3; for (let k = 0; k < 3; k++) { P[o + k] = P[p + k]; Nn[o + k] = Nn[p + k]; B[o + k] = B[p + k]; } P[o + 1] -= sk; o += 3; }
     const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(P, 3)); G.setAttribute('aN', new THREE.BufferAttribute(Nn, 3)); G.setAttribute('aB', new THREE.BufferAttribute(B, 3)); G.setIndex(index(n)); G.boundingSphere = new THREE.Sphere(new THREE.Vector3(.5, (lo + hi) / 2, .5), 1);
-    const mz = vz(z), d = z - mz, k = 1 / 2 ** d, mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: shared({ uMask: { value: blank }, uHas: { value: 0 }, uM: { value: new THREE.Vector4((x % 2 ** d) * k, (y % 2 ** d) * k, k, 0) }, uSat: { value: blank }, uHasS: { value: 0 }, uSt: { value: new THREE.Vector4() }, uNm: { value: blank }, uHasN: { value: 0 }, uNt: { value: new THREE.Vector4() } }) });
+    const mz = vz(z), d = z - mz, k = 1 / 2 ** d, mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: shared({ uMask: { value: blank }, uHas: { value: 0 }, uM: { value: new THREE.Vector4((x % 2 ** d) * k, (y % 2 ** d) * k, k, 0) }, uSat: { value: blank }, uHasS: { value: 0 }, uSt: { value: new THREE.Vector4() }, uNm: { value: blank }, uHasN: { value: 0 }, uNt: { value: new THREE.Vector4() }, uTop: U.uTop, uCa: U.uCa, uCb: U.uCb, uCm: U.uCm, uRim: U.uRim, uWN: U.uWN, ...WATER }) });
     const me = new THREE.Mesh(G, mat); me.frustumCulled = false; me.visible = false; this.g.add(me); return { me, z, x, y, lo: lo - sk, hi, mv: [mz, x >> d, y >> d], tex: false, seen: this.t };
   }
   place(c) { const s = 1 / 2 ** c.z, [x, z] = toXZ(c.x * s, c.y * s), l = O.S * s; c.me.position.set(x, 0, z); c.me.scale.set(l, 1, l); c.bx = x; c.bz = z; c.l = l; }
@@ -139,7 +169,7 @@ export class Terrain {
   mask(c) {
     const u = c.me.material.uniforms; if (!c.sat) { const q = satFor(c.z, c.x, c.y); if (q) { u.uSat.value = satTex(q.t); u.uHasS.value = 1; u.uSt.value.set(...q.o, 0); c.sat = q.last; c.st = q.t; } } else touch(c.st);
     if (!c.nm && c.z < 15) { const z = Math.min(FZ, c.z - 1), d = c.z - z, t = tile(z, c.x >> d, c.y >> d, z - 1.2); if (t?.nm) { if (!t.nt) { t.nt = new THREE.DataTexture(t.nm, 256, 256, THREE.RGBAFormat); t.nt.minFilter = THREE.LinearMipmapLinearFilter; t.nt.magFilter = THREE.LinearFilter; t.nt.generateMipmaps = true; t.nt.anisotropy = AN.map; t.nt.needsUpdate = true; } const k = 1 / 2 ** d; u.uNm.value = t.nt; u.uNt.value.set((c.x % 2 ** d) * k, (c.y % 2 ** d) * k, k, 0); u.uHasN.value = 1; c.nm = [z, c.x >> d, c.y >> d]; } } else if (c.nm) tile(...c.nm);
-    if (c.tex) return; const t = vtile(...c.mv, O.S); if (!t) return; if (!t.tex) { t.tex = new THREE.CanvasTexture(t.cv); t.tex.flipY = false; t.tex.colorSpace = THREE.NoColorSpace; t.tex.anisotropy = AN.map; } c.me.material.uniforms.uMask.value = t.tex; c.me.material.uniforms.uHas.value = 1; c.tex = true; }
+    if (c.tex) return; const t = vtile(...c.mv, O.S); if (!t) return; if (!t.tex) { t.tex = new THREE.DataTexture(t.d, t.n, t.n, THREE.RGBAFormat); t.tex.minFilter = THREE.LinearMipmapLinearFilter; t.tex.magFilter = THREE.LinearFilter; t.tex.generateMipmaps = true; t.tex.needsUpdate = true; t.tex.anisotropy = AN.map; } c.me.material.uniforms.uMask.value = t.tex; c.me.material.uniforms.uHas.value = 1; c.tex = true; }
   /* 볼 조각을 고른다. 네 아이가 모두 준비돼야 나뉜다 */
   update(p, budget = 5) {
     this.t++; const want = [], show = new Set(), D = (z, x, y) => { const s = 1 / 2 ** z, [a, b] = toXZ(x * s, y * s), l = O.S * s, dx = Math.max(a - p.x, 0, p.x - a - l), dz = Math.max(b - p.z, 0, p.z - b - l), c = this.m.get(this.key(z, x, y)), dy = c ? Math.max(0, p.y - c.hi) : 0; return Math.hypot(dx, dz, dy); };
