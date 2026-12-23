@@ -1,5 +1,6 @@
-/* 지도 조각(MVT)에서 물·숲·길·마을을 읽어, 땅에 칠할 가림 그림을 만든다. R 물, G 숲(가득)과 풀(절반), B 큰길(가득), 농로와 오솔길(.86), 논밭(절반) */
+/* 지도 조각(MVT)에서 물·숲·길·마을을 읽어, 땅에 칠할 가림 그림을 만든다. R 물, G 숲(가득)과 풀(절반), B 큰길(가득), 농로와 오솔길(.86), 논밭(절반), A 물가까지의 거리(뭍 -12m ~ 물 36m) */
 import { job, get, hook } from './geo.js';
+import { clamp } from './util.js';
 const dec = new TextDecoder();
 class Pb {
   constructor(b) { this.b = b; this.i = 0; this.e = b.length; }
@@ -36,19 +37,31 @@ const path = (g, f, n) => { for (const r of f.rings) { for (let i = 0; i < r.len
 const RW = { motorway: 14, trunk: 11, primary: 9, secondary: 7, tertiary: 6, minor: 5, service: 4, track: 4, path: 3 };
 /* m: 조각 한 변의 실제 길이(미터) */
 export function paintMask(L, z, n, m) {
-  const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d', { willReadFrequently: true }), k = n / m; g.fillStyle = '#000'; g.fillRect(0, 0, n, n); g.lineCap = g.lineJoin = 'round'; g.globalCompositeOperation = 'lighten';
+  const q = 8, w = n + q * 2, c = cv.width === w ? cv : Object.assign(cv, { width: w, height: w }), g = c.getContext('2d', { willReadFrequently: true }), k = n / m; g.setTransform(1, 0, 0, 1, q, q); g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000'; g.fillRect(-q, -q, w, w); g.lineCap = g.lineJoin = 'round'; g.globalCompositeOperation = 'lighten';
   const fill = (f, s) => { g.fillStyle = s; g.beginPath(); path(g, f, n); g.fill('evenodd'); };
   for (const f of L.landcover || []) { const q = f.p.class; if (f.type === 3) { if (q === 'wood') fill(f, '#00ff00'); else if (q === 'grass' || q === 'wetland') fill(f, '#007000'); else if (q === 'farmland') fill(f, '#000070'); } }
   g.globalCompositeOperation = 'source-over'; for (const f of L.water || []) if (f.type === 3 && f.p.brunnel !== 'tunnel') fill(f, '#ff0000');
   g.globalCompositeOperation = 'lighten';
   for (const f of L.waterway || []) { if (f.p.brunnel === 'tunnel') continue; const w = f.p.class === 'river' ? 26 : f.p.class === 'canal' ? 12 : 3.5; if (z < 12 && f.p.class !== 'river') continue; g.strokeStyle = z < 10 ? '#900000' : '#ff0000'; g.lineWidth = Math.max(z >= 14 ? 1 : .9, w * k); g.beginPath(); path(g, f, n); g.stroke(); }
+  /* 다리가 물을 지우기 전에 물가를 잰다. 이웃 조각의 물가도 보이게 여덟 칸 넓게 그린다 */
+  const far = (L.water || []).length || (L.waterway || []).length ? shore(g.getImageData(0, 0, w, w).data, w, m / n) : null;
   if (z >= 12) for (const pass of [0, 1]) for (const f of L.transportation || []) { const w = RW[f.p.class]; if (!w || f.type !== 2 || f.p.brunnel === 'tunnel') continue; const br = f.p.brunnel === 'bridge'; if (br !== !!pass) continue; if (z < 14 && w < 6) continue; g.globalCompositeOperation = br ? 'source-over' : 'lighten'; g.strokeStyle = w < 6 && !br ? '#0000dc' : '#0000ff'; g.lineWidth = Math.max(z >= 14 ? 1.2 : .8, (w + (br ? 3 : 0)) * k); g.beginPath(); path(g, f, n); g.stroke(); }
-  g.globalCompositeOperation = 'source-over'; return c;
+  const d = g.getImageData(q, q, n, n).data; for (let j = 0, o = 3; j < n; j++) for (let i = 0; i < n; i++, o += 4) d[o] = far ? clamp((far[(j + q) * w + i + q] + 12) / 48 * 255, 0, 255) : 0;
+  return new Uint8Array(d.buffer);
+}
+const cv = document.createElement('canvas');
+/* 물가까지의 거리(m, 물 쪽이 +). 가장자리의 번진 농도로 칸보다 잘게 재고, 두 번 훑어 퍼뜨린다 */
+function shore(d, w, px) {
+  const D = new Float32Array(w * w).fill(99), S = Math.SQRT2;
+  for (let j = 1; j < w - 1; j++) for (let i = 1; i < w - 1; i++) { const o = j * w + i, c = d[o * 4], a = c > 127; if ((d[o * 4 - 4] > 127) !== a || (d[o * 4 + 4] > 127) !== a || (d[(o - w) * 4] > 127) !== a || (d[(o + w) * 4] > 127) !== a) D[o] = Math.min(.5, Math.abs(c / 255 - .5)); }
+  for (let j = 1; j < w; j++) for (let i = 1; i < w - 1; i++) { const o = j * w + i; D[o] = Math.min(D[o], D[o - 1] + 1, D[o - w] + 1, D[o - w - 1] + S, D[o - w + 1] + S); }
+  for (let j = w - 2; j >= 0; j--) for (let i = w - 2; i > 0; i--) { const o = j * w + i; D[o] = Math.min(D[o], D[o + 1] + 1, D[o + w] + 1, D[o + w + 1] + S, D[o + w - 1] + S); }
+  for (let o = 0; o < D.length; o++) D[o] *= d[o * 4] > 127 ? px : -px; return D;
 }
 const map = new Map(); let tick = 0; export const V = { px: 512 };
 export function vtile(z, x, y, S, p = z - .5) {
   const k = z + '/' + x + '/' + y; let t = map.get(k);
-  if (!t) { t = { L: null, cv: null, d: null, tex: null, use: 0, z, x, y }; map.set(k, t); job(p, async () => { const L = await vector(z, x, y), n = z >= 14 ? V.px : 512; t.cv = paintMask(L, z, n, S / 2 ** z); t.n = n; if (z === 14) t.d = t.cv.getContext('2d').getImageData(0, 0, n, n).data; t.L = L; }, () => setTimeout(() => map.delete(k), 9000)); }
+  if (!t) { t = { L: null, d: null, tex: null, use: 0, z, x, y }; map.set(k, t); job(p, async () => { const L = await vector(z, x, y), n = z >= 14 ? V.px : 512; t.d = paintMask(L, z, n, S / 2 ** z); t.n = n; t.L = L; }, () => setTimeout(() => map.delete(k), 9000)); }
   t.use = tick; return t.L ? t : null;
 }
 export function vsweep() { tick++; if (map.size > 100) for (const [k, t] of [...map].sort((a, b) => a[1].use - b[1].use).slice(0, map.size - 80)) if (t.L && t.use < tick - 3) { t.tex?.dispose(); map.delete(k); } }

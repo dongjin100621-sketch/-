@@ -99,7 +99,7 @@ export class Air {
     this.sc = new THREE.Scene(); this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.sc.add(this.quad); this.oc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     const T = (w, h, t = type, o = {}) => new THREE.WebGLRenderTarget(w, h, { type: t, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, ...o }), M = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ vertexShader: VQ, fragmentShader, uniforms, depthTest: false, depthWrite: false }), val = (value) => ({ value });
     const [w, h] = low ? [1024, 288] : q === 'high' ? [3072, 768] : [2048, 576]; this.pan = [0, 1, 2].map(() => T(w, h, THREE.UnsignedByteType, { wrapS: THREE.RepeatWrapping }));
-    this.uTop = val(new THREE.Color()); this.uMoon = val(new THREE.Vector3()); this.uSea = val(new THREE.Vector3(0, 0, 100)); this.uCov = val(.5); const D = { tD: val(rt.depthTexture), uNear: val(.4), uFar: val(220000) };
+    this.uTop = U.uTop; this.uMoon = val(new THREE.Vector3()); this.uSea = val(new THREE.Vector3(0, 0, 100)); this.uCov = val(.5); const D = { tD: val(rt.depthTexture), uNear: val(.4), uFar: val(220000) };
     this.bake = M(BAKE, { uN3: n3, uSun: U.uSun, uAt: val(this.at), uCov: val(.5), uTime: val(0), uN: val(44) });
     this.skyU = shared({ uTop: this.uTop, uMoonD: this.uMoon, uCa: val(this.pan[0].texture), uCb: val(this.pan[1].texture), uCm: val(0), uWet: val(.5) });
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: this.skyU, vertexShader: `varying vec3 vV; void main() { vV = position; gl_Position = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.); }`, fragmentShader: SKY })); this.sky.frustumCulled = false; this.sky.renderOrder = -10;
@@ -115,7 +115,7 @@ export class Air {
     const u = this.bake.uniforms, start = () => { this.at.set(cam.position.x + U.uOff.value.x + this.seed[0], 0, cam.position.z + U.uOff.value.y + this.seed[1]); u.uTime.value = U.uTime.value; u.uCov.value = this.uCov.value; };
     if (force || this.first) { this.first = false; start(); u.uN.value = 54; for (let i = 0; i < 8; i++) { this.strip(this.pan[1], i, 8); this.r.getContext().flush(); } this.k = 0; this.same = true; }
     else { if (!this.k) start(); u.uN.value = this.q === 'low' ? 60 : 96; this.strip(this.pan[2], this.k, this.S); if (++this.k >= this.S) { this.k = 0; this.same = false; this.pan.push(this.pan.shift()); } }
-    this.skyU.uCa.value = this.pan[this.same ? 1 : 0].texture; this.skyU.uCb.value = this.pan[1].texture; this.skyU.uCm.value = this.k / this.S;
+    this.skyU.uCa.value = this.pan[this.same ? 1 : 0].texture; this.skyU.uCb.value = this.pan[1].texture; U.uCm.value = this.skyU.uCm.value = this.k / this.S; U.uCa.value = this.skyU.uCa.value; U.uCb.value = this.skyU.uCb.value;
   }
   finish(cam) {
     const v = this.vol.uniforms, t = Math.tan(cam.fov * Math.PI / 360), B = this.b, bl = (src, dst, x, y) => { this.blur.uniforms.tC.value = src.texture; this.blur.uniforms.uD.value.set(x / src.width, y / src.height); this.pass(this.blur, dst); };
