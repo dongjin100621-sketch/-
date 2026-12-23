@@ -19,7 +19,7 @@ export function inkTex() {
 /* 함께 쓰는 값 */
 export const U = {
   uInk: { value: null }, uTime: { value: 0 }, uOff: { value: new THREE.Vector2() }, uSun: { value: new THREE.Vector3(.5, .7, .4).normalize() }, uSunC: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() },
-  uPaper: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uFog: { value: 1 / 26000 }, uBank: { value: new THREE.Vector3(0, 60, 0) }, uNight: { value: 0 }, uHero: { value: new THREE.Vector3() }, uTer: { value: new THREE.Vector3() },
+  uPaper: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uFog: { value: 1 / 26000 }, uBank: { value: new THREE.Vector3(0, 60, 0) }, uNight: { value: 0 }, uHero: { value: new THREE.Vector3() }, uTer: { value: new THREE.Vector3() }, uTR: { value: new THREE.Vector2(300, 570) },
   uS0: { value: null }, uS1: { value: null }, uM0: { value: new THREE.Matrix4() }, uM1: { value: new THREE.Matrix4() }, uSh: { value: 0 }, uBake: { value: 0 }, uGd: { value: null }, uGdB: { value: new THREE.Vector4() },
 };
 /* 비스듬히 누운 먼 땅의 그림이 뭉개지지 않게 하는 이방성 필터의 세기. view.js가 기기에 맞춰 정한다 */
@@ -40,6 +40,8 @@ vec3 mist(vec3 c, vec3 p, float d) {
 /* 해 그림자: 가까운 곳(나무·집까지)과 먼 산, 두 장의 그림자 지도에서 찾는다 */
 /* 풀의 군락. x 키와 빽빽함(0 낮게 깔림 ~ 1 우거짐), y 빛깔(0 짙은 초록 ~ 1 밀짚). 땅(terrain.js)과 풀잎(meadow.js)이 같은 값을 읽는다 */
 export const TURF = `
+/* 밭의 자리: 두렁이 바둑판처럼 곧지 않게 완만히 굽힌다. 땅의 뙈기와 풀잎의 이랑이 같은 밭을 읽는다 */
+vec2 plot(vec2 w) { return w + (vec2(textureLod(uInk, w / 900., 5.).b, textureLod(uInk, w.yx / 900. + .37, 5.).b) - .485) * 170.; }
 vec2 turf(vec2 w) { float a = texture2D(uInk, w / 47. + .13).b, b = texture2D(uInk, w.yx / 15. + .61).b, c = texture2D(uInk, w / 170.).b, d = texture2D(uInk, w / 41. + .3).b; return vec2(ss(.37, .62, a * .55 + b * .45), clamp((c - .485) * 2.6 + (d - .485) * 1.5 + .46, 0., 1.)); }`;
 export const SHADE = `
 uniform sampler2D uS0, uS1; uniform mat4 uM0, uM1; uniform float uSh;
@@ -48,7 +50,7 @@ float shade(vec3 p, vec3 n) {
   if (uSh < .5) return 1.; vec3 a = (uM0 * vec4(p + n * .55, 1.)).xyz, b = (uM1 * vec4(p + n * 22., 1.)).xyz; a.z -= .00012; b.z -= .00035; vec2 ea = abs(a.xy - .5), eb = abs(b.xy - .5); float wa = 1. - smoothstep(.42, .49, max(ea.x, ea.y)), wb = 1. - smoothstep(.42, .49, max(eb.x, eb.y));
   float s = wb > 0. ? mix(1., tapS(uS1, b, 1.5), wb) : 1.; if (wa > 0.) s = min(mix(1., tapS(uS0, a, 1.6), wa), mix(s, 1., wa * .75)); return s;
 }`;
-export const shared = (o) => ({ uInk: U.uInk, uTime: U.uTime, uOff: U.uOff, uSun: U.uSun, uSunC: U.uSunC, uAmb: U.uAmb, uPaper: U.uPaper, uHaze: U.uHaze, uGlow: U.uGlow, uFog: U.uFog, uBank: U.uBank, uNight: U.uNight, uHero: U.uHero, uTer: U.uTer, uS0: U.uS0, uS1: U.uS1, uM0: U.uM0, uM1: U.uM1, uSh: U.uSh, uBake: U.uBake, uGd: U.uGd, uGdB: U.uGdB, ...o });
+export const shared = (o) => ({ uInk: U.uInk, uTime: U.uTime, uOff: U.uOff, uSun: U.uSun, uSunC: U.uSunC, uAmb: U.uAmb, uPaper: U.uPaper, uHaze: U.uHaze, uGlow: U.uGlow, uFog: U.uFog, uBank: U.uBank, uNight: U.uNight, uHero: U.uHero, uTer: U.uTer, uTR: U.uTR, uS0: U.uS0, uS1: U.uS1, uM0: U.uM0, uM1: U.uM1, uSh: U.uSh, uBake: U.uBake, uGd: U.uGd, uGdB: U.uGdB, ...o });
 
 /* 바위 벽: 세로로 갈라진 절리와 가로로 쌓인 층리. x = 틈의 그늘, y = 튀어나온 만큼(m), z = 늘어진 덩굴의 무늬. 거리에 따라 두 크기를 이어 붙인다 */
 export const ROCK = `

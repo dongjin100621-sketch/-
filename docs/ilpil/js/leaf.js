@@ -49,7 +49,7 @@ export function atlas(q) {
 /* aI = 자리와 종류, aS = 너비·높이·밝기·흔들림, aQ = 몇 번째 겹. 0번 겹은 늘 눈을 보고, 가까이에서는 땅에 박힌 두 겹이 엇갈려 서서 돌아볼 때 속이 찬다 */
 export const TVS = `attribute vec4 aI, aS; attribute float aQ; varying vec2 vU; varying vec3 vP, vT, vN, vL; varying float vD, vS, vE, vH; ${MIST}
 ${SHADE}
-uniform vec3 uHero; uniform float uGR, uT3;
+uniform vec3 uHero; uniform float uGR, uT3; uniform vec2 uTR;
 float h1(vec2 p) { return fract(sin(dot(floor(p * 4.), vec2(12.9898, 78.233))) * 43758.5453); }
 void main() { vec3 o = (modelMatrix * vec4(aI.xyz, 1.)).xyz;
 #ifndef GRASS
@@ -82,6 +82,10 @@ w += vec3(cos(rnd * 57.), 0., sin(rnd * 57.)) * h1(id + 9.1) * .11 * h * aS.y * 
 float gk = 1. - ss(uGR * .62, uGR, distance(o.xz, uHero.xz)); w = mix(o, w, gk); w.y += (h * aS.y - .04 * aS.y) * gk;
 #else
 w.y += h * aS.y - .04 * aS.y;
+#endif
+#ifndef GRASS
+/* 멀어지면 한 그루씩 땅으로 가라앉고, 그 자리를 terrain.js가 그린 먼 나무가 이어받는다. 돌기둥 위의 나무(흔들림 .6 이하)는 이어받을 땅이 없어 그대로 둔다 */
+if (aS.w > .65) { float q = distance(o.xz, uHero.xz) - mix(uTR.x, uTR.y, .25 + r2 * .6); if (q > 0.) keep *= 1. - ss(0., 60., q); }
 #endif
 w = mix(o, w, keep); vH = h; vU = vec2((mod(s, 4.) + position.x * .984 + .5), 4. - floor(s / 4.) + h * .984 + .008) / vec2(4., 5.); vP = w; vT = aS.z > 2. ? vec3(1.20, 1.04, .74) * (aS.z - 2.) : vec3(aS.z);
 /* 저마다 다른 초록: 짙은 청록, 올리브, 볕 든 연두 사이를 숲의 무늬와 그루마다의 운으로 고른다 */
