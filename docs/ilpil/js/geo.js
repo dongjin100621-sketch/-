@@ -42,7 +42,7 @@ export function tile(z, x, y, p = z) {
       const lat = vLat((y + .5) / 2 ** z), lon = uLon((x + .5) / 2 ** z), m = C * Math.cos(lat * Math.PI / 180) / 2 ** z / N, wp = hook.water ? hook.water(z, x, y).catch(() => null) : null;
       const R = await Promise.all([-1, 0, 1].flatMap((b) => [-1, 0, 1].map((a) => (a || b ? raw(z, x + a, y + b).catch(() => null) : raw(z, x, y))))), h = new Float32Array(W * W);
       for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const a = i - PAD, b = j - PAD, ta = a < 0 ? 0 : a >= N ? 2 : 1, tb = b < 0 ? 0 : b >= N ? 2 : 1, q = R[tb * 3 + ta]; h[j * W + i] = q ? q[(b + N) % N * N + (a + N) % N] : R[4][Math.max(0, Math.min(N - 1, b)) * N + Math.max(0, Math.min(N - 1, a))]; }
-      if (lat > 23 && lat < 26.4 && lon > 104 && lon < 112) karst(h, m); cliffs(h, m, z, x, y); const L = await wp; let wl = null; if (L) { peaks(h, L, m); wl = level(h, L, m); }
+      if (lat > 23 && lat < 26.4 && lon > 104 && lon < 112) karst(h, m); cliffs(h, m, z, x, y); const L = await wp; let wl = null; if (L) { peaks(h, L, m); await rest(); wl = await slow(level(h, L, m)); await rest(); }
       const o = new Float32Array(N * N); for (let j = 0; j < N; j++) o.set(h.subarray((j + PAD) * W + PAD, (j + PAD) * W + PAD + N), j * N); if (wl) { t.w = new Uint8Array(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) t.w[j * N + i] = Math.min(1, wl[(j + PAD) * W + i + PAD] * 1.25) * 255; } t.nm = relief(h, W, PAD, m); t.h = o;
     }, () => { t.dead = true; setTimeout(() => dem.delete(k), 8000); });
   }
@@ -50,8 +50,13 @@ export function tile(z, x, y, p = z) {
 }
 /* 아래 두 손질은 이웃 조각까지 둘러 붙인 넓은 판(W) 위에서 해서 조각 사이에 이음매가 없다 */
 const PAD = 40, W = N + PAD * 2, wv = document.createElement('canvas'); wv.width = wv.height = W; const wx = wv.getContext('2d', { willReadFrequently: true });
-const slide = (h, R, f) => { let a = h; for (const [st, sl] of [[1, W], [W, 1]]) { const o = new Float32Array(W * W); for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { let v = a[j * sl + i * st]; for (let k = Math.max(0, i - R); k <= Math.min(W - 1, i + R); k++) v = f(v, a[j * sl + k * st]); o[j * sl + i * st] = v; } a = o; } return a; };
-const avg = (h, R) => { let a = h; for (const [st, sl] of [[1, W], [W, 1]]) { const o = new Float32Array(W * W); for (let j = 0; j < W; j++) { let v = 0, n = 0; for (let k = 0; k < Math.min(W, R); k++) { v += a[j * sl + k * st]; n++; } for (let i = 0; i < W; i++) { if (i + R < W) { v += a[j * sl + (i + R) * st]; n++; } if (i > R) { v -= a[j * sl + (i - R - 1) * st]; n--; } o[j * sl + i * st] = v / n; } } a = o; } return a; };
+/* 둘레 R칸의 가장 낮은(높은) 값. 창을 두 배씩 키워 가며 구해 R이 커져도 느려지지 않는다 */
+const slide = (h, R, f) => { const g = f === Math.min ? 1 : -1, n = 2 * R + 1, L = W + 2 * R, P = 2 ** Math.floor(Math.log2(n)), q = new Float32Array(L); let a = h;
+  for (const [st, sl] of [[1, W], [W, 1]]) { const o = new Float32Array(W * W); for (let j = 0; j < W; j++) { q.fill(Infinity); for (let i = 0, p = j * sl; i < W; i++, p += st) q[i + R] = a[p] * g; for (let w = 1; w < P; w *= 2) for (let i = 0; i + w < L; i++) if (q[i + w] < q[i]) q[i] = q[i + w]; for (let i = 0, p = j * sl; i < W; i++, p += st) { const x = q[i], y = q[i + n - P]; o[p] = (x < y ? x : y) * g; } } a = o; } return a; };
+const avg = (h, R) => { let a = h; for (const [st, sl] of [[1, W], [W, 1]]) { const o = new Float32Array(W * W); for (let j = 0; j < W; j++) { const b = j * sl; let v = 0, n = 0; for (let k = 0; k < R; k++) { v += a[b + k * st]; n++; } for (let i = 0; i < W; i++) { if (i + R < W) { v += a[b + (i + R) * st]; n++; } if (i > R) { v -= a[b + (i - R - 1) * st]; n--; } o[b + i * st] = v / n; } } a = o; } return a; };
+/* 무거운 셈을 토막 내어 사이사이 화면이 그려지게 한다 */
+const ch = new MessageChannel(), wq = []; ch.port1.onmessage = () => wq.shift()?.(); const rest = () => new Promise((r) => { wq.push(r); ch.port2.postMessage(0); });
+const slow = async (g) => { let r; while (!(r = g.next()).done) await rest(); return r.value; };
 /* 남쪽 석회암 봉우리: 30미터 자료에서는 벼랑이 뭉개져 보인다. 둘레의 바닥과 꼭대기 높이는 그대로 두고 그 사이의 비탈만 세운다 */
 function karst(h, m) {
   const R = Math.min(5, Math.max(2, Math.round(150 / m))), lo = avg(slide(h, R, Math.min), R), hi = avg(slide(h, R, Math.max), R);
@@ -77,17 +82,17 @@ function peaks(h, L, m) {
 }
 /* 강과 호수 자리의 땅을 둘레의 가장 낮은 높이로 고른다. 고도 자료와 지도의 강이 조금 어긋나 물이 비탈을 타고 오르는 것을 막는다 */
 export const hook = { water: null, calm: [] };
-function level(h, L, m) {
+function* level(h, L, m) {
   wx.fillStyle = '#000'; wx.fillRect(0, 0, W, W); wx.fillStyle = wx.strokeStyle = '#f00'; wx.lineJoin = wx.lineCap = 'round'; let any = 0;
   const path = (f) => { wx.beginPath(); for (const r of f.rings) for (let i = 0; i < r.length; i += 2) i ? wx.lineTo(r[i] * N + PAD, r[i + 1] * N + PAD) : wx.moveTo(r[0] * N + PAD, r[1] * N + PAD); };
   for (const f of L.water || []) if (f.type === 3 && f.p.class !== 'ocean') { any = 1; path(f); wx.fill('evenodd'); wx.lineWidth = Math.max(2, 90 / m); wx.stroke(); } for (const f of L.waterway || []) if (f.p.class === 'river') { any = 1; path(f); wx.lineWidth = Math.max(1.5, 60 / m); wx.stroke(); }
   let sea = 0; wx.globalCompositeOperation = 'lighter'; wx.fillStyle = '#0f0'; for (const f of L.water || []) if (f.type === 3 && f.p.class === 'ocean') { sea = 1; path(f); wx.fill('evenodd'); } wx.globalCompositeOperation = 'source-over';
-  if (!any && !sea) return null; const d = wx.getImageData(0, 0, W, W).data, a = new Float32Array(W * W), b = new Float32Array(W * W); for (let i = 0; i < a.length; i++) { a[i] = d[i * 4] / 255; b[i] = Math.max(a[i], d[i * 4 + 1] / 255); } if (!any) return avg(b, 1); const R = Math.min(4, Math.max(2, Math.round(130 / m))), lo = avg(slide(avg(h, 1), R, Math.min), Math.max(1, R >> 1)), k = avg(a, 1);
+  if (!any && !sea) return null; const d = wx.getImageData(0, 0, W, W).data; yield; const a = new Float32Array(W * W), b = new Float32Array(W * W); let wet = 0; for (let i = 0; i < a.length; i++) { a[i] = d[i * 4] / 255; b[i] = Math.max(a[i], d[i * 4 + 1] / 255); wet += b[i]; } if (!wet) return null; if (!any) return avg(b, 1); yield; const R = Math.min(4, Math.max(2, Math.round(130 / m))), h1 = avg(h, 1), lo = avg(slide(h1, R, Math.min), Math.max(1, R >> 1)), k = avg(a, 1); yield;
   /* 물이 있는 칸끼리만 넓게 고르게 한다: 강을 가로질러서는 반듯하고, 흐르는 쪽으로만 천천히 낮아진다 */
   /* 댐으로 물이 불어난 골짜기: 고도 자료에는 좁던 옛 강이, 지도에는 넓어진 지금의 물이 있다. 넓은 물일수록 더 멀리서 가장 낮은 수면을 찾는다 */
-  const B = Math.min(20, Math.round(700 / m)), wide = avg(a, 9); let any2 = 0; for (let o = 0; o < a.length; o++) if (wide[o] > .34 && a[o] > .5) { any2 = 1; break; }
-  if (any2) { const big = slide(avg(h, 1).map((v, o) => (a[o] > .5 ? v : 1e6)), B, Math.min); for (let o = 0; o < lo.length; o++) if (big[o] < 1e5) lo[o] += Math.min(0, big[o] - lo[o]) * smooth(.30, .50, wide[o]); }
-  const S = any2 ? 14 : 7, la = lo.map((v, o) => v * a[o]), s1 = avg(la, S), s0 = avg(a, S);
+  const B = Math.min(20, Math.round(700 / m)), wide = avg(a, 9); let any2 = 0; for (let o = 0; o < a.length; o++) if (wide[o] > .34 && a[o] > .5) { any2 = 1; break; } yield;
+  if (any2) { const big = slide(h1.map((v, o) => (a[o] > .5 ? v : 1e6)), B, Math.min); yield; for (let o = 0; o < lo.length; o++) if (big[o] < 1e5) lo[o] += Math.min(0, big[o] - lo[o]) * smooth(.30, .50, wide[o]); yield; }
+  const S = any2 ? 14 : 7, la = lo.map((v, o) => v * a[o]), s1 = avg(la, S), s0 = avg(a, S); yield;
   for (let o = 0; o < h.length; o++) if (k[o] > 0) h[o] += ((s0[o] > .001 ? s1[o] / s0[o] : lo[o]) - h[o]) * Math.min(1, k[o] * 1.25); return avg(b, 1);
 }
 /* 고도 자료의 결을 하나도 버리지 않으려고, 조각마다 비탈의 방향과 골·등성이(둘레보다 낮은지 높은지)를 그림으로 구워 멀리 있는 산의 명암에 쓴다 */

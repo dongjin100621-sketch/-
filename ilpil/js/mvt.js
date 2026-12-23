@@ -52,12 +52,14 @@ export function paintMask(L, z, n, m) {
 const cv = document.createElement('canvas');
 /* 물가까지의 거리(m, 물 쪽이 +). 가장자리의 번진 농도로 칸보다 잘게 재고, 두 번 훑어 퍼뜨린다 */
 function shore(d, w, px) {
-  const D = new Float32Array(w * w).fill(99), S = Math.SQRT2;
-  for (let j = 1; j < w - 1; j++) for (let i = 1; i < w - 1; i++) { const o = j * w + i, c = d[o * 4], a = c > 127; if ((d[o * 4 - 4] > 127) !== a || (d[o * 4 + 4] > 127) !== a || (d[(o - w) * 4] > 127) !== a || (d[(o + w) * 4] > 127) !== a) D[o] = Math.min(.5, Math.abs(c / 255 - .5)); }
-  for (let j = 1; j < w; j++) for (let i = 1; i < w - 1; i++) { const o = j * w + i; D[o] = Math.min(D[o], D[o - 1] + 1, D[o - w] + 1, D[o - w - 1] + S, D[o - w + 1] + S); }
-  for (let j = w - 2; j >= 0; j--) for (let i = w - 2; i > 0; i--) { const o = j * w + i; D[o] = Math.min(D[o], D[o + 1] + 1, D[o + w] + 1, D[o + w + 1] + S, D[o + w - 1] + S); }
-  for (let o = 0; o < D.length; o++) D[o] *= d[o * 4] > 127 ? px : -px; return D;
+  const n = w * w, D = sd.length === n ? sd : (sd = new Float32Array(n)), W = sw.length === n ? sw : (sw = new Uint8Array(n)), S = Math.SQRT2; let any = 0; D.fill(99);
+  for (let o = 0; o < n; o++) { W[o] = d[o * 4]; if (W[o]) any = 1; } if (!any) return null;
+  for (let j = 1; j < w - 1; j++) for (let o = j * w + 1, e = o + w - 2; o < e; o++) { const c = W[o], a = c > 127; if ((W[o - 1] > 127) !== a || (W[o + 1] > 127) !== a || (W[o - w] > 127) !== a || (W[o + w] > 127) !== a) { const v = Math.abs(c / 255 - .5); D[o] = v < .5 ? v : .5; } }
+  for (let j = 1; j < w; j++) for (let o = j * w + 1, e = o + w - 2; o < e; o++) { let v = D[o], t = D[o - 1] + 1; if (t < v) v = t; t = D[o - w] + 1; if (t < v) v = t; t = D[o - w - 1] + S; if (t < v) v = t; t = D[o - w + 1] + S; if (t < v) v = t; D[o] = v; }
+  for (let j = w - 2; j >= 0; j--) for (let o = j * w + w - 2, e = j * w; o > e; o--) { let v = D[o], t = D[o + 1] + 1; if (t < v) v = t; t = D[o + w] + 1; if (t < v) v = t; t = D[o + w + 1] + S; if (t < v) v = t; t = D[o + w - 1] + S; if (t < v) v = t; D[o] = v; }
+  for (let o = 0; o < n; o++) D[o] *= W[o] > 127 ? px : -px; return D;
 }
+let sd = new Float32Array(0), sw = new Uint8Array(0);
 const map = new Map(); let tick = 0; export const V = { px: 512 };
 export function vtile(z, x, y, S, p = z - .5) {
   const k = z + '/' + x + '/' + y; let t = map.get(k);
