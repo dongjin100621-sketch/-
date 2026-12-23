@@ -14,7 +14,7 @@ export function inkTex() {
     let m = 0, s = 0; for (const c of cloud) m += c; m /= N * N; for (const c of cloud) s += (c - m) ** 2; s = Math.sqrt(s / N / N); for (let i = 0; i < N * N; i++) cloud[i] = Math.min(1, Math.max(0, .485 + (cloud[i] - m) / s * .115)); }
   const fib = sheet((g) => { g.fillStyle = '#808080'; g.fillRect(0, 0, N, N); for (let i = 0; i < 2600; i++) { const x = R() * N, y = R() * N, l = 6 + R() * 34, a = R() * Math.PI; g.strokeStyle = R() < .5 ? 'rgba(255,255,255,.12)' : 'rgba(0,0,0,.1)'; g.lineWidth = .5 + R() * .8; wrap(x, y, 40, (X, Y) => { g.beginPath(); g.moveTo(X, Y); g.quadraticCurveTo(X + Math.cos(a) * l * .5 + (R() - .5) * 8, Y + Math.sin(a) * l * .5, X + Math.cos(a) * l, Y + Math.sin(a) * l); g.stroke(); }); } });
   const d = new Uint8Array(N * N * 4); for (let i = 0; i < N * N; i++) { d[i * 4] = cun[i * 4]; d[i * 4 + 1] = dab[i * 4]; d[i * 4 + 2] = Math.min(255, cloud[i] * 255); d[i * 4 + 3] = fib[i * 4]; }
-  const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+  const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = AN.ink; t.needsUpdate = true; return t;
 }
 /* 함께 쓰는 값 */
 export const U = {
@@ -22,6 +22,8 @@ export const U = {
   uPaper: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uFog: { value: 1 / 26000 }, uBank: { value: new THREE.Vector3(0, 60, 0) }, uNight: { value: 0 }, uHero: { value: new THREE.Vector3() }, uTer: { value: new THREE.Vector3() },
   uS0: { value: null }, uS1: { value: null }, uM0: { value: new THREE.Matrix4() }, uM1: { value: new THREE.Matrix4() }, uSh: { value: 0 }, uBake: { value: 0 }, uGd: { value: null }, uGdB: { value: new THREE.Vector4() },
 };
+/* 비스듬히 누운 먼 땅의 그림이 뭉개지지 않게 하는 이방성 필터의 세기. view.js가 기기에 맞춰 정한다 */
+export const AN = { ink: 4, map: 8 };
 /* 먼 산을 하늘빛으로 돌려보내는 공기(거리의 제곱으로 짙어진다). 골짜기에 고이는 안개는 sky.js가 따로 쌓는다. uBank = (골짜기 바닥 높이, 두께, 짙기) */
 export const MIST = `
 uniform sampler2D uInk; uniform float uTime, uFog, uNight; uniform vec2 uOff; uniform vec3 uSun, uSunC, uAmb, uPaper, uHaze, uGlow, uBank;
@@ -29,9 +31,10 @@ float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0., 1.)
 /* 지평선의 공기 빛: 해 쪽은 금빛으로 밝고 등진 쪽은 푸르다 */
 vec3 air(vec3 d) { float s = max(dot(d, uSun), 0.); return mix(uPaper, uGlow, (pow(s, 3.) * .48 + pow(s, 12.) * .56) * (1. - uNight)); }
 vec3 mist(vec3 c, vec3 p, float d) {
-  vec3 v = (p - cameraPosition) / max(d, .01); v.y = max(v.y, 0.); float x = d * uFog, far = 1. - exp(-x * x), g = dot(c, vec3(.3, .55, .15));
-  c = mix(c, mix(vec3(g), uHaze * g * 1.15, .55), (1. - exp(-max(d - 25., 0.) / 420.)) * .30);
-  c = mix(c, uHaze * (.35 + .9 * g), (1. - exp(-x * 2.5)) * .80);
+  /* 가까운 벼랑과 강에는 아무것도 덮지 않는다: 빛깔과 푸른 기운은 1.5km, 하늘빛은 6km 밖에서야 시작한다 */
+  vec3 v = (p - cameraPosition) / max(d, .01); v.y = max(v.y, 0.); float x = max(d - 6000., 0.) * uFog, far = 1. - exp(-x * x), g = dot(c, vec3(.3, .55, .15));
+  c = mix(c, mix(vec3(g), uHaze * g * 1.15, .55), (1. - exp(-max(d - 1500., 0.) / 5000.)) * .34);
+  c = mix(c, uHaze * (.35 + .9 * g), (1. - exp(-max(d - 1500., 0.) * uFog * 3.4)) * .74);
   return mix(c, air(v), far);
 }`;
 /* 해 그림자: 가까운 곳(나무·집까지)과 먼 산, 두 장의 그림자 지도에서 찾는다 */

@@ -1,6 +1,6 @@
 /* 카메라, 시각마다의 빛, 해 그림자. 하늘과 마지막 그림 단계는 sky.js */
 import * as THREE from './three.module.min.js';
-import { U } from './ink.js';
+import { U, AN } from './ink.js';
 import { Air } from './sky.js';
 import { lerp, smooth, damp } from './util.js';
 const C = (h) => new THREE.Color().setStyle(h, THREE.LinearSRGBColorSpace);
@@ -10,9 +10,11 @@ export class View {
   constructor(cv, q) {
     this.q = q; const r = this.r = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false }); THREE.ColorManagement.enabled = false; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.autoClear = true;
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(56, 1, .25, 220000); const type = r.extensions.has('EXT_color_buffer_float') || r.extensions.has('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType; this.rt = new THREE.WebGLRenderTarget(4, 4, { type, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); this.rt.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
-    const A = this.air = new Air(r, q, this.rt, type); this.uTop = A.uTop; this.uMoon = A.uMoon; this.uSea = A.uSea; this.pu = A.pu; this.sky = A.sky; this.scene.add(this.sky); this.scale = 1; this.shN = 0; this.size();
+    const an = r.capabilities.getMaxAnisotropy(); AN.map = q === 'low' ? Math.min(an, 8) : an; AN.ink = q === 'high' ? Math.min(an, 8) : 4;
+    const A = this.air = new Air(r, q, this.rt, type); this.uTop = A.uTop; this.uMoon = A.uMoon; this.uSea = A.uSea; this.pu = A.pu; this.sky = A.sky; this.scene.add(this.sky); this.min = .55; /* 처음에는 가볍게 시작하고, 기기에 힘이 남으면 Pace가 화면 배율까지 또렷하게 올린다 */ this.scale = Math.min(1, { low: 1, mid: 1.35, high: 2 }[q] / this.top()); this.min *= this.scale; this.shN = 0; this.size();
   }
-  size() { const w = innerWidth, h = innerHeight, m = { low: 1, mid: 1.35, high: 2 }[this.q], p = Math.min(devicePixelRatio || 1, m) * this.scale; this.r.setPixelRatio(p); this.r.setSize(w, h, false); const W = Math.round(w * p), H = Math.round(h * p); this.rt.setSize(W, H); this.air.size(W, H); this.pu.uPx.value.set(1 / W, 1 / H); this.pu.uLine.value = Math.max(.75, H / 900); this.pu.uAsp.value = w / h; this.cam.aspect = w / h; this.cam.fov = this.first ? (w < h ? 74 : 62) : w < h ? 68 : 56; this.cam.updateProjectionMatrix(); }
+  top() { return Math.min(devicePixelRatio || 1, this.q === 'low' ? 1.5 : 2); }
+  size() { const w = innerWidth, h = innerHeight, p = this.top() * this.scale; this.r.setPixelRatio(p); this.r.setSize(w, h, false); const W = Math.round(w * p), H = Math.round(h * p); this.rt.setSize(W, H); this.air.size(W, H); this.pu.uPx.value.set(1 / W, 1 / H); this.pu.uLine.value = Math.max(.75, H / 900); this.pu.uAsp.value = w / h; this.cam.aspect = w / h; this.cam.fov = this.first ? (w < h ? 74 : 62) : w < h ? 68 : 56; this.cam.updateProjectionMatrix(); }
   light(hour) {
     let i = 0; while (DAY[i + 1][0] <= hour && i < DAY.length - 2) i++; const a = DAY[i], b = DAY[i + 1], t = smooth(0, 1, (hour - a[0]) / (b[0] - a[0])), L = (o, k) => o.value.copy(a[k]).lerp(b[k], t); L(U.uPaper, 1); L(this.uTop, 2); L(U.uHaze, 3); L(U.uSunC, 4); L(U.uAmb, 5); L(U.uGlow, 6);
     const n = U.uNight.value = Math.max(smooth(19, 20.2, hour), 1 - smooth(4.4, 5.6, hour)), s = (hour - 6) / 12.6 * Math.PI, e = Math.sin(s); if (n < .5) U.uSun.value.set(Math.cos(s) * .85, Math.max(.05, e) * .72, .5).normalize(); else U.uSun.value.set(-.4, .72, .5).normalize(); this.uMoon.value.set(-.52, .34, -.78).normalize();
