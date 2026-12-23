@@ -62,22 +62,24 @@ function karst(h, m) {
   const R = Math.min(5, Math.max(2, Math.round(150 / m))), lo = avg(slide(h, R, Math.min), R), hi = avg(slide(h, R, Math.max), R);
   for (let o = 0; o < h.length; o++) { const d = hi[o] - lo[o]; if (d < 50) continue; const w = Math.min(1, (d - 50) / 70) * .85, q = Math.min(1, Math.max(0, (h[o] - lo[o]) / d)), t = Math.min(1, Math.max(0, (q - .16) / .36)), n = lo[o] + d * (t * t * (3 - 2 * t) * .5 + q * q * .5); if (h[o] > lo[o] && h[o] < hi[o]) h[o] += (n - h[o]) * w; }
 }
-/* 산비탈을 턱과 벼랑으로 깎는다. 자료는 30미터 간격이라 벼랑이 둥글게 뭉개져 있다. 자리를 비틀어(도메인 워핑) 켜가 등고선처럼 가지런하지 않게 하고,
-   높이는 본디에서 켜 두께의 3분의 1 안에서만 달라진다. 모래벌과 평지는 그대로 둔다 */
+/* 산비탈을 바위 등성이와 골, 끊어진 턱으로 깎는다. 자료는 30미터 간격이라 벼랑이 둥글게 뭉개져 있다. 턱은 켜마다 군데군데에만 나고 옆으로 이어지지 않아
+   온 산에 가로줄이 되풀이되지 않는다. 높이는 본디에서 수십 미터 안에서만 달라진다. 모래벌과 평지는 그대로 둔다 */
 function cliffs(h, m, z, x, y) {
   const n = 2 ** z, k = 2 ** (16 - z), a = avg(h, 1), c = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => smooth(.03, .16, climate(vLat((y + j) / n), uLon((x + i) / n))[0]));
   const T = hook.calm.map(([a, b]) => [a * n - x, b * n - y]).filter(([a, b]) => a > -.2 && b > -.2 && a < 1.2 && b < 1.2); /* 명승 둘레는 발 디딜 자리와 건물이 어긋나지 않게 본디 땅으로 둔다 */
   for (let j = 1; j < W - 1; j++) for (let i = 1; i < W - 1; i++) {
     const o = j * W + i, s = Math.hypot(a[o + 1] - a[o - 1], a[o + W] - a[o - W]) / (2 * m); if (s < .2) continue; const X = (x * N + i - PAD) * k, Y = (y * N + j - PAD) * k, p = noise(X / 640, Y / 640), q = noise(X / 640 + 40, Y / 640), r = noise((X + p * 700) / 270, (Y + q * 700) / 270);
     const u = (i - PAD) / N, v = (j - PAD) / N, w = smooth(.2, .55, s) * smooth(.26, .62, r * .6 + q * .5) * lerp(lerp(c[0], c[1], u), lerp(c[2], c[3], u), v); if (w < .01) continue;
-    let e = 1; for (const [a, b] of T) e = Math.min(e, smooth(170, 420, Math.hypot(u - a, v - b) * N * m)); if (e < .01) continue; const st = 58 + 96 * p * p, t = h[o] / st + (r - .5) * 2.4 + q * 1.6, f = t - Math.floor(t); h[o] += (smooth(.58, .98, f) - f + .28) * st * w * e;
+    let e = 1; for (const [a, b] of T) e = Math.min(e, smooth(170, 420, Math.hypot(u - a, v - b) * N * m)); if (e < .01) continue; const st = 58 + 96 * p * p, t = h[o] / st + (r - .5) * 2.4 + q * 1.6, l = Math.floor(t), f = t - l, on = smooth(.46, .64, noise(X / 230 + l * 17.3, Y / 230 + l * 9.1));
+    const wx2 = (r - .5) * 260, r1 = 1 - Math.abs(noise((X + wx2) / 250 + 9, (Y - wx2) / 250) * 2 - 1), r2 = 1 - Math.abs(noise((X - wx2) / 115, (Y + wx2) / 115 + 5) * 2 - 1), rib = ((r1 * r1 - .42) * 62 + (r2 * r2 - .42) * 30 * (.4 + r1)) * smooth(.25, .95, s), rb = rib > 0 ? rib * .55 : rib;
+    h[o] += ((smooth(.40, .86, f) - f) * st * on + rb) * w * e;
   }
 }
 /* 바늘 같은 봉우리는 위성 레이더 자료에서 뭉개져 낮게 나온다(화산은 150미터쯤). 지도에 적힌 봉우리 높이가 더 높으면 그만큼 뾰족하게 올린다 */
 function peaks(h, L, m) {
   const done = [], R = Math.min(PAD - 4, Math.max(3, Math.round(260 / m))); for (const f of (L.mountain_peak || []).map((f) => ({ x: Math.round(f.rings[0][0] * N + PAD), y: Math.round(f.rings[0][1] * N + PAD), e: parseFloat(f.p.ele) })).filter((f) => f.e > 100 && f.x >= 0 && f.y >= 0 && f.x < W && f.y < W).sort((a, b) => b.e - a.e)) {
     if (done.some((d) => Math.hypot(d.x - f.x, d.y - f.y) < R)) continue; let t = -1e9, X = 0, Y = 0; for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { const x = f.x + i, y = f.y + j; if (x < 0 || y < 0 || x >= W || y >= W) continue; const v = h[y * W + x]; if (v > t) { t = v; X = x; Y = y; } }
-    const d = f.e - t; done.push(f); if (d < 6 || d > 260 || d > t * .25) continue; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const x = X + i, y = Y + j, q = Math.hypot(i, j) / R; if (q >= 1 || x < 0 || y < 0 || x >= W || y >= W) continue; const w = (1 - q) ** 2 * (1 + q * .6); h[y * W + x] += d * w; }
+    const d = f.e - t; done.push(f); if (d < 6 || d > 260 || d > t * .25) continue; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const x = X + i, y = Y + j, q = Math.hypot(i, j) / R; if (q >= 1 || x < 0 || y < 0 || x >= W || y >= W) continue; const w = (1 - q * q) ** 3; h[y * W + x] += d * w; }
   }
 }
 /* 강과 호수 자리의 땅을 둘레의 가장 낮은 높이로 고른다. 고도 자료와 지도의 강이 조금 어긋나 물이 비탈을 타고 오르는 것을 막는다 */
@@ -127,8 +129,8 @@ export function fine(u, v) {
   if (k > .01) {
     /* 여러 겹의 바위 등: 큰 굴곡 위에 작은 굴곡, 앞 겹의 등성이에서 다음 겹이 더 거칠다 */
     let a = rid(38, w1 * 2), n = (a - .5) * 15, p = a; for (const [l, m] of [[17, 7], [8, 3.6], [3.7, 1.7], [1.8, .8]]) { a = rid(l, l); n += (a - .5) * m * (.35 + p); p = a; } h += k * n;
-    /* 가파른 곳은 지층을 따라 턱이 지게 */
-    const t = smooth(.52, 1.1, s) * g * (.45 + .5 * smooth(.35, .65, noise(x / 60 + 7, y / 60))); if (t > .01) { const st = 7 + w1 * 6, q = (h + (noise(x / 14, y / 14) - .5) * 5) / st, z = Math.floor(q), r = q - z; h += (z + smooth(.60, .94, r) - q) * st * t; }
+    /* 가파른 곳에는 턱이 군데군데 */
+    const t = smooth(.52, 1.1, s) * g * (.45 + .5 * smooth(.35, .65, noise(x / 60 + 7, y / 60))); if (t > .01) { const st = 7 + w1 * 6, q = (h + (noise(x / 14, y / 14) - .5) * 9) / st, z = Math.floor(q), r = q - z; h += (smooth(.45, .90, r) - r) * st * t * smooth(.44, .62, noise(x / 27 + z * 7.3, y / 27 + z * 3.1)); }
   }
   /* 평지에도 있는 잔굴곡 */
   return h + ((noise(x / 21, y / 21) - .5) * .9 + (noise(x / 6, y / 6) - .5) * .4 + (noise(x / 2.2, y / 2.2) - .5) * .14) * g * (.5 + smooth(.01, .12, s));
