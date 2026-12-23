@@ -4,20 +4,39 @@ import { shared, MIST, SHADE, ROCK } from './ink.js';
 import { buddhaMesh, crag, pillar } from './sculpt.js';
 import { rng } from './util.js';
 /* aK: 재료(0 민짜, 1 기와, 2 돌·벽돌, 3 나무, 4 회벽, 5 바위) */
-const VS = `attribute vec3 color; attribute float aK, aW; varying vec3 vC, vN, vP, vL; varying float vD, vW; flat varying float vK;
+const PICK0 = 'float kd = floor(instanceColor.r); if (kd > 1.5) { pp = p2; nn = n2; } else if (kd > .5) { pp = p1; nn = n1; } pp.y += floor(instanceColor.g) * .1 * aL;';
+const VS = `#ifdef TAGGED
+flat varying vec2 vTag;
+#endif
+#ifdef ROOFS
+attribute vec3 p1, p2, n1, n2; attribute float aL;
+#endif
+attribute vec3 color; attribute float aK, aW; varying vec3 vC, vN, vP, vL; varying float vD, vW; flat varying float vK;
 void main() { mat4 M = modelMatrix; vec3 sc = vec3(1.);
 #ifdef USE_INSTANCING
 M = modelMatrix * instanceMatrix; sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
 #endif
-vec3 c = color;
+vec3 c = color, pp = position, nn = normal;
+#ifdef ROOFS
+{ ${PICK0} }
+#endif
 #ifdef USE_INSTANCING_COLOR
+
+#ifdef TAGGED
+c *= fract(instanceColor); vTag = floor(instanceColor.rg);
+#else
 c *= instanceColor;
 #endif
-vec4 w = M * vec4(position, 1.); vC = c; vP = w.xyz; vL = position * sc; vK = aK; vW = aW > 0. ? aW : 9.; vN = mat3(M) * (normal / (sc * sc)); vD = distance(w.xyz, cameraPosition); gl_Position = projectionMatrix * viewMatrix * w; }`;
+#endif
+vec4 w = M * vec4(pp, 1.); vC = c; vP = w.xyz; vL = pp * sc; vK = aK;
+#ifdef ROOFS
+if (vTag.x > .5 && aK > .5 && abs(nn.y) < .03) { vK = 0.; vC = vec3(.40, .34, .26); }
+#endif
+ vW = aW > 0. ? aW : 9.; vN = mat3(M) * (nn / (sc * sc)); vD = distance(w.xyz, cameraPosition); gl_Position = projectionMatrix * viewMatrix * w; }`;
 const FS = `precision highp float; varying vec3 vC, vN, vP, vL; varying float vD, vW; flat varying float vK; ${MIST}
 ${SHADE}
 ${ROCK}
-void main() { vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; vec3 gn = n, gx = dFdx(vP), gy = dFdy(vP); vec2 g = vP.xz + uOff; float K = floor(vK + .5), nr = ss(260., 40., vD), up = abs(n.y); vec3 t = normalize(vec3(n.z, 0., -n.x) + 1e-5); float u = dot(vec3(vP.xz, 0.), vec3(t.xz, 0.)), y = vP.y; if (K > 5.5) u = g.x + g.y; vec3 c = vC;
+void main() { float gw = 0.; vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; vec3 gn = n, gx = dFdx(vP), gy = dFdy(vP); vec2 g = vP.xz + uOff; float K = floor(vK + .5), nr = ss(260., 40., vD), up = abs(n.y); vec3 t = normalize(vec3(n.z, 0., -n.x) + 1e-5); float u = dot(vec3(vP.xz, 0.), vec3(t.xz, 0.)), y = vP.y; if (K > 5.5) u = g.x + g.y; vec3 c = vC;
 float p = texture2D(uInk, vec2(g.x + g.y, -y) / 9.).b, f = texture2D(uInk, vec2(u, -y) / 3.).b, drip = texture2D(uInk, vec2(u / 5., -y / 40.)).b;
 c *= .84 + .32 * p; c *= 1. + (f - .5) * .3 * nr; c *= mix(1., .80, ss(.52, .72, drip) * (1. - up));
 if (K == 1.) { /* 기와골 */ float r = abs(fract(u / .62) - .5) * 2., q = abs(fract(length(vec2(dot(vP.xz, n.xz) / max(length(n.xz), .05), y)) / .8) - .5) * 2.; c *= mix(1., .58 + .62 * ss(.1, .8, r), ss(420., 90., vD)); c *= mix(1., .86 + .14 * ss(.0, .3, q), nr); n = normalize(n + t * (fract(u / .62) - .5) * .9 * nr); c = mix(c, vec3(.42, .44, .30), ss(.55, .75, p) * .3); }
@@ -31,23 +50,26 @@ else if (K == 5.) { n = normalize(n + vec3(texture2D(uInk, vec2(g.x, -y) / 4.).b
 #ifdef NEAR
 if (K == 4.) WEATHER(vL.y, vW)
 else if (K == 7.) { float q = fract(length(vec2(dot(vP.xz, n.xz) / max(length(n.xz), .05), y)) / .34); c *= 1. - .34 * ss(.80, 1., q) * nr; c = mix(c, vec3(.36, .38, .24), ss(.53, .66, p) * .38); }
-else if (K == 8.) c += vec3(1., .62, .25) * uNight * .8;
+else if (K == 8.) gw = 1.;
 #endif
 #ifdef HOME
 /* 먼 집: 기둥과 들보, 창살, 문을 집의 실제 치수로 그린다. 칸 나누기는 house.js와 같다 */
-if (up < .4) { bool sd = abs(normal2.x) > .5; vec2 q = vec2(sd ? vL.z : vL.x, vL.y); float tall = step(12.5, size2.y), H = size2.y, fl = mix(H / max(1., floor(H / 3.1 + .5)), 3.1, tall), W = sd ? size2.z : size2.x, nb = max(1., floor(W / mix(2.7, 3.4, tall))); if (!sd && tall < .5 && mod(nb, 2.) < .5) nb -= 1.; float bw = W / nb, x = (q.x / W + .5) * nb, yy = q.y / fl, i = floor(x), j = floor(yy); vec2 e = vec2(fract(x) - .5, fract(yy)); float front = step(.5, normal2.z), door = front * step(abs(i - floor(nb * .5)), .1) * step(abs(j), .1) * (1. - tall), far = ss(700., 200., vD);
-if (tall < .5) WEATHER(max(q.y, 0.), H - q.y)
-float hx = mix(bw * .27, min(.95, bw * .36), door), y0 = mix(.30, 0., door), y1 = mix(.76, min(2.4 / fl, .78), door), ax = abs(e.x) * bw, in_ = step(ax, hx) * step(y0, e.y) * step(e.y, y1) * step(0., q.y), op = max(door, max(front, step(.45, fract(i * .723 + j * .37 + size2.x * .53)))); if (tall > .5) { in_ = step(abs(e.x), .33) * step(abs(e.y - .54), .24) * step(0., q.y); op = 1.; }
-vec3 wd = vec3(.145, .072, .040) * (.85 + .4 * f), gl = mix(vec3(.62, .50, .31), vec3(.09, .14, .18), tall); gl *= mix(1., .62, ss(y1 - .22, y1, e.y)); float bar = max(step(.84, abs(fract(e.x * bw / hx * 2.) - .5) * 2.), step(.84, abs(fract((e.y - y0) / (y1 - y0) * 6.) - .5) * 2.)) * (1. - tall), fm = step(ax, hx + .11) * step(y0 - .11 / fl, e.y) * step(e.y, y1 + .11 / fl) * step(0., q.y) * (1. - tall);
+if (up < .4) { bool sd = abs(normal2.x) > .5; float red = vTag.x, upr = vTag.y; vec2 q = vec2(sd ? vL.z : vL.x, vL.y); float H = size2.y, fl = H / max(1., floor(H / 3.1 + .5)), W = sd ? size2.z : size2.x, nb = max(1., floor(W / 2.7)); if (!sd && mod(nb, 2.) < .5) nb -= 1.; float bw = W / nb, x = (q.x / W + .5) * nb, yy = q.y / fl, i = floor(x), j = floor(yy); vec2 e = vec2(fract(x) - .5, fract(yy)); float front = step(.5, normal2.z), door = front * step(abs(i - floor(nb * .5)), .1) * step(abs(j), .1) * (1. - upr), far = ss(700., 200., vD);
+if (upr < .5) WEATHER(max(q.y, 0.), H - q.y)
+float hx = mix(bw * mix(.27, .37, red), min(.95, bw * .36), door), y0 = mix(mix(.30, .20, red), 0., door), y1 = mix(.76, min(2.4 / fl, .78), door), ax = abs(e.x) * bw, in_ = step(ax, hx) * step(y0, e.y) * step(e.y, y1) * step(0., q.y), op = max(door, max(front, step(.45, fract(i * .723 + j * .37 + size2.x * .53))));
+vec3 wd = mix(vec3(.145, .072, .040), vec3(.30, .062, .036), red) * (.85 + .4 * f), gl = vec3(.62, .50, .31); gl *= mix(1., .62, ss(y1 - .22, y1, e.y)); float bar = max(step(.84, abs(fract(e.x * bw / hx * 2.) - .5) * 2.), step(.84, abs(fract((e.y - y0) / (y1 - y0) * 6.) - .5) * 2.)), fm = step(ax, hx + .11) * step(y0 - .11 / fl, e.y) * step(e.y, y1 + .11 / fl) * step(0., q.y);
 c = mix(c, wd, fm * op * far); c = mix(c, mix(gl, wd, bar * mix(.55, 1., nr)), in_ * op * far); if (door > .5) c = mix(c, wd * .8, in_ * step(e.y, .34) * far);
-if (tall < .5) { float cl = step((.5 - abs(e.x)) * bw, .12) * step(0., q.y), bm = max(step(q.y, .17) * step(0., q.y), max(step(H - .50, q.y) * step(q.y, H - .20), step(.5, j) * step(abs(e.y), .11 / fl))); c = mix(c, wd * 1.1, max(cl, bm) * far); } else c = mix(c, c * .78, step(.93, abs(e.y - .5) * 2.));
-c += vec3(1., .62, .25) * uNight * in_ * op * step(.45, fract(i * .618 + j * .41 + size2.x * .37)) * .75; }
+{ float cl = step((.5 - abs(e.x)) * bw, .12) * step(0., q.y), bm = max(step(q.y, .17) * step(0., q.y), max(step(H - .50, q.y) * step(q.y, H - .20), step(.5, j) * step(abs(e.y), .11 / fl))); c = mix(c, wd * 1.1, max(cl, bm) * far); /* 공포: 처마 밑에 줄지은 받침 */ float dg = red * step(H - .62, q.y) * step(q.y, H - .12) * step(abs(fract(q.x / W * nb * 2.) - .5), .30 - .16 * step(q.y, H - .38)); c = mix(c, vec3(.36, .15, .07), dg * far); }
+gw = in_ * op * step(.45, fract(i * .618 + j * .41 + size2.x * .37)) * mix(1., .30, bar) * step(.34, e.y + 1. - door); }
 #endif
 float raw = dot(n, uSun), l = clamp(raw * .72 + .36, 0., 1.); l = mix(l, ss(.28, .62, l), .55) * mix(.34, 1., shade(vP, gn));
-c = mix(c * vec3(.48, .52, .62), c * vec3(1.08, 1.04, .97), l); c *= uAmb + uSunC * (.35 + .65 * l); c += vC * vec3(1., .62, .25) * uNight * step(.985, vC.r) * .9; gl_FragColor = vec4(mist(c, vP, vD), 1.); }`;
-const HOMEV = VS.replace('varying float vD, vW;', 'varying float vD, vW; varying vec3 normal2, size2;').replace('vK = aK;', 'vK = aK; normal2 = normal; size2 = sc;'), HOMEF = '#define HOME\n' + FS.replace('varying float vD, vW;', 'varying float vD, vW; varying vec3 normal2, size2;');
+c = mix(c * vec3(.48, .52, .62), c * vec3(1.08, 1.04, .97), l); c *= uAmb + uSunC * (.35 + .65 * l); c += vC * vec3(1., .62, .25) * uNight * step(.985, vC.r) * .9;
+/* 창호지에 비친 등불: 빛이라 그늘 셈이 끝난 뒤에 더한다. 멀리서도 한 점으로 남는다 */
+c += vec3(1., .56, .20) * uNight * gw * (.62 + .30 * f) * mix(.75, 1., ss(900., 200., vD)); gl_FragColor = vec4(mist(c, vP, vD), 1.); }`;
+const HOMEV = '#define TAGGED\n' + VS.replace('varying float vD, vW;', 'varying float vD, vW; varying vec3 normal2, size2;').replace('vK = aK;', 'vK = aK; normal2 = normal; size2 = sc;'), HOMEF = '#define HOME\nflat varying vec2 vTag;\n' + FS.replace('varying float vD, vW;', 'varying float vD, vW; varying vec3 normal2, size2;');
 export const paintMat = (o = {}) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: shared({}), side: THREE.DoubleSide, ...o });
 export const homeMat = () => paintMat({ vertexShader: HOMEV, fragmentShader: HOMEF });
+export const roofMat = () => paintMat({ vertexShader: '#define TAGGED\n#define ROOFS\n' + VS });
 export const nearMat = () => paintMat({ fragmentShader: '#define NEAR\n' + FS });
 /* 그림자 지도에 그릴 때 */
 export const DEPTH = new THREE.ShaderMaterial({ vertexShader: `void main() { mat4 M = modelMatrix;
@@ -55,6 +77,7 @@ export const DEPTH = new THREE.ShaderMaterial({ vertexShader: `void main() { mat
 M = modelMatrix * instanceMatrix;
 #endif
 gl_Position = projectionMatrix * viewMatrix * M * vec4(position, 1.); }`, fragmentShader: `void main() { gl_FragColor = vec4(1.); }`, side: THREE.DoubleSide });
+export const ROOFD = new THREE.ShaderMaterial({ vertexShader: `attribute vec3 p1, p2; attribute float aL; void main() { vec3 pp = position; float kd = floor(instanceColor.r); if (kd > 1.5) pp = p2; else if (kd > .5) pp = p1; pp.y += floor(instanceColor.g) * .1 * aL; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(pp, 1.); }`, fragmentShader: `void main() { gl_FragColor = vec4(1.); }`, side: THREE.DoubleSide });
 export const MAT = paintMat();
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _c = new THREE.Color();
 export class Kit {
@@ -72,12 +95,17 @@ export class Kit {
 const KIND = { '#4a4f52': 1, '#c98f36': 1, '#b9b1a0': 2, '#a39a88': 2, '#e9e2d0': 2, '#a89f8b': 2, '#968d7a': 2, '#9c937f': 2, '#c4a678': 2, '#b79a6c': 2, '#b9b2a2': 2, '#6e4a34': 3, '#a5402f': 3, '#6b4a30': 3, '#8a6340': 3, '#5a3c28': 3, '#c6a77c': 2 };
 const BOX = new THREE.BoxGeometry(1, 1, 1), CYL = new THREE.CylinderGeometry(1, 1, 1, 10), CONE = new THREE.ConeGeometry(1, 1, 12), SPH = new THREE.SphereGeometry(1, 14, 10);
 /* 처마가 들린 지붕. 한 변 2(±1), 높이 1. roofGeo 는 한 점으로 모이는 모임지붕(정자·탑), ridgeGeo 는 용마루가 놓이는 우진각 지붕 */
-const roofOf = (hip) => { const P = [], n = 8, ring = (t) => { const r = 1 - t, y = Math.pow(t, 1.45), o = []; for (let s = 0; s < 4; s++) for (let i = 0; i < n; i++) { const a = i / n * 2 - 1, up = (1 - t) ** 3 * Math.abs(a) ** 4 * .34, v = [[a, 1], [1, -a], [-a, -1], [-1, a]][s]; o.push([v[0] * (r * .62 + .38 * (r)) + 0, y + up, v[1] * r]); } return o; }; const R = [0, .15, .35, .6, .85, 1].map(ring); R.forEach((r, k) => { const t = [0, .15, .35, .6, .85, 1][k]; r.forEach((p, i) => { const s = (i / n) | 0, a = (i % n) / n * 2 - 1, v = [a, 1, -a, -1][s]; p[0] = v * (hip ? 1 - .62 * t : t < 1 ? 1 - .62 * t : 0); }); }); for (let k = 0; k < R.length - 1; k++) for (let i = 0; i < 4 * n; i++) { const j = (i + 1) % (4 * n), a = R[k][i], b = R[k][j], c = R[k + 1][i], d = R[k + 1][j]; P.push(...a, ...b, ...d, ...a, ...d, ...c); } const sh = new Array(P.length / 3).fill(1), tri = (q, a, b, c) => { P.push(...a, ...b, ...c); sh.push(q, q, q); }, bar = (a, b, w, h, q) => { const dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, X = -dz / l * w, Z = dx / l * w, A = [[a[0] - X, a[1] - .02, a[2] - Z], [a[0] + X, a[1] - .02, a[2] + Z], [a[0] + X * .7, a[1] + h, a[2] + Z * .7], [a[0] - X * .7, a[1] + h, a[2] - Z * .7]], B = A.map((p) => [p[0] + dx, p[1] + b[1] - a[1], p[2] + dz]); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; tri(q, A[i], A[j], B[j]); tri(q, A[i], B[j], B[i]); } tri(q, A[0], A[2], A[1]); tri(q, A[0], A[3], A[2]); tri(q, B[0], B[1], B[2]); tri(q, B[0], B[2], B[3]); };
+const roofOf = (X, { lift = .34, n = 8, T0 = [0, .15, .35, .6, .85, 1], lite = 0 } = {}) => { const P = [], ring = (t) => { const r = 1 - t, y = Math.pow(t, 1.45), o = []; for (let s = 0; s < 4; s++) for (let i = 0; i < n; i++) { const a = i / n * 2 - 1, up = (1 - t) ** 3 * Math.abs(a) ** 4 * lift, v = [[a, 1], [1, -a], [-a, -1], [-1, a]][s]; o.push([v[0] * (r * .62 + .38 * (r)) + 0, y + up, v[1] * r]); } return o; }; const R = T0.map(ring); R.forEach((r, k) => { const t = T0[k]; r.forEach((p, i) => { const s = (i / n) | 0, a = (i % n) / n * 2 - 1, v = [a, 1, -a, -1][s]; p[0] = v * X(t); }); }); for (let k = 0; k < R.length - 1; k++) for (let i = 0; i < 4 * n; i++) { const j = (i + 1) % (4 * n), a = R[k][i], b = R[k][j], c = R[k + 1][i], d = R[k + 1][j]; P.push(...a, ...b, ...d, ...a, ...d, ...c); } const sh = new Array(P.length / 3).fill(1), tri = (q, a, b, c) => { P.push(...a, ...b, ...c); sh.push(q, q, q); }, bar = (a, b, w, h, q) => { const dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, X = -dz / l * w, Z = dx / l * w, A = [[a[0] - X, a[1] - .02, a[2] - Z], [a[0] + X, a[1] - .02, a[2] + Z], [a[0] + X * .7, a[1] + h, a[2] + Z * .7], [a[0] - X * .7, a[1] + h, a[2] - Z * .7]], B = A.map((p) => [p[0] + dx, p[1] + b[1] - a[1], p[2] + dz]); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; tri(q, A[i], A[j], B[j]); tri(q, A[i], B[j], B[i]); } tri(q, A[0], A[2], A[1]); tri(q, A[0], A[3], A[2]); tri(q, B[0], B[1], B[2]); tri(q, B[0], B[2], B[3]); };
   /* 추녀마루와 용마루, 치켜든 끝, 처마 끝 띠와 서까래 그늘 */
-  for (let s = 0; s < 4; s++) for (let k = 0; k < R.length - 1; k++) bar(R[k][s * n], R[k + 1][s * n], .026, .055, .72); const T = R.at(-1), tx = Math.max(...T.map((p) => p[0])); bar([-tx - .03, 1, 0], [tx + .03, 1, 0], .035, .11, .68); for (const s of [-1, 1]) { bar([s * (tx + .05), 1.03, 0], [s * (tx - .03), 1.03, 0], .04, .2, .6); } for (let s = 0; s < 4; s++) { const a = R[0][s * n], b = R[1][s * n]; bar([a[0] * 1.03, a[1] + .06, a[2] * 1.03], a, .03, .06, .62); }
+  if (!lite) for (let s = 0; s < 4; s++) for (let k = 0; k < R.length - 1; k++) bar(R[k][s * n], R[k + 1][s * n], .026, .055, .72); const T = R.at(-1), tx = Math.max(...T.map((p) => p[0])); bar([-tx - .03, 1, 0], [tx + .03, 1, 0], .035, .11, .68); if (!lite) for (const s of [-1, 1]) { bar([s * (tx + .05), 1.03, 0], [s * (tx - .03), 1.03, 0], .04, .2, .6); } if (!lite) for (let s = 0; s < 4; s++) { const a = R[0][s * n], b = R[1][s * n]; bar([a[0] * 1.03, a[1] + .06, a[2] * 1.03], a, .03, .06, .62); }
   for (let i = 0; i < 4 * n; i++) { const a = R[0][i], b = R[0][(i + 1) % (4 * n)], a2 = [a[0] * .985, a[1] - .07, a[2] * .985], b2 = [b[0] * .985, b[1] - .07, b[2] * .985], a3 = [a[0] * .72, -.1, a[2] * .72], b3 = [b[0] * .72, -.1, b[2] * .72]; tri(.6, a, a2, b2); tri(.6, a, b2, b); tri(i % 2 ? .42 : .34, a2, a3, b3); tri(i % 2 ? .42 : .34, a2, b3, b2); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); g.userData.sh = sh; return g; };
-export const roofGeo = roofOf(false), ridgeGeo = roofOf(true);
+export const roofGeo = roofOf((t) => (t < 1 ? 1 - .62 * t : 0)), ridgeGeo = roofOf((t) => 1 - .62 * t);
+/* 마을 지붕: 우진각, 팔작, 맞배를 한 도형에 담고 집마다 고른다(꼭짓점의 차례가 같다). 그래서 지붕 종류가 늘어도 그리기 횟수는 그대로다. lite 는 멀리서 쓰는 홑겹 */
+export const GAB = { t: .35, e: .24 };
+const townRoof = (o) => { const X = [(t) => 1 - .62 * t, (t) => 1 - GAB.e * Math.min(1, t / GAB.t), () => 1], [g, a, b] = X.map((f) => roofOf(f, { ...o, lift: 0 })), up = roofOf(X[0], { ...o, lift: 1 }), h = g.userData.sh, y0 = g.attributes.position.array, y1 = up.attributes.position.array, set = (n, v, s) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(v), s));
+  set('color', h.flatMap((q) => [q, q, q]), 3); set('aK', h.map((q) => (q === 1 ? 1 : 0)), 1); set('aL', h.map((q, i) => y1[i * 3 + 1] - y0[i * 3 + 1]), 1); g.setAttribute('p1', a.attributes.position); g.setAttribute('n1', a.attributes.normal); g.setAttribute('p2', b.attributes.position); g.setAttribute('n2', b.attributes.normal); g.computeBoundingSphere(); g.boundingSphere.radius += .8; return g; };
+export const TOWN = townRoof({ n: 6, T0: [0, .15, .35, .65, 1] }), TOWNFAR = townRoof({ n: 2, T0: [0, .35, 1], lite: 1 });
 const TILE = '#4a4f52', RED = '#a5402f', WHITE = '#e9e2d0', STONE = '#b9b1a0', BRICK = '#a39a88', WOOD = '#6e4a34', GOLD = '#d29a3a', LAMP = '#ffd98a';
 const house = (k, w, d, h, roof, wall, rh = Math.min(w, d) * .32) => { k.box(wall, 0, 0, 0, w, h, d); k.add(ridgeGeo, roof, 0, h, 0, w * .62, rh, d * .66); k.box(roof, 0, h + rh, 0, w * .5, .35, .5); };
 const colon = (k, w, d, h, n, c = RED, r = .22) => { for (let i = 0; i <= n; i++) for (const s of [-1, 1]) k.add(CYL, c, (i / n - .5) * w, h / 2, s * d / 2, r, h, r); };
