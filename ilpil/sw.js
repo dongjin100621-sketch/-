@@ -1,8 +1,8 @@
 'use strict';
 /* 게임 파일을 보관하고, 한 번 다녀온 땅의 조각도 얼마간 남겨 다시 갈 때 빨리 열리게 한다.
    목록과 VERSION 은 tools/build_pwa.py 가 갱신한다. */
-const VERSION = 'ilpil-88fb010c';
-const SHELL = ["./", "index.html", "manifest.webmanifest", "css/style.css", "js/build.js", "js/drift.js", "js/geo.js", "js/hand.js", "js/hero.js", "js/house.js", "js/ink.js", "js/leaf.js", "js/life.js", "js/main.js", "js/map.js", "js/meadow.js", "js/mvt.js", "js/places.js", "js/sat.js", "js/sculpt.js", "js/sky.js", "js/soil.js", "js/sound.js", "js/stroke.js", "js/terrain.js", "js/three.module.min.js", "js/trees.js", "js/ui.js", "js/util.js", "js/view.js", "icons/apple-touch-icon.png", "icons/favicon-32.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "fonts/batang-bold.woff2", "fonts/batang.woff2", "fonts/brush.woff2"];
+const VERSION = 'ilpil-89652673';
+const SHELL = ["./", "index.html", "manifest.webmanifest", "css/style.css", "js/build.js", "js/drift.js", "js/geo.js", "js/hand.js", "js/hero.js", "js/house.js", "js/ink.js", "js/leaf.js", "js/life.js", "js/main.js", "js/map.js", "js/meadow.js", "js/mvt.js", "js/pace.js", "js/places.js", "js/sat.js", "js/sculpt.js", "js/sky.js", "js/soil.js", "js/sound.js", "js/stroke.js", "js/terrain.js", "js/three.module.min.js", "js/trees.js", "js/ui.js", "js/util.js", "js/view.js", "icons/apple-touch-icon.png", "icons/favicon-32.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "fonts/batang-bold.woff2", "fonts/batang.woff2", "fonts/brush.woff2"];
 const LAND = 'ilpil-land', KEEP = 1300;
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => Promise.all(SHELL.map((f) => c.add(f).catch(() => {})))).then(() => self.skipWaiting())); });

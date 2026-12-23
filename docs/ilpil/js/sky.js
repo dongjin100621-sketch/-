@@ -46,7 +46,7 @@ void main() { vec2 e = (vU * 2. - 1.) * uTan; vec3 v = vec3(e, -1.); float len =
   float sp = max(dot(d, uSun), 0.), j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), T = 1., day = 1. - uNight; vec3 I = vec3(0.), ai = air(d); float ph = .62 + 1.1 * pow(sp, 4.) + 1.6 * pow(sp, 24.); float pt = a;
   vec3 am = mix(uPaper, uTop, .28) * .80, su = uGlow * day; vec2 wn = vec2(uTime * 5., uTime * 2.);
   for (float i = 1.; i <= 28.; i++) { if (i > uSteps || T < .015) break; float f = (i - j) / uSteps, t = a + (b - a) * pow(f, 1.6), dt = (b - a) * (pow(i / uSteps, 1.6) - pow((i - 1.) / uSteps, 1.6)); vec3 p = o + d * t; vec2 q = d.xz * t; float y = p.y + dot(q, q) / 12742000.; vec2 g = p.xz + uOff;
-    float n = texture(uN3, vec3(g + wn, y * 1.6) / 7000.).r, hz = exp(-max(y - uBank.x, 0.) / (hs * (.45 + n * .9))) * uBank.z * .00034 * ss(40., 900., t);
+    float n = texture(uN3, vec3(g + wn, y * 1.6) / 7000.).r, hz = exp(-max(y - uBank.x, 0.) / (hs * (.45 + n * .9))) * uBank.z * .0008 * ss(40., 900., t);
     float se = 0., lf = 1.; if (uSea.y > .01) { float cv = texture(uN3, vec3((g + wn * .6) / 15000., .21)).r, n2 = texture(uN3, vec3(g.x + wn.x, y * 2.2, g.y + wn.y) / 2600.).r, n3 = texture(uN3, vec3(g.x - wn.y, y * 2., g.y + wn.x) / 900.).g; float top = uSea.x + uSea.z * ((cv - .5) * 1.6 + (n2 - .5) * 1.9 + (n3 - .5) * .55), k = (top - y) / uSea.z - .55; se = ss(0., .42, k) * ss(.28, .52, cv + uSea.y * .32) * uSea.y * ss(160., 1100., t) * .010; if (se > 1e-6) { vec2 h = uSun.xz * 260.; float n4 = texture(uN3, vec3(g.x + wn.x + h.x, y * 2.2, g.y + wn.y + h.y) / 2600.).r; lf = exp(-max(k, 0.) * 1.1) * clamp(1. - (n4 - n2) * 5.5, .30, 1.7); } }
     float de = hz + se; if (de < 1e-7) continue; float vis = 1.; if (uSh > .5) { vec3 m = (uM1 * vec4(p, 1.)).xyz; vec2 z = abs(m.xy - .5); if (max(z.x, z.y) < .49) vis = step(m.z - .0004, texture2D(uS1, m.xy).r); }
     float sl = se / de; vec3 L = am * mix(1., .58 + .55 * lf, sl) + su * mix(.10, 1., vis) * mix(ph * .52, ph * .80 * (.22 + .9 * lf), sl); L = mix(L, ai, (1. - exp(-pow(t * uFog, 2.))) * .85); float x = exp(-de * dt); I += T * (1. - x) * L; T *= x; }
@@ -70,22 +70,19 @@ void main() { vec4 v = texture2D(tV, vU); vec3 c = texture2D(tC, vU).rgb * v.a +
 const BLUR = `precision highp float; varying vec2 vU; uniform sampler2D tC; uniform vec2 uD; void main() { vec4 c = texture2D(tC, vU) * .2; for (int i = 1; i < 5; i++) { float f = float(i), w = exp(-f * f / 9.) * .1465; c += (texture2D(tC, vU + uD * f) + texture2D(tC, vU - uD * f)) * w; } gl_FragColor = c; }`;
 /* 빛 내림: 하늘에 남은 빛을 해에서 바깥으로 길게 끈다 */
 const RAY = `precision highp float; varying vec2 vU; uniform sampler2D tC; uniform vec2 uSp; uniform float uLen; void main() { vec2 s = (uSp - vU) * uLen / 14.; float a = 0., w = 1., n = 0., j = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))); for (int i = 0; i < 14; i++) { a += texture2D(tC, clamp(vU + s * (float(i) + j), .002, .998)).a * w; n += w; w *= .93; } gl_FragColor = vec4(0., 0., 0., a / n); }`;
-const post = (n) => `#define FOC ${n}
-precision highp float; varying vec2 vU; ${DEP} uniform sampler2D tC, tV, tB, tB2, tR, uInk; uniform vec2 uPx, uVx, uSp; uniform vec3 uGlow; uniform float uFoc, uDraw, uTime, uLine, uWash, uAsp, uRay, uNight;
+const POST = `precision highp float; varying vec2 vU; ${DEP} uniform sampler2D tC, tV, tB, tB2, tR, uInk; uniform vec2 uPx, uVx, uSp; uniform vec3 uGlow; uniform float uDraw, uTime, uLine, uWash, uAsp, uRay, uNight;
 float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0., 1.); return t * t * (3. - 2. * t); }
 vec4 vol(float w) { vec2 q = vU / uVx - .5, b = (floor(q) + .5), f = fract(q); vec4 s = vec4(0.); float n = 0.; for (int i = 0; i < 4; i++) { vec2 o = vec2(mod(float(i), 2.), floor(float(i) / 2.)), u = (b + o) * uVx; float k = (o.x > .5 ? f.x : 1. - f.x) * (o.y > .5 ? f.y : 1. - f.y) + .02; k /= .03 + abs(W(u) - w) / max(w, 1.2e-5); s += texture2D(tV, u) * k; n += k; } return s / n; }
 vec3 aces(vec3 x) { return clamp(x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14), 0., 1.); }
-void main() { vec2 p = uPx * uLine; vec4 c0 = texture2D(tC, vU); vec3 c = c0.rgb; float w = W(vU), a = W(vU + vec2(p.x, 0.)), b = W(vU - vec2(p.x, 0.)), d = W(vU + vec2(0., p.y)), e = W(vU - vec2(0., p.y));
+/* 먹선은 멀어질수록 가늘어지고 옅어진다 */
+void main() { float w = W(vU), dist = 1. / max(w, 1e-7); vec2 p = uPx * mix(uLine, min(uLine, 1.), ss(200., 2000., dist)); vec4 c0 = texture2D(tC, vU); vec3 c = c0.rgb; float a = W(vU + vec2(p.x, 0.)), b = W(vU - vec2(p.x, 0.)), d = W(vU + vec2(0., p.y)), e = W(vU - vec2(0., p.y));
 vec4 t0 = texture2D(tC, vU + vec2(p.x, 0.)), t1 = texture2D(tC, vU - vec2(p.x, 0.)), t2 = texture2D(tC, vU + vec2(0., p.y)), t3 = texture2D(tC, vU - vec2(0., p.y)); vec3 av = (t0.rgb + t1.rgb + t2.rgb + t3.rgb) * .25;
 /* 풀잎(농도 .05)의 뒤로 비치는 땅에는 먹선을 긋지 않는다 */
-vec4 ga = vec4(t0.a, t1.a, t2.a, t3.a); float gs = dot(step(vec4(.035), ga) * step(ga, vec4(.065)), vec4(1.)); c0.a *= 1. - .85 * min(gs, 1.); c = mix(c, min(av, c + .4), .28);
-float L = max(abs(a + b - 2. * w), abs(d + e - 2. * w)) / max(w, 2e-6); float dist = 1. / max(w, 1e-7); vec2 q = vU * vec2(uAsp, 1.); float n = texture2D(uInk, q * 1.7).b;
-/* 초점: 붓끝과 발밑은 또렷하고, 먼 산과 뒷줄 나무는 아주 조금 풀린다. 앞에 있는 것의 빛깔은 번져 들지 않는다 */
-
-#if FOC > 0
-float bo = ss(70., 900., dist) * uFoc * step(1.5e-6, w); if (bo > .02) { vec3 s = c; float k = 1.; for (int i = 0; i < FOC; i++) { float A = float(i) * 6.2832 / float(FOC) + .4; vec2 o = vU + vec2(cos(A), sin(A)) * p * (1.1 + 1.0 * bo); float m = step(W(o), w * 1.7); s += texture2D(tC, o).rgb * m; k += m; } c = mix(c, s / k, bo * .75); }
-#endif
-float ed = ss(.10, .42, L) * c0.a * (.55 + .8 * n) * mix(1., .30, ss(1200., 16000., dist)); vec3 ink = c * mix(vec3(.18, .19, .22), vec3(.62, .65, .70), ss(1500., 40000., dist)); c = mix(c, ink, clamp(ed, 0., 1.) * .85);
+vec4 ga = vec4(t0.a, t1.a, t2.a, t3.a); float gs = dot(step(vec4(.035), ga) * step(ga, vec4(.065)), vec4(1.)); c0.a *= 1. - .85 * min(gs, 1.);
+float L = max(abs(a + b - 2. * w), abs(d + e - 2. * w)) / max(w, 2e-6); 
+/* 계단처럼 깨지는 윤곽만 옆 점과 섞고, 면 안의 결은 섞지 않고 오히려 조금 세운다 */
+float eg = ss(.015, .15, L), land = step(1.5e-6, w); c = mix(c, min(av, c + .4), .30 * max(eg, 1. - land)); c += clamp((c - av) * .38, -.07, .07) * (1. - eg) * land * ss(3., 30., dist); vec2 q = vU * vec2(uAsp, 1.); float n = texture2D(uInk, q * 1.7).b;
+float fa = ss(200., 3500., dist), ed = ss(mix(.10, .22, fa), mix(.42, .80, fa), L) * c0.a * (.55 + .8 * n) * mix(1., .22, fa) * ss(40000., 15000., dist); vec3 ink = c * mix(vec3(.18, .19, .22), vec3(.62, .65, .70), ss(800., 12000., dist)); c = mix(c, ink, clamp(ed, 0., 1.) * .85);
 /* 그 위로 안개, 빛 내림, 번짐 */
 vec4 v = vol(w); c = c * v.a + v.rgb; float r = texture2D(tR, vU).a * uRay; c += uGlow * vec3(1., .93, .80) * r * mix(.72, .30, ss(0., 1.6, dot(c, vec3(.3, .55, .15)))); c += texture2D(tB, vU).rgb * .30 + texture2D(tB2, vU).rgb * .44;
 /* 필름처럼: 밝은 데는 부드럽게 눕고, 그늘에는 푸른빛 */
@@ -108,7 +105,7 @@ export class Air {
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: this.skyU, vertexShader: `varying vec3 vV; void main() { vV = position; gl_Position = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.); }`, fragmentShader: SKY })); this.sky.frustumCulled = false; this.sky.renderOrder = -10;
     this.tv = T(4, 4); this.tw = T(4, 4, type, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.b = [0, 1, 2, 3, 4].map(() => T(4, 4)); this.ry = [T(4, 4, THREE.UnsignedByteType), T(4, 4, THREE.UnsignedByteType)];
     this.vol = M(VOL, shared({ ...D, uN3: n3, uIV: val(new THREE.Matrix4()), uTan: val(new THREE.Vector2()), uSteps: val(low ? 12 : q === 'high' ? 28 : 20), uTop: this.uTop, uSea: this.uSea })); this.bri = M(BRI, { ...D, tC: val(rt.texture), tV: val(this.tv.texture) }); this.smo = M(SMO, shared({ ...D, tV: val(this.tw.texture), uVx: val(new THREE.Vector2()), uIV: this.vol.uniforms.uIV, uTan: this.vol.uniforms.uTan, uSteps: this.vol.uniforms.uSteps, uTop: this.uTop, uSea: this.uSea })); this.blur = M(BLUR, { tC: val(null), uD: val(new THREE.Vector2()) }); this.sp = val(new THREE.Vector2(.5, .5)); this.ray = M(RAY, { tC: val(null), uSp: this.sp, uLen: val(.6) });
-    this.pu = { ...D, tC: val(rt.texture), tV: val(this.tv.texture), tB: val(this.b[2].texture), tB2: val(this.b[4].texture), tR: val(this.ry[1].texture), uInk: U.uInk, uPx: val(new THREE.Vector2()), uVx: val(new THREE.Vector2()), uSp: this.sp, uGlow: U.uGlow, uFoc: val(1), uDraw: val(0), uTime: U.uTime, uLine: val(1), uWash: val(1), uAsp: val(1), uRay: val(0), uNight: U.uNight }; this.post = M(post(low ? 0 : 8), this.pu); this.v = new THREE.Vector3();
+    this.pu = { ...D, tC: val(rt.texture), tV: val(this.tv.texture), tB: val(this.b[2].texture), tB2: val(this.b[4].texture), tR: val(this.ry[1].texture), uInk: U.uInk, uPx: val(new THREE.Vector2()), uVx: val(new THREE.Vector2()), uSp: this.sp, uGlow: U.uGlow, uDraw: val(0), uTime: U.uTime, uLine: val(1), uWash: val(1), uAsp: val(1), uRay: val(0), uNight: U.uNight }; this.post = M(POST, this.pu); this.v = new THREE.Vector3();
   }
   size(W, H) { const s = (t, k) => t.setSize(Math.max(2, Math.ceil(W / k)), Math.max(2, Math.ceil(H / k))); s(this.tv, this.div); s(this.tw, this.div); s(this.b[0], 4); s(this.b[1], 8); s(this.b[2], 8); s(this.b[3], 24); s(this.b[4], 24); s(this.ry[0], 4); s(this.ry[1], 4); this.pu.uVx.value.set(1 / this.tv.width, 1 / this.tv.height); }
   pass(m, t) { this.quad.material = m; this.r.setRenderTarget(t); this.r.render(this.sc, this.oc); }

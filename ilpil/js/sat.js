@@ -2,6 +2,7 @@
    EOxCloudless 2020 (Sentinel-2, CC BY-NC-SA 4.0). 상업용으로 바꾸려면 LAYER 를 's2cloudless_3857'(2016년판, CC BY 4.0, 구름이 남아 있음)로 */
 import * as THREE from './three.module.min.js';
 import { job, get } from './geo.js';
+import { AN } from './ink.js';
 const LAYER = 's2cloudless-2020_3857', MAX = 14, N = 256, map = new Map(); let tick = 0;
 const url = (z, x, y) => `https://tiles.maps.eox.at/wmts/1.0.0/${LAYER}/default/g/${z}/${y}/${x}.jpg`;
 const cv = document.createElement('canvas'); cv.width = cv.height = N; const cx = cv.getContext('2d', { willReadFrequently: true });
@@ -10,7 +11,7 @@ export function stile(z, x, y, p = z - .7) {
   if (!t) { t = { im: null, d: null, tex: null, use: 0, z, x, y }; map.set(k, t); job(p, async () => { t.im = await createImageBitmap(await (await get(url(z, x, y))).blob(), { colorSpaceConversion: 'none' }); }, () => { t.dead = true; setTimeout(() => map.delete(k), 15000); }); }
   t.use = tick; return t.im ? t : null;
 }
-export const satTex = (t) => { if (!t.tex) { const x = t.tex = new THREE.Texture(t.im); x.flipY = false; x.colorSpace = THREE.NoColorSpace; x.generateMipmaps = true; x.minFilter = THREE.LinearMipmapLinearFilter; x.anisotropy = 4; x.needsUpdate = true; } return t.tex; };
+export const satTex = (t) => { if (!t.tex) { const x = t.tex = new THREE.Texture(t.im); x.flipY = false; x.colorSpace = THREE.NoColorSpace; x.generateMipmaps = true; x.minFilter = THREE.LinearMipmapLinearFilter; x.anisotropy = AN.map; x.needsUpdate = true; } return t.tex; };
 /* 그 칸에 쓸 가장 또렷한 사진. 아직이면 받아 둔 더 넓은 사진이라도 */
 export function satFor(z, x, y) { let e = Math.min(MAX, z), d = z - e, X = x >> d, Y = y >> d, t = stile(e, X, Y), last = !!t || map.get(e + '/' + X + '/' + Y)?.dead; while (!t && e > 6) { e--; X >>= 1; Y >>= 1; const q = map.get(e + '/' + X + '/' + Y); if (q?.im) { q.use = tick; t = q; } } if (!t) return null; const m = 2 ** (z - e), k = 1 / m; return { t, o: [(x % m) * k, (y % m) * k, k], last: last && t.z === Math.min(MAX, z) }; }
 /* 땅 한 칸(z14)의 밑그림 자료. 못 받았으면 null, 끝내 못 받으면 false */
