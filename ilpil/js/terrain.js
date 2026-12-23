@@ -36,7 +36,6 @@ const FS = `precision highp float; uniform sampler2D uMask, uSat, uNm; uniform f
 ${MIST}
 ${SHADE}
 ${ROCK}
-float cun(vec3 n, float p) { vec2 a = abs(n.xz); a = pow(a, vec2(3.)); a /= a.x + a.y + 1e-4; vec2 g = vP.xz + uOff; float y = vH; return texture2D(uInk, vec2(g.y, -y) / p).r * a.x + texture2D(uInk, vec2(g.x, -y) / p).r * a.y; }
 /* 붙어 있는 두 크기의 결을 거리에 따라 이어 붙인다: 가까이 가도 멀어져도 화면에서 늘 비슷한 촘촘함 */
 vec3 grain(vec2 g, float lv) { float k = floor(lv); return mix(texture2D(uInk, g / exp2(k)).rgb, texture2D(uInk, g / exp2(k + 1.)).rgb, lv - k); }
 ${TURF}
@@ -54,14 +53,18 @@ void main() {
   /* 각진 면: 가까운 비탈은 삼각형 하나하나가 도끼로 찍은 바위 면처럼 보인다 */
   vec3 fn = normalize(cross(dFdx(vP), dFdy(vP))); fn *= sign(fn.y + 1e-5); float face = ss(900., 120., vD) * ss(.015, .12, s0); vec3 n = normalize(mix(n0, fn, face * .75));
   /* 더 잔 굴곡은 결 그림에서 */
-  vec3 gr = grain(g, lvl + 2.), gf = grain(g.yx * vec2(1., -1.) + 31., lvl); float e = exp2(floor(lvl)) * .012; float b0 = grain(g, lvl + 1.6).b; vec2 db = vec2(grain(g + vec2(e, 0.), lvl + 1.6).b, grain(g + vec2(0., e), lvl + 1.6).b) - b0;
+  vec3 gx = dFdx(vP), gy = dFdy(vP), gr = vec3(0.), gf = gr; vec2 db = vec2(0.); float up3 = ss(.17, .30, s0);
+  if (up3 < .99) { gr = grain(g, lvl + 2.); gf = grain(g.yx * vec2(1., -1.) + 31., lvl); float e = exp2(floor(lvl)) * .012, b0 = grain(g, lvl + 1.6).b; db = vec2(grain(g + vec2(e, 0.), lvl + 1.6).b, grain(g + vec2(0., e), lvl + 1.6).b) - b0; }
+  /* 가파른 데는 세 방향 투영: 윗면은 내려다본 그림, 옆면은 벽에 비춘 그림 */
+  vec2 sw = s0 > .02 ? sides(n0) : vec2(0.), wl = feet(gx, gy); vec3 wm = vec3(.485);
+  if (up3 > .01) { float k = floor(lvl), f = ss(.35, .65, lvl - k); vec3 a = vec3(0.), b = a; if (f < .99) { a += (1. - f) * side(sw, g, vH, k + 2., wl); b += (1. - f) * side(sw, g + 31., vH, k, wl); } if (f > .01) { a += f * side(sw, g, vH, k + 3., wl); b += f * side(sw, g + 31., vH, k + 1., wl); } gr = mix(gr, a, up3); gf = mix(gf, b, up3); wm = side(sw, g + 11., vH, 7.2, wl); db *= 1. - up3; }
   n = normalize(n - vec3(db.x, 0., db.y) * (2.2 + 9. * ss(.02, .3, s0)));
   float s = 1. - n.y, wet = vB.x, red = vB.z;
-  float big = texture2D(uInk, g / 1024.).b, mid = texture2D(uInk, g / 128.).b;
+  float big = texture2D(uInk, g / 1024.).b, mid = mix(texture2D(uInk, g / 128.).b, wm.b, up3);
   /* 땅의 빛깔은 위성사진에서 얻어 물감으로 옮긴다: 어두운 데를 종이 쪽으로 밝히고, 푸른 데는 석록으로 */
   vec3 c; float green, bare, snow, dark; float rough = 0.;
   if (uHasS > .5) {
-    vec3 k = texture2D(uSat, vS).rgb; float L = dot(k, vec3(.3, .59, .11)); float cr = max(k.r - L, (k.b - L) * 1.6) / max(L, .05); k = mix(vec3(L), k, min(1., .26 / max(cr, .001))); vec3 lo = texture2D(uSat, vS, 3.).rgb; float Lo = dot(lo, vec3(.3, .59, .11)); rough = (L - Lo) / (Lo + .06);
+    vec3 lo = texture2D(uSat, vS, 3.).rgb, k = mix(texture2D(uSat, vS).rgb, lo, up3 * .9); /* 사진의 한 점은 9m: 벼랑에서는 세로줄로 늘어지니 뭉근한 빛깔만 빌린다 */ float L = dot(k, vec3(.3, .59, .11)); float cr = max(k.r - L, (k.b - L) * 1.6) / max(L, .05); k = mix(vec3(L), k, min(1., .26 / max(cr, .001))); float Lo = dot(lo, vec3(.3, .59, .11)); rough = (L - Lo) / (Lo + .06);
     green = ss(.0, .22, (k.g - max(k.r, k.b * .92)) / max(L, .05)); snow = ss(.72, .9, L) * ss(.28, .12, max(k.r, max(k.g, k.b)) - min(k.r, min(k.g, k.b))); snow = max(snow * ss(12., 4., T), ss(-14., -20., T) * ss(.5, .7, L)); dark = ss(.26, .1, L);
     float tn = .27 + .70 * pow(clamp(L, 0., 1.), .62); vec3 hue = clamp(k / max(L, .035), .3, 1.9); vec3 h2 = mix(vec3(1.), hue, mix(.62, .5, green)); c = h2 * tn / max(dot(h2, vec3(.3, .59, .11)), .5);
     vec3 mineral = mix(vec3(.45, .55, .40), vec3(.72, .77, .53), ss(.05, .42, L)); mineral = mix(mineral, vec3(.36, .49, .45), dark * ss(.05, .3, s0) * .6); c = mix(c, mineral, green * .52); c = mix(vec3(dot(c, vec3(.3, .55, .15))), c, .86); c *= 1. + clamp(rough, -.6, .9) * .50; bare = 1. - green;
@@ -72,23 +75,23 @@ void main() {
   /* 잔 빛깔: 면마다 조금씩, 결마다 조금씩 다르게 */
   float amp = 1. - .55 * snow; float far1 = ss(20., 160., vD); c *= 1. + ((vF - .5) * .20 * face + (gr.b - .5) * mix(.16, .30, far1) + (gf.b - .5) * mix(.12, .26, far1)) * amp; c = mix(c, c * vec3(1.10, 1.01, .86), (big - .35) * .5 * amp); c = mix(c, c * vec3(.90, 1.02, 1.06), ss(.5, .75, gf.b) * .5 * green);
   /* 바위: 가파른 곳은 흙이 벗겨져 회갈색 바위가 드러나고, 지층이 띠를 이룬다 */
-  float steep = ss(.14, .33, s0 + (gr.b - .5) * .20 + (mid - .485) * .22) * (1. - snow * .6), wood = max(ss(.55, .9, m.g), dark * green * ss(.03, .12, s0 + hollow * .02)) * ss(-6., -2., T);
-  float lime = ss(.28, .08, (c.r - c.b) / max(c.g, .05)) * .5 + .5 * ss(.25, .6, wet); lime *= 1. - ss(.3, .7, red); vec3 rk = mix(vec3(.60, .56, .49), vec3(.47, .47, .46), big); rk = mix(rk, c * .92, uHasS > .5 ? .55 : .3); rk = mix(rk, mix(vec3(.90, .89, .86), vec3(.72, .73, .74), ss(.4, .62, gr.b)) * mix(1., .55, ss(.35, .75, cun(n0, exp2(floor(clamp(lvl + 3., 3., 11.))))) * ss(.35, .55, mid + .1)), lime * .78); float sf = ss(2600., 500., vD), st = vH / 7. + mid * 2.2 + big * 5., s2 = vH / 52. + big * 3. + mid; rk *= mix(1., .86 + .24 * ss(.25, .55, abs(fract(st) - .5) * 2.) + (fract(sin(floor(st) * 91.7) * 437.) - .5) * .16, sf) * mix(1., .88 + .2 * ss(.2, .7, abs(fract(s2) - .5) * 2.), ss(300., 1500., vD) * ss(14000., 6000., vD)); c = mix(c, c * vec3(.80, .93, .72), green * ss(.16, .03, s0) * (1. - snow) * .45);
+  float steep = ss(.17, .27, s0 + (gr.b - .5) * .24 + (mid - .485) * .20 + (gf.g - .35) * .05) * (1. - snow * .6), wood = max(ss(.55, .9, m.g), dark * green * ss(.03, .12, s0 + hollow * .02)) * ss(-6., -2., T);
+  float lime = ss(.28, .08, (c.r - c.b) / max(c.g, .05)) * .5 + .5 * ss(.25, .6, wet); lime *= 1. - ss(.3, .7, red); vec3 rk = mix(vec3(.60, .56, .49), vec3(.47, .47, .46), big); rk = mix(rk, c * .92, uHasS > .5 ? .55 : .3); rk = mix(rk, mix(vec3(.90, .89, .86), vec3(.72, .73, .74), ss(.4, .62, gr.b)) * mix(1., .55, (steep > .01 ? ss(.35, .75, side(sw, g, vH, floor(clamp(lvl + 3., 3., 11.)), wl).r) : 0.) * ss(.35, .55, mid + .1)), lime * .78); float brk = ss(.47, .60, wm.b), sf = ss(2600., 500., vD) * mix(1., brk * .7, up3), st = vH / 9. + mid * 5. + big * 5., s2 = vH / 52. + big * 3. + mid * 2.; rk *= mix(1., .86 + .24 * ss(.25, .55, abs(fract(st) - .5) * 2.) + (fract(sin(floor(st) * 91.7) * 437.) - .5) * .16, sf) * mix(1., .88 + .2 * ss(.2, .7, abs(fract(s2) - .5) * 2.), ss(300., 1500., vD) * ss(14000., 6000., vD)); c = mix(c, c * vec3(.80, .93, .72), green * ss(.16, .03, s0) * (1. - snow) * .45);
   /* 원화의 대비: 벼랑은 상앗빛 흰 바위, 윗면은 짙은 청록과 올리브로 눌러 준다. 붉은 땅과 메마른 땅은 제 빛깔을 지킨다 */
   float iv = (1. - ss(.3, .7, red)) * mix(.25, 1., ss(.12, .5, wet)) * (.45 + .55 * ss(.30, .10, (c.r - c.b) / max(c.g, .05))); rk = mix(rk, vec3(.957, .965, .973) * clamp(.40 + .92 * dot(rk, vec3(.3, .55, .15)), .55, 1.06), iv * .84);
   c = mix(c, c * mix(vec3(.46, .64, .62), vec3(.80, .80, .52), ss(.38, .60, mid * .5 + big * .5)), green * (1. - snow) * mix(.30, .82, ss(.004, .07, s0)));
   /* 절벽: 틈마다 그늘이 지고, 턱과 등성이 위로는 풀과 덩굴이 덮여 흘러내린다 */
-  vec3 gx = dFdx(vP), gy = dFdy(vP), cl = vec3(0.); float crk = 0.; if (steep > .01) { cl = cleft(n0, g, vH, vD, gx, gy); float ny = mix(n0.y, fn.y, face * .25), gv = max(green, ss(.3, .7, wet) * .75) * ss(-5., 2., T) * (1. - snow); float veg = ss(-.09, .13, ny - .73 + (gf.b - .485) * .5 + (cl.z - .485) * 1.5 + hollow * .07) * gv; crk = cl.x * (1. - veg); rk *= mix(1., mix(.40, .60, iv), crk) * (.92 + .12 * ss(.1, .9, sin(cl.z * 40.) * .5 + .5)); rk = mix(rk, rk * vec3(.62, .66, .58), ss(.02, .30, veg) * ss(.75, .35, veg)); steep *= 1. - veg * .93; c = mix(c, c * vec3(.70, .84, .56), veg * ss(.10, .25, s0) * gv); }
+  vec3 cl = vec3(0.); float crk = 0.; if (steep > .01) { cl = cleft(n0, g, vH, vD, gx, gy); float ny = mix(n0.y, fn.y, face * .25), gv = max(green, ss(.3, .7, wet) * .75) * ss(-5., 2., T) * (1. - snow); /* 경계는 붓끝이 스치고 지나간 자국으로 갈린다 */ float veg = ss(-.03, .05, ny - .74 + (gf.b - .485) * .55 + (cl.z - .485) * 1.35 + (gr.r - .28) * .10 + (gf.g - .35) * .09 + hollow * .07) * gv; crk = cl.x * (1. - veg); rk *= mix(1., mix(.40, .60, iv), crk) * (.92 + .12 * ss(.1, .9, sin(cl.z * 40.) * .5 + .5)); rk = mix(rk, vec3(.42, .50, .26) * (.75 + .5 * gf.b), ss(.02, .35, veg) * ss(.95, .45, veg) * .75); steep *= 1. - veg * .93; c = mix(c, c * vec3(.70, .84, .56), veg * ss(.10, .25, s0) * gv); }
   /* 바위 노출: 풀밭 사이로 드러난 너럭바위 */
   float pl = texture2D(uInk, g / 61.).b * .7 + nea * .3, crop_ = ss(.588, .604, pl + (gf.b - .485) * .10) * ss(700., 300., vD) * (1. - ss(.3, .4, m.b)) * (1. - ss(.1, .3, m.r)) * ss(.025, .11, s0) * (1. - snow); steep = max(steep, crop_ * .85);
   c = mix(c, rk, steep * mix(.97, .86, wood)); if (crop_ > .01) { float k1 = texture2D(uInk, g / 5.3).b; c = mix(c, c * mix(vec3(.60, .64, .56), vec3(.92, .92, .90), ss(.36, .60, k1)), crop_ * ss(400., 120., vD)); } n = emboss(n, vP, cl.y * steep, .46 * ss(16000., 2500., vD));
   if (uHasS < .5 || red > .5) { float band = fract(vH / 23. + big * 1.3); vec3 rd = mix(vec3(.72, .37, .25), mix(vec3(.90, .70, .45), vec3(.80, .50, .33), step(.62, band)), step(.3, band)); c = mix(c, rd, ss(.45, .85, red) * ss(.03, .2, s0) * bare * .5); }
   /* 숲: 우듬지가 하나하나 태점으로 */
-  float dp = clamp(vD * .22, 14., 8192.), dl = floor(log2(dp)), dab = mix(texture2D(uInk, g / exp2(dl)).g, texture2D(uInk, g / exp2(dl + 1.)).g, fract(log2(dp))); float wf = wood * (1. - steep * .6) * (1. - snow);
+  float dp = clamp(vD * .22, 14., 8192.), dl = exp2(floor(log2(dp))), dab = steep > .97 ? .45 : mix(texture2D(uInk, g / dl).g, texture2D(uInk, g / (dl * 2.)).g, fract(log2(dp))); float wf = wood * (1. - steep * .6) * (1. - snow);
   c = mix(c, c * mix(vec3(.60, .66, .66), vec3(1.16, 1.18, 1.04), dab), wf * ss(20., 160., vD + 40.) * .9);
   vec3 cs = c; /* 잔 얼룩을 얹기 전의 땅 빛깔: 풀뿌리와 풀밭 바닥이 함께 쓴다 */
   /* 풀과 자갈: 발밑의 결 */
-  if (vD < 260.) { float nr = ss(260., 40., vD) * (1. - steep * .92); float tuft = texture2D(uInk, g / 9.).g * .6 + texture2D(uInk, g.yx / 3.1).g * .5, peb = texture2D(uInk, g / 5.).b * texture2D(uInk, g / 1.3 + .4).b; c = mix(c, c * mix(vec3(.72, .80, .66), vec3(1.14, 1.12, .92), tuft), green * nr * .75 * (1. - steep)); c = mix(c, c * (.70 + .95 * ss(.12, .42, peb)), bare * nr * .35 * (1. - snow)); float sk = texture2D(uInk, g / 4.2).r * ss(.35, .6, texture2D(uInk, g / 11.).b), dt = texture2D(uInk, g.yx / 1.9).g; c = mix(c, c * .62, sk * nr * .7); c *= 1. + (dt - .45) * .30 * ss(60., 8., vD) * (1. - snow) * (1. - steep); c = mix(c, c * mix(vec3(.86, .80, .70), vec3(1.05), ss(.35, .6, nea)), nr * .7 * (1. - snow)); }
+  if (vD < 260. && steep < .97) { float nr = ss(260., 40., vD) * (1. - steep * .92); float tuft = texture2D(uInk, g / 9.).g * .6 + texture2D(uInk, g.yx / 3.1).g * .5, peb = texture2D(uInk, g / 5.).b * texture2D(uInk, g / 1.3 + .4).b; c = mix(c, c * mix(vec3(.72, .80, .66), vec3(1.14, 1.12, .92), tuft), green * nr * .75 * (1. - steep)); c = mix(c, c * (.70 + .95 * ss(.12, .42, peb)), bare * nr * .35 * (1. - snow)); float sk = texture2D(uInk, g / 4.2).r * ss(.35, .6, texture2D(uInk, g / 11.).b), dt = texture2D(uInk, g.yx / 1.9).g; c = mix(c, c * .62, sk * nr * .7); c *= 1. + (dt - .45) * .30 * ss(60., 8., vD) * (1. - snow) * (1. - steep); c = mix(c, c * mix(vec3(.86, .80, .70), vec3(1.05), ss(.35, .6, nea)), nr * .7 * (1. - snow)); }
   /* 논밭: 실제 밭의 모양은 사진에 있고, 여기서는 가까운 이랑과 비탈밭의 둑을 더한다 */
   float farm = ss(.3, .4, m.b) * (1. - ss(.5, .6, m.b));
   if (farm > .01) for (int i = 0; i < 4; i++) { float q = texture2D(uMask, vM + vec2(i < 2 ? -.004 : .004, i == 0 || i == 2 ? -.004 : .004)).b; farm *= ss(.3, .4, q) * (1. - ss(.5, .6, q)); } /* 길의 가장자리를 논밭으로 잘못 칠하지 않도록 */
@@ -108,7 +111,7 @@ void main() {
   if (tr > .01) { float st = mix(9., 3., ss(900., 250., vD)), y = vH / st + (mid - .5) * .8, id = floor(y), l = fract(y), wtr = step(.35, fract(sin(id * 12.99 + floor(big * 9.)) * 437.5)); vec3 pd = mix(vec3(.58, .72, .42), vec3(.80, .88, .86), wtr * (.6 + .4 * ss(.9, .2, l))); c = mix(c, pd, tr * .9); c = mix(c, vec3(.24, .32, .22), tr * ss(.72, .95, l) * .8 * ss(5000., 900., vD)); }
   /* 흙길과 자갈: 넓은 잡음의 등고선을 따라 구불구불 이어지는 오솔길, 그리고 soil.js가 그려 둔 집 앞 길과 밑동 둘레의 맨흙 */
   float ph = 0., dirt = 0., gao = 0.; if (uGdB.w > 0.) { vec2 q = vec2(vP.x - uGdB.x, uGdB.y - vP.z) / uGdB.z + .5; float e = max(abs(q.x - .5), abs(q.y - .5)); if (e < .5) { vec4 t = texture2D(uGd, q) * ss(.5, .43, e); ph = t.r; dirt = t.g * .85; gao = max(t.b * .80, t.a * .42); } }
-  if (vD < 620. && m.b < .72) { vec2 w = g + (vec2(texture2D(uInk, g / 71.).b, texture2D(uInk, g.yx / 71. + .37).b) - .485) * 26.; const float E = 3.; float a0 = texture2D(uInk, w / 830.).b, ax = texture2D(uInk, (w + vec2(E, 0.)) / 830.).b - a0, az = texture2D(uInk, (w + vec2(0., E)) / 830.).b - a0, dl2 = abs(a0 - .485) / max(length(vec2(ax, az)) / E, 4e-4);
+  if (vD < 620. && m.b < .72 && s0 < .24) { vec2 w = g + (vec2(texture2D(uInk, g / 71.).b, texture2D(uInk, g.yx / 71. + .37).b) - .485) * 26.; const float E = 3.; float a0 = texture2D(uInk, w / 830.).b, ax = texture2D(uInk, (w + vec2(E, 0.)) / 830.).b - a0, az = texture2D(uInk, (w + vec2(0., E)) / 830.).b - a0, dl2 = abs(a0 - .485) / max(length(vec2(ax, az)) / E, 4e-4);
     ph = max(ph, ss(1.55, .55, dl2 + (nea - .485) * 2.6) * ss(.40, .47, texture2D(uInk, g / 1900. + .2).b) * ss(620., 380., vD) * (1. - ss(.10, .24, s0)) * (1. - ss(.2, .35, m.b)) * (1. - ss(.08, .3, m.r)) * (1. - farm)); }
   { float fl = (1. - ss(.16, .34, s0)); ph *= (1. - snow) * fl; dirt *= (1. - snow * .7) * fl; } float grv = 0.; if (ph + dirt > .01) { float n1 = texture2D(uInk, g / 2.3).b, st1 = texture2D(uInk, g / 1.7).g, st2 = texture2D(uInk, g.yx / .83 + .4).g; vec3 so = mix(vec3(.62, .52, .39), vec3(.47, .38, .29), ss(.35, .62, n1 * .6 + nea * .4)); so = mix(so, c * vec3(1.20, 1.0, .78), .30); so = mix(so, vec3(.70, .47, .34), red * .4);
     /* 자갈이 모인 데는 자갈빛으로, 길 한가운데는 밟혀 환하게 */
@@ -121,7 +124,7 @@ void main() {
     vec2 tf = turf(g); float gl = dot(cs, vec3(.3, .55, .15)); vec3 rt = mix(cs, gl * mix(vec3(.86, 1.12, .62), vec3(1.10, 1.03, .62), tf.y), .55) * mix(.86, .66, tf.x); float bl = texture2D(uInk, g / 1.6).g * .55 + texture2D(uInk, g.yx / .9 + .27).g * .45; rt *= mix(1., mix(.82, 1.10, ss(.22, .72, bl)), ss(34., 6., vD) * mix(1., .55, tf.x)); c = mix(c, rt * (.94 + .12 * nea), ss(.10, .55, gw) * ss(66., 26., vD) * mix(.90, .55, farm)); }
   if (uBake > .5) { gl_FragColor = vec4(c * (1. - gao * .7), gw + step(.5, gw) * ss(.35, .6, farm)); return; }
   /* 붓질: 화면에서 늘 비슷한 크기로 보이게 거리마다 결의 크기를 바꾼다 */
-  float lv = log2(clamp(vD * .5, 8., 16384.)), k = floor(lv), ln = mix(cun(n0, exp2(k)), cun(n0, exp2(k + 1.)), lv - k); float rock = ss(.05, .36, s0) * (1. - snow * .5) * (1. - wf * .45);
+  float lv = log2(clamp(vD * .5, 8., 16384.)), k = floor(lv), ln = 0., rock = ss(.05, .36, s0) * (1. - snow * .5) * (1. - wf * .45); if (rock > .01) { float f = ss(.3, .7, lv - k); if (f < .99) ln += (1. - f) * side(sw, g, vH, k, wl).r; if (f > .01) ln += f * side(sw, g, vH, k + 1., wl).r; }
   float sd = shade(vP, n0), raw = dot(n, uSun), lit = clamp(raw * .80 + .30, 0., 1.); lit = mix(lit, ss(.22, .62, lit), .5) * mix(.32, 1., sd);
   /* 멀수록 잔결 대신 골과 등성이의 큰 음영이 산의 생김새를 말해 준다 */
   float fr = ss(500., 4000., vD), ao = clamp(1. + (hollow * .55 + ridge * .28) * (1. + .7 * fr), .42, 1.26);
@@ -180,6 +183,6 @@ export class Terrain {
     for (const [k, c] of this.m) { c.me.visible = show.has(c); if (c.me.visible) this.mask(c); else if (c.seen < this.t - 40) { this.g.remove(c.me); c.me.geometry.dispose(); c.me.material.dispose(); this.m.delete(k); } }
     if (!this.shown || this.shown.size !== show.size || [...show].some((c) => !this.shown.has(c))) this.stamp++; this.want = want.length; this.shown = show; if (this.t % 20 === 0) { sweep(); vsweep(); ssweep(); }
   }
-  cull(cam) { const f = this.f || (this.f = new THREE.Frustum()), M = this.M || (this.M = new THREE.Matrix4()), b = this.b || (this.b = new THREE.Box3()); f.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); let n = 0; for (const c of this.shown || []) { const dd = c.l > 9000 ? 900 : 0; b.min.set(c.bx, c.lo - dd, c.bz); b.max.set(c.bx + c.l, c.hi, c.bz + c.l); c.me.visible = f.intersectsBox(b); if (c.me.visible) n++; } this.drawn = n; }
+  cull(cam) { const f = this.f || (this.f = new THREE.Frustum()), M = this.M || (this.M = new THREE.Matrix4()), b = this.b || (this.b = new THREE.Box3()); f.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); let n = 0; for (const c of this.shown || []) { const dd = c.l > 9000 ? 900 : 0; b.min.set(c.bx, c.lo - dd, c.bz); b.max.set(c.bx + c.l, c.hi, c.bz + c.l); c.me.visible = f.intersectsBox(b); if (c.me.visible) { n++; /* 가까운 조각부터 그려 앞산에 가린 뒷산은 칠하지 않는다. 나무와 집(0)은 그보다 먼저 */ c.me.renderOrder = 1 + b.distanceToPoint(cam.position); } } this.drawn = n; }
   clear() { for (const c of this.m.values()) { this.g.remove(c.me); c.me.geometry.dispose(); c.me.material.dispose(); } this.m.clear(); }
 }

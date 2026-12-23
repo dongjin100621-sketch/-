@@ -82,7 +82,7 @@ vec4 ga = vec4(t0.a, t1.a, t2.a, t3.a); float gs = dot(step(vec4(.035), ga) * st
 float L = max(abs(a + b - 2. * w), abs(d + e - 2. * w)) / max(w, 2e-6); 
 /* 계단처럼 깨지는 윤곽만 옆 점과 섞고, 면 안의 결은 섞지 않고 오히려 조금 세운다 */
 float eg = ss(.015, .15, L), land = step(1.5e-6, w); c = mix(c, min(av, c + .4), .30 * max(eg, 1. - land)); c += clamp((c - av) * .38, -.07, .07) * (1. - eg) * land * ss(3., 30., dist); vec2 q = vU * vec2(uAsp, 1.); float n = texture2D(uInk, q * 1.7).b;
-float fa = ss(200., 3500., dist), ed = ss(mix(.10, .22, fa), mix(.42, .80, fa), L) * c0.a * (.55 + .8 * n) * mix(1., .22, fa) * ss(40000., 15000., dist); vec3 ink = c * mix(vec3(.18, .19, .22), vec3(.62, .65, .70), ss(800., 12000., dist)); c = mix(c, ink, clamp(ed, 0., 1.) * .85);
+float fa = ss(200., 3500., dist), ed = ss(mix(.10, .22, fa), mix(.42, .80, fa), L) * c0.a * (.55 + .8 * n) * mix(1., .16, fa) * ss(9000., 2600., dist); vec3 ink = c * mix(vec3(.18, .19, .22), vec3(.62, .65, .70), ss(800., 12000., dist)); c = mix(c, ink, clamp(ed, 0., 1.) * .85);
 /* 그 위로 안개, 빛 내림, 번짐 */
 vec4 v = vol(w); c = c * v.a + v.rgb; float r = texture2D(tR, vU).a * uRay; c += uGlow * vec3(1., .93, .80) * r * mix(.72, .30, ss(0., 1.6, dot(c, vec3(.3, .55, .15)))); c += texture2D(tB, vU).rgb * .30 + texture2D(tB2, vU).rgb * .44;
 /* 필름처럼: 밝은 데는 부드럽게 눕고, 그늘에는 푸른빛 */
