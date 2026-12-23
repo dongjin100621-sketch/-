@@ -1,4 +1,4 @@
-/* 지도 조각(MVT)에서 물·숲·길·마을을 읽어, 땅에 칠할 가림 그림을 만든다. R 물, G 숲(가득)과 풀(절반), B 길(가득)과 논밭(절반) */
+/* 지도 조각(MVT)에서 물·숲·길·마을을 읽어, 땅에 칠할 가림 그림을 만든다. R 물, G 숲(가득)과 풀(절반), B 큰길(가득), 농로와 오솔길(.86), 논밭(절반) */
 import { job, get, hook } from './geo.js';
 const dec = new TextDecoder();
 class Pb {
@@ -42,7 +42,7 @@ export function paintMask(L, z, n, m) {
   g.globalCompositeOperation = 'source-over'; for (const f of L.water || []) if (f.type === 3 && f.p.brunnel !== 'tunnel') fill(f, '#ff0000');
   g.globalCompositeOperation = 'lighten';
   for (const f of L.waterway || []) { if (f.p.brunnel === 'tunnel') continue; const w = f.p.class === 'river' ? 26 : f.p.class === 'canal' ? 12 : 3.5; if (z < 12 && f.p.class !== 'river') continue; g.strokeStyle = z < 10 ? '#900000' : '#ff0000'; g.lineWidth = Math.max(z >= 14 ? 1 : .9, w * k); g.beginPath(); path(g, f, n); g.stroke(); }
-  if (z >= 12) for (const pass of [0, 1]) for (const f of L.transportation || []) { const w = RW[f.p.class]; if (!w || f.type !== 2 || f.p.brunnel === 'tunnel') continue; const br = f.p.brunnel === 'bridge'; if (br !== !!pass) continue; if (z < 14 && w < 6) continue; g.globalCompositeOperation = br ? 'source-over' : 'lighten'; g.strokeStyle = '#0000ff'; g.lineWidth = Math.max(z >= 14 ? 1.2 : .8, (w + (br ? 3 : 0)) * k); g.beginPath(); path(g, f, n); g.stroke(); }
+  if (z >= 12) for (const pass of [0, 1]) for (const f of L.transportation || []) { const w = RW[f.p.class]; if (!w || f.type !== 2 || f.p.brunnel === 'tunnel') continue; const br = f.p.brunnel === 'bridge'; if (br !== !!pass) continue; if (z < 14 && w < 6) continue; g.globalCompositeOperation = br ? 'source-over' : 'lighten'; g.strokeStyle = w < 6 && !br ? '#0000dc' : '#0000ff'; g.lineWidth = Math.max(z >= 14 ? 1.2 : .8, (w + (br ? 3 : 0)) * k); g.beginPath(); path(g, f, n); g.stroke(); }
   g.globalCompositeOperation = 'source-over'; return c;
 }
 const map = new Map(); let tick = 0; export const V = { px: 512 };

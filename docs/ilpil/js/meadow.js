@@ -17,7 +17,7 @@ void main() {
   vec2 q = aI.xy + b, uv = vec2(q.x - uGB.x, uGB.y - q.y) / uGB.z + .5; if (min(min(uv.x, uv.y), min(1. - uv.x, 1. - uv.y)) < .004) return;
   vec4 G = texture2D(uGC, uv); vec2 wo = q + uOff; float r2 = h1(floor(mod(wo, 512.) * 16.) + 3.1), farm = clamp(G.a - 1., 0., 1.);
   /* 논밭에서는 이랑을 따라 줄지어 선다. 밭마다 키와 빛깔이 다르다 */
-  float crop = 0., fh = 0.; if (farm > .5) { vec2 id = floor(wo / vec2(96., 64.)); fh = fract(sin(dot(id, vec2(12.9, 78.2))) * 437.); float a = step(.5, fh) * 1.5708 + .12, ph = (wo.x * cos(a) + wo.y * sin(a)) * 4.6 + texture2D(uInk, wo / 128.).b * 6.; q -= vec2(cos(a), sin(a)) * (mod(ph, 6.2832) - 3.1416) / 4.6 * .72; uv = vec2(q.x - uGB.x, uGB.y - q.y) / uGB.z + .5; crop = 1.; }
+  float crop = 0., fh = 0.; if (farm > .5) { vec2 id = floor(plot(wo) / vec2(96., 64.)); fh = fract(sin(dot(id, vec2(12.9, 78.2))) * 437.); float a = step(.5, fh) * 1.5708 + .12, ph = (wo.x * cos(a) + wo.y * sin(a)) * 4.6 + texture2D(uInk, wo / 128.).b * 6.; q -= vec2(cos(a), sin(a)) * (mod(ph, 6.2832) - 3.1416) / 4.6 * .72; uv = vec2(q.x - uGB.x, uGB.y - q.y) / uGB.z + .5; crop = 1.; }
   vec4 H = texture2D(uGH, uv); if (H.a < .9) return;
   float d = distance(cameraPosition, vec3(q.x, H.x + uGB.w, q.y)), keep = min(1., pow(uD0 / max(d, .1), 1.5)), edge = ss(uGR, uGR * .60, d);
   float grow = ss(.10, .85, G.a); /* 길가와 맨땅 쪽으로 갈수록 키부터 낮아진다 */
