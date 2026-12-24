@@ -117,14 +117,14 @@ export function hAt(z, u, v) {
 }
 /* 자료는 약 30m 간격이라, 그보다 작은 바위 결은 비탈의 가파르기에 맞춰 보탠다 */
 export const FZ = 12, UN = 2 ** 24;
-export let flats = []; export const setFlats = (l) => { flats = l; };
+export let flats = []; export const setFlats = (l) => { flats = l; for (const q of l) q.w = q.r * 2 / O.S; };
 let onW = 0; /* 방금 잰 자리가 물인 정도 */
 function slopeAt(u, v) { const s = N * 2 ** FZ, X = u * s - .5, Y = v * s - .5, i = Math.floor(X), j = Math.floor(Y), a = X - i, b = Y - j, m = O.S / s; const wt = (i, j) => { const t = tile(FZ, i >> 8, j >> 8); return t?.w ? t.w[(j & 255) * N + (i & 255)] / 255 : 0; }, li = i & 255, lj = j & 255;
   if (li < 255 && lj < 255) { const t = tile(FZ, i >> 8, j >> 8); if (t) { const o = lj * N + li, h = t.h, w = t.w; onW = w ? lerp(lerp(w[o], w[o + 1], a), lerp(w[o + N], w[o + N + 1], a), b) / 255 : 0; return Math.hypot(lerp(h[o + 1] - h[o], h[o + N + 1] - h[o + N], b), lerp(h[o + N] - h[o], h[o + N + 1] - h[o + 1], a)) / m; } }
   onW = lerp(lerp(wt(i, j), wt(i + 1, j), a), lerp(wt(i, j + 1), wt(i + 1, j + 1), a), b); const p = px(FZ, i, j), q = px(FZ, i + 1, j), r = px(FZ, i, j + 1), w = px(FZ, i + 1, j + 1); return Math.hypot(lerp(q - p, w - r, b), lerp(r - p, w - q, a)) / m; }
 export function fine(u, v) {
   let h = hAt(FZ, u, v); if (h !== h) return h; const s = slopeAt(u, v), dry = 1 - onW, x = u * UN, y = v * UN; let k = smooth(.18, 1.1, s), f = 0;
-  for (const q of flats) { const d = Math.hypot(u - q.u, v - q.v) * O.S; if (d < q.r * 2) { const w = 1 - smooth(q.r, q.r * 2, d); f = Math.max(f, w); if (q.h === undefined) q.h = hAt(FZ, q.u, q.v); if (q.h === q.h) h = lerp(h, q.h, w); else { q.h = undefined; return NaN; } } }
+  for (const q of flats) { if (u - q.u > q.w || q.u - u > q.w || v - q.v > q.w || q.v - v > q.w) continue; const d = Math.hypot(u - q.u, v - q.v) * O.S; if (d < q.r * 2) { const w = 1 - smooth(q.r, q.r * 2, d); f = Math.max(f, w); if (q.h === undefined) q.h = hAt(FZ, q.u, q.v); if (q.h === q.h) h = lerp(h, q.h, w); else { q.h = undefined; return NaN; } } }
   k *= (1 - f) * dry; const g = (1 - f) * dry, w1 = noise(x / 90, y / 90), rid = (l, o) => { const r = 1 - Math.abs(noise((x * .8 + y * .6) / l + o, (y * .8 - x * .6) / l) * 2 - 1); return r * r * 1.25; };
   if (k > .01) {
     /* 여러 겹의 바위 등: 큰 굴곡 위에 작은 굴곡, 앞 겹의 등성이에서 다음 겹이 더 거칠다 */
