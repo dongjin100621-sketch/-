@@ -1,6 +1,7 @@
 /* 지도 조각(MVT)에서 물·숲·길·마을을 읽어, 땅에 칠할 가림 그림을 만든다. R 물, G 숲(가득)과 풀(절반), B 큰길(가득), 농로와 오솔길(.86), 논밭(절반), A 물가까지의 거리(뭍 -12m ~ 물 36m) */
 import { job, get, hook } from './geo.js';
 import { clamp } from './util.js';
+import { crew, paper } from './crew.js';
 const dec = new TextDecoder();
 class Pb {
   constructor(b) { this.b = b; this.i = 0; this.e = b.length; }
@@ -30,7 +31,7 @@ export function decode(buf) {
   } return out;
 }
 let src = null; const ready = get('https://tiles.openfreemap.org/planet').then((r) => r.json()).then((j) => { src = j.tiles[0]; }).catch(() => {});
-export async function vector(z, x, y) { await ready; if (!src) { const j = await (await get('https://tiles.openfreemap.org/planet')).json(); src = j.tiles[0]; } return decode(await (await get(src.replace('{z}', z).replace('{x}', x).replace('{y}', y))).arrayBuffer()); }
+export async function vector(z, x, y, raw = {}) { await ready; if (!src) { const j = await (await get('https://tiles.openfreemap.org/planet')).json(); src = j.tiles[0]; } raw.b = await (await get(src.replace('{z}', z).replace('{x}', x).replace('{y}', y))).arrayBuffer(); return decode(raw.b); }
 
 hook.water = vector;
 const path = (g, f, n) => { for (const r of f.rings) { for (let i = 0; i < r.length; i += 2) i ? g.lineTo(r[i] * n, r[i + 1] * n) : g.moveTo(r[0] * n, r[1] * n); } };
@@ -49,7 +50,7 @@ export function paintMask(L, z, n, m) {
   const d = g.getImageData(q, q, n, n).data; for (let j = 0, o = 3; j < n; j++) for (let i = 0; i < n; i++, o += 4) d[o] = far ? clamp((far[(j + q) * w + i + q] + 12) / 48 * 255, 0, 255) : 0;
   return new Uint8Array(d.buffer);
 }
-const cv = document.createElement('canvas');
+const cv = paper(1, 1);
 /* 물가까지의 거리(m, 물 쪽이 +). 가장자리의 번진 농도로 칸보다 잘게 재고, 두 번 훑어 퍼뜨린다 */
 function shore(d, w, px) {
   const n = w * w, D = sd.length === n ? sd : (sd = new Float32Array(n)), W = sw.length === n ? sw : (sw = new Uint8Array(n)), S = Math.SQRT2; let any = 0; D.fill(99);
@@ -61,11 +62,13 @@ function shore(d, w, px) {
 }
 let sd = new Float32Array(0), sw = new Uint8Array(0);
 const map = new Map(); let tick = 0; export const V = { px: 512 };
+/* 지도 조각의 글과 도형(L)은 집을 짓거나 이름을 찾을 때에야 푼다 */
+class Tile { constructor(z, x, y) { this.z = z; this.x = x; this.y = y; this.o = this.b = this.d = this.tex = null; this.use = 0; } get L() { if (this.b) { this.o = decode(this.b); this.b = null; } return this.o; } }
 export function vtile(z, x, y, S, p = z - .5) {
-  const k = z + '/' + x + '/' + y; let t = map.get(k);
-  if (!t) { t = { L: null, d: null, tex: null, use: 0, z, x, y }; map.set(k, t); job(p, async () => { const L = await vector(z, x, y), n = z >= 14 ? V.px : 512; t.d = paintMask(L, z, n, S / 2 ** z); t.n = n; t.L = L; }, () => setTimeout(() => map.delete(k), 9000)); }
-  t.use = tick; return t.L ? t : null;
+  const k = (x * 32768 + y) * 32 + z; let t = map.get(k);
+  if (!t) { t = new Tile(z, x, y); map.set(k, t); job(p, async () => { const n = z >= 14 ? V.px : 512, m = S / 2 ** z; let r = null; if (crew.on) try { r = await crew.map.ask({ t: 'mask', z, x, y, n, m }); } catch (e) { if (crew.on) throw e; } if (r) t.b = r.b; else { t.o = await vector(z, x, y); r = { d: paintMask(t.o, z, n, m) }; } t.n = n; t.d = r.d; }, () => setTimeout(() => map.delete(k), 9000), [z, x, y], () => map.delete(k)); }
+  t.use = tick; return t.d ? t : null;
 }
-export function vsweep() { tick++; if (map.size > 100) for (const [k, t] of [...map].sort((a, b) => a[1].use - b[1].use).slice(0, map.size - 80)) if (t.L && t.use < tick - 3) { t.tex?.dispose(); map.delete(k); } }
+export function vsweep() { tick++; if (map.size > 100) for (const [k, t] of [...map].sort((a, b) => a[1].use - b[1].use).slice(0, map.size - 80)) if (t.d && t.use < tick - 3) { t.tex?.dispose(); map.delete(k); } }
 /* 그 자리의 [물, 숲, 길]. 아직 못 받았으면 null */
 export function maskAt(u, v, S) { const s = 2 ** 14, X = u * s, Y = v * s, x = Math.floor(X), y = Math.floor(Y), t = vtile(14, x, y, S); if (!t) return null; const n = t.n, i = Math.min(n - 1, ((X - x) * n) | 0), j = Math.min(n - 1, ((Y - y) * n) | 0), o = (j * n + i) * 4; return [t.d[o], t.d[o + 1], t.d[o + 2]]; }

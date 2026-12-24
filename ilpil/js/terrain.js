@@ -1,6 +1,8 @@
 /* 땅: 가까울수록 잘게 나뉘는 조각들. 조각 하나가 지도 조각 한 칸(z/x/y)이다 */
 import * as THREE from './three.module.min.js';
-import { O, C, hAt, fine, tile, FZ, GZ, SEG, toXZ, climate, uLon, vLat, sweep } from './geo.js';
+import { O, tile, FZ, GZ, SEG, toXZ, sweep } from './geo.js';
+import { crew } from './crew.js';
+import { mesh, known } from './mesh.js';
 import { vtile, vsweep } from './mvt.js';
 import { satFor, satTex, ssweep, touch } from './sat.js';
 import { shared, U, WATER, AN, MIST, SHADE, ROCK, TURF } from './ink.js';
@@ -36,8 +38,8 @@ const FS = `precision highp float; uniform sampler2D uMask, uSat, uNm; uniform f
 ${MIST}
 ${SHADE}
 ${ROCK}
-/* 붙어 있는 두 크기의 결을 거리에 따라 이어 붙인다: 가까이 가도 멀어져도 화면에서 늘 비슷한 촘촘함 */
-vec3 grain(vec2 g, float lv) { float k = floor(lv); return mix(texture2D(uInk, g / exp2(k)).rgb, texture2D(uInk, g / exp2(k + 1.)).rgb, lv - k); }
+uniform vec4 uSoil, uGrassT, uRockT; uniform vec3 uLandK;
+vec3 dull(vec3 w) { float l = dot(w, vec3(.3, .55, .15)); return mix(w, vec3(.93, 1.01, 1.03) * mix(l, .5, .12), uLandK.z); }
 ${TURF}
 ${SEA}
 /* 흙탕물의 정도: 황허처럼 실제로 누런 강은 위성사진의 빛깔에서 알아본다 */
@@ -49,16 +51,15 @@ void main() {
   float s0 = 1. - n0.y;
   vec4 m4 = uHas > .5 ? texture2D(uMask, vM) : vec4(0.); vec3 m = m4.rgb; float dw = m4.a * 48. - 12., T = vB.y - vH * .0065, nea = texture2D(uInk, g / 16.).b;
   /* 물 한가운데: 땅의 빛깔을 하나도 셈하지 않고 물만 칠한다 */
-  if (uBake < .5 && m.r > .985 && m.b < .3 && dw > 5. && s0 < .09) { float sd = shade(vP, n0), sh = ss(.7, .1, length(vP.xz - uHero.xz)) * ss(9., 0., abs(vP.y - uHero.y)) * .45; gl_FragColor = vec4(mist(water(vec3(.4), g, vP, vD, dw + (nea - .5) * .6 * near, sd, siltAt(), ss(-6., -14., T)) * (1. - sh), vP, vD), .25); return; }
+  if (uBake < .5 && m.r > .985 && m.b < .3 && dw > 5. && s0 < .09) { float sd = shade(vP, n0), sh = ss(.7, .1, length(vP.xz - uHero.xz)) * ss(9., 0., abs(vP.y - uHero.y)) * .45; gl_FragColor = vec4(mist(dull(water(vec3(.4), g, vP, vD, dw + (nea - .5) * .6 * near, sd, siltAt(), ss(-6., -14., T))) * (1. - sh), vP, vD), .25); return; }
   /* 각진 면: 가까운 비탈은 삼각형 하나하나가 도끼로 찍은 바위 면처럼 보인다 */
   vec3 fn = normalize(cross(dFdx(vP), dFdy(vP))); fn *= sign(fn.y + 1e-5); float face = ss(900., 120., vD) * ss(.015, .12, s0); vec3 n = normalize(mix(n0, fn, face * .75));
-  /* 더 잔 굴곡은 결 그림에서 */
-  vec3 gx = dFdx(vP), gy = dFdy(vP), gr = vec3(0.), gf = gr; vec2 db = vec2(0.); float up3 = ss(.17, .30, s0);
-  if (up3 < .99) { gr = grain(g, lvl + 2.); gf = grain(g.yx * vec2(1., -1.) + 31., lvl); float e = exp2(floor(lvl)) * .012, b0 = grain(g, lvl + 1.6).b; db = vec2(grain(g + vec2(e, 0.), lvl + 1.6).b, grain(g + vec2(0., e), lvl + 1.6).b) - b0; }
-  /* 가파른 데는 세 방향 투영: 윗면은 내려다본 그림, 옆면은 벽에 비춘 그림 */
-  vec2 sw = s0 > .02 ? sides(n0) : vec2(0.), wl = feet(gx, gy); vec3 wm = vec3(.485);
-  if (up3 > .01) { float k = floor(lvl), f = ss(.35, .65, lvl - k); vec3 a = vec3(0.), b = a; if (f < .99) { a += (1. - f) * side(sw, g, vH, k + 2., wl); b += (1. - f) * side(sw, g + 31., vH, k, wl); } if (f > .01) { a += f * side(sw, g, vH, k + 3., wl); b += f * side(sw, g + 31., vH, k + 1., wl); } gr = mix(gr, a, up3); gf = mix(gf, b, up3); wm = side(sw, g + 11., vH, 7.2, wl); db *= 1. - up3; }
-  n = normalize(n - vec3(db.x, 0., db.y) * (2.2 + 9. * ss(.02, .3, s0)));
+  /* 결: 완만한 데는 위에서, 가파른 데는 옆에서 비춘 그림. 가까운 결 A와 네 배 큰 결 B 두 장을 거리에 따라 넘긴다 */
+  vec3 gx = dFdx(vP), gy = dFdy(vP); float up3 = ss(.15, .28, s0); vec2 sw = s0 > .02 ? sides(n0) : vec2(0.); vec3 tw = vec3(sw.x * up3, 1. - up3, sw.y * up3), fl3 = vec3(foot(gx.zy, gy.zy), foot(gx.xz, gy.xz), foot(gx.xy, gy.xy));
+  float lk = log2(clamp(vD * .60, 5., 32768.)) * .5, kf = floor(lk), kt = ss(.12, .88, lk - kf); vec4 A = vec4(.485, 0., .485, .8), B = A; if (kt < .99) A = tri(tw, g, vH, kf * 2., fl3); if (kt > .01) B = tri(tw, g + 31., vH, kf * 2. + 2., fl3);
+  vec4 pk = mix(A, B, kt); vec2 pw = sqrt(vec2(1. - kt, kt)); float rg = .485 + dot(vec2(A.r, B.r) - .485, pw), ms = .485 + dot(vec2(A.b, B.b) - .485, pw), crv = max(A.g * (1. - kt), B.g * kt); /* rg 바위 결, ms 이끼와 먼지, crv 틈 */
+  float gh = exp2(kf * 2.) * dot((mix(vec2(A.b, B.b) * .5, vec2(A.r, B.r), up3) - .3) * vec2(1., 4.), vec2(1. - kt, kt)) * mix(.022, .040, up3); vec3 gr = vec3(.28 + crv * .5 * up3, .35, mix(ms, rg, up3)), gf = vec3(0., .35 + (ms - .485) * up3, mix(A.b * (1. - kt) + B.b * kt, .485 + (rg - .485) * .8, up3)), wm = vec3(.485 + (ms - .485) * .9);
+  n = emboss(n, vP, gh, mix(.55, .0, up3) * ss(5000., 800., vD));
   float s = 1. - n.y, wet = vB.x, red = vB.z;
   float big = texture2D(uInk, g / 1024.).b, mid = mix(texture2D(uInk, g / 128.).b, wm.b, up3);
   /* 땅의 빛깔은 위성사진에서 얻어 물감으로 옮긴다: 어두운 데를 종이 쪽으로 밝히고, 푸른 데는 석록으로 */
@@ -76,16 +77,18 @@ void main() {
   float amp = 1. - .55 * snow; float far1 = ss(20., 160., vD); c *= 1. + ((vF - .5) * .20 * face + (gr.b - .5) * mix(.16, .30, far1) + (gf.b - .5) * mix(.12, .26, far1)) * amp; c = mix(c, c * vec3(1.10, 1.01, .86), (big - .35) * .5 * amp); c = mix(c, c * vec3(.90, 1.02, 1.06), ss(.5, .75, gf.b) * .5 * green);
   /* 바위: 가파른 곳은 흙이 벗겨져 회갈색 바위가 드러나고, 지층이 띠를 이룬다 */
   float steep = ss(.17, .27, s0 + (gr.b - .5) * .24 + (mid - .485) * .20 + (gf.g - .35) * .05) * (1. - snow * .6), wood = max(ss(.55, .9, m.g), dark * green * ss(.03, .12, s0 + hollow * .02)) * ss(-6., -2., T);
-  float lime = ss(.28, .08, (c.r - c.b) / max(c.g, .05)) * .5 + .5 * ss(.25, .6, wet); lime *= 1. - ss(.3, .7, red); vec3 rk = mix(vec3(.60, .56, .49), vec3(.47, .47, .46), big); rk = mix(rk, c * .92, uHasS > .5 ? .55 : .3); rk = mix(rk, mix(vec3(.90, .89, .86), vec3(.72, .73, .74), ss(.4, .62, gr.b)) * mix(1., .55, (steep > .01 ? ss(.35, .75, side(sw, g, vH, floor(clamp(lvl + 3., 3., 11.)), wl).r) : 0.) * ss(.35, .55, mid + .1)), lime * .78); float brk = ss(.47, .60, wm.b), sf = ss(2600., 500., vD) * mix(1., brk * .7, up3), st = vH / 9. + mid * 5. + big * 5., s2 = vH / 52. + big * 3. + mid * 2.; rk *= mix(1., .86 + .24 * ss(.25, .55, abs(fract(st) - .5) * 2.) + (fract(sin(floor(st) * 91.7) * 437.) - .5) * .16, sf) * mix(1., .88 + .2 * ss(.2, .7, abs(fract(s2) - .5) * 2.), ss(300., 1500., vD) * ss(14000., 6000., vD)); c = mix(c, c * vec3(.80, .93, .72), green * ss(.16, .03, s0) * (1. - snow) * .45);
+  float lime = ss(.28, .08, (c.r - c.b) / max(c.g, .05)) * .5 + .5 * ss(.25, .6, wet); lime *= 1. - ss(.3, .7, red); vec3 rk = mix(vec3(.60, .56, .49), vec3(.47, .47, .46), big); rk = mix(rk, c * .92, uHasS > .5 ? .55 : .3); rk = mix(rk, mix(vec3(.90, .89, .86), vec3(.72, .73, .74), ss(.4, .62, gr.b)) * mix(1., .60, ss(.30, .85, crv) * up3), lime * .78); float brk = ss(.47, .60, wm.b), sf = ss(2600., 500., vD) * mix(1., brk * .7, up3); rk *= mix(1., .84 + .27 * ss(.24, .74, rg), max(sf, up3 * .7)); c = mix(c, c * vec3(.80, .93, .72), green * ss(.16, .03, s0) * (1. - snow) * .45);
   /* 원화의 대비: 벼랑은 상앗빛 흰 바위, 윗면은 짙은 청록과 올리브로 눌러 준다. 붉은 땅과 메마른 땅은 제 빛깔을 지킨다 */
   float iv = (1. - ss(.3, .7, red)) * mix(.25, 1., ss(.12, .5, wet)) * (.45 + .55 * ss(.30, .10, (c.r - c.b) / max(c.g, .05))); rk = mix(rk, vec3(.957, .965, .973) * clamp(.40 + .92 * dot(rk, vec3(.3, .55, .15)), .55, 1.06), iv * .84);
   c = mix(c, c * mix(vec3(.46, .64, .62), vec3(.80, .80, .52), ss(.38, .60, mid * .5 + big * .5)), green * (1. - snow) * mix(.30, .82, ss(.004, .07, s0)));
+  /* 고장의 빛깔: 밝기는 그대로 두고 색만 고장의 흙, 풀, 바위 쪽으로 당긴다 (region.js) */
+  { float l1 = dot(c, vec3(.3, .55, .15)), l2 = dot(rk, vec3(.3, .55, .15)); vec4 t = mix(uSoil, uGrassT, green); c = mix(c, t.rgb * l1 / dot(t.rgb + 1e-4, vec3(.3, .55, .15)), t.a * (1. - snow) * (1. - m.r)); rk = mix(rk, uRockT.rgb * l2 / dot(uRockT.rgb + 1e-4, vec3(.3, .55, .15)), uRockT.a * (1. - snow)); }
   /* 절벽: 틈마다 그늘이 지고, 턱과 등성이 위로는 풀과 덩굴이 덮여 흘러내린다 */
-  vec3 cl = vec3(0.); float crk = 0.; if (steep > .01) { cl = cleft(n0, g, vH, vD, gx, gy); float ny = mix(n0.y, fn.y, face * .25), gv = max(green, ss(.3, .7, wet) * .75) * ss(-5., 2., T) * (1. - snow); /* 경계는 붓끝이 스치고 지나간 자국으로 갈린다 */ float veg = ss(-.03, .05, ny - .74 + (gf.b - .485) * .55 + (cl.z - .485) * 1.35 + (gr.r - .28) * .10 + (gf.g - .35) * .09 + hollow * .07) * gv; crk = cl.x * (1. - veg); rk *= mix(1., mix(.40, .60, iv), crk) * (.92 + .12 * ss(.1, .9, sin(cl.z * 40.) * .5 + .5)); rk = mix(rk, vec3(.42, .50, .26) * (.75 + .5 * gf.b), ss(.02, .35, veg) * ss(.95, .45, veg) * .75); steep *= 1. - veg * .93; c = mix(c, c * vec3(.70, .84, .56), veg * ss(.10, .25, s0) * gv); }
+  vec3 cl = vec3(0.); float crk = 0.; if (steep > .01) { cl = vec3(ss(.22, .80, crv) * .9, gh * 1.6, ms); float ny = mix(n0.y, fn.y, face * .25), gv = max(green, ss(.3, .7, wet) * .75) * ss(-5., 2., T) * (1. - snow); /* 경계는 붓끝이 스치고 지나간 자국으로 갈린다 */ float veg = ss(-.03, .05, ny - .74 + (gf.b - .485) * .55 + (cl.z - .485) * 1.15 + (rg - .485) * .55 + (gr.r - .28) * .10 + (gf.g - .35) * .09 + hollow * .07) * gv; crk = cl.x * (1. - veg); rk *= mix(1., mix(.40, .60, iv), crk) * (.42 + .68 * pk.a); rk = mix(rk, vec3(.42, .50, .26) * (.75 + .5 * gf.b), ss(.02, .35, veg) * ss(.95, .45, veg) * .75); steep *= 1. - veg * .93; c = mix(c, c * vec3(.70, .84, .56), veg * ss(.10, .25, s0) * gv); }
   /* 바위 노출: 풀밭 사이로 드러난 너럭바위 */
   float pl = texture2D(uInk, g / 61.).b * .7 + nea * .3, crop_ = ss(.588, .604, pl + (gf.b - .485) * .10) * ss(700., 300., vD) * (1. - ss(.3, .4, m.b)) * (1. - ss(.1, .3, m.r)) * ss(.025, .11, s0) * (1. - snow); steep = max(steep, crop_ * .85);
   c = mix(c, rk, steep * mix(.97, .86, wood)); if (crop_ > .01) { float k1 = texture2D(uInk, g / 5.3).b; c = mix(c, c * mix(vec3(.60, .64, .56), vec3(.92, .92, .90), ss(.36, .60, k1)), crop_ * ss(400., 120., vD)); } n = emboss(n, vP, cl.y * steep, .46 * ss(16000., 2500., vD));
-  if (uHasS < .5 || red > .5) { float band = fract(vH / 23. + big * 1.3); vec3 rd = mix(vec3(.72, .37, .25), mix(vec3(.90, .70, .45), vec3(.80, .50, .33), step(.62, band)), step(.3, band)); c = mix(c, rd, ss(.45, .85, red) * ss(.03, .2, s0) * bare * .5); }
+  if (uHasS < .5 || red > .5) { float band = fract(vH / 23. + big * 1.3 + (ms - .485) * 1.2); vec3 rd = mix(vec3(.72, .37, .25), mix(vec3(.90, .70, .45), vec3(.80, .50, .33), step(.62, band)), step(.3, band)); c = mix(c, rd, ss(.45, .85, red) * ss(.03, .2, s0) * bare * .5); }
   /* 숲: 우듬지가 하나하나 태점으로 */
   float dp = clamp(vD * .22, 14., 8192.), dl = exp2(floor(log2(dp))), dab = steep > .97 ? .45 : mix(texture2D(uInk, g / dl).g, texture2D(uInk, g / (dl * 2.)).g, fract(log2(dp))); float wf = wood * (1. - steep * .6) * (1. - snow);
   c = mix(c, c * mix(vec3(.60, .66, .66), vec3(1.16, 1.18, 1.04), dab), wf * ss(20., 160., vD + 40.) * .9);
@@ -109,6 +112,9 @@ void main() {
   /* 계단논 고장: 같은 높이를 따라 논둑의 먹선과 물 댄 논을 층층이 */
   float tr = uTer.z > 0. ? ss(uTer.z, uTer.z * .75, length(vP.xz - uTer.xy)) * ss(.02, .06, s0) * (1. - ss(.42, .6, s0)) * ss(.38, .5, big * .5 + mid * .3 + .22) * (1. - m.r) : 0.;
   if (tr > .01) { float st = mix(9., 3., ss(900., 250., vD)), y = vH / st + (mid - .5) * .8, id = floor(y), l = fract(y), wtr = step(.35, fract(sin(id * 12.99 + floor(big * 9.)) * 437.5)); vec3 pd = mix(vec3(.58, .72, .42), vec3(.80, .88, .86), wtr * (.6 + .4 * ss(.9, .2, l))); c = mix(c, pd, tr * .9); c = mix(c, vec3(.24, .32, .22), tr * ss(.72, .95, l) * .8 * ss(5000., 900., vD)); }
+  /* 마른 계단밭: 완만한 비탈의 군데군데에만. 층마다 흙빛이 다르고 돌로 쌓은 둑이 그늘진다 */
+  float dt2 = uLandK.y > .01 ? uLandK.y * ss(.007, .016, s0) * (1. - ss(.13, .20, s0)) * ss(.462, .482, texture2D(uInk, g / 1500. + .3).b * .75 + mid * .25) * (1. - wood * .8) * (1. - m.r) * (1. - steep) * ss(4200., 1500., vD) : 0.;
+  if (dt2 > .01) { float y = vH / 3.2 + (mid - .5) * .6, id = floor(y), l = fract(y), r = fract(sin(id * 12.99 + floor(big * 11.)) * 437.5), w = clamp(fwidth(y) * 1.2, .02, .5), bk = ss(.80 - w, .84 + w, l); vec3 pd = mix(vec3(.66, .55, .36), mix(vec3(.60, .60, .32), vec3(.74, .66, .40), step(.6, r)), step(.3, r)) * (.92 + .16 * nea); c = mix(c, pd, dt2 * .68); c = mix(c, vec3(.42, .37, .30) * (.8 + .5 * texture2D(uInk, g / 2.7).b), bk * dt2 * .92 * (1. - w)); }
   /* 흙길과 자갈: 넓은 잡음의 등고선을 따라 구불구불 이어지는 오솔길, 그리고 soil.js가 그려 둔 집 앞 길과 밑동 둘레의 맨흙 */
   float ph = 0., dirt = 0., gao = 0.; if (uGdB.w > 0.) { vec2 q = vec2(vP.x - uGdB.x, uGdB.y - vP.z) / uGdB.z + .5; float e = max(abs(q.x - .5), abs(q.y - .5)); if (e < .5) { vec4 t = texture2D(uGd, q) * ss(.5, .43, e); ph = t.r; dirt = t.g * .85; gao = max(t.b * .80, t.a * .42); } }
   if (vD < 620. && m.b < .72 && s0 < .24) { vec2 w = g + (vec2(texture2D(uInk, g / 71.).b, texture2D(uInk, g.yx / 71. + .37).b) - .485) * 26.; const float E = 3.; float a0 = texture2D(uInk, w / 830.).b, ax = texture2D(uInk, (w + vec2(E, 0.)) / 830.).b - a0, az = texture2D(uInk, (w + vec2(0., E)) / 830.).b - a0, dl2 = abs(a0 - .485) / max(length(vec2(ax, az)) / E, 4e-4);
@@ -124,65 +130,88 @@ void main() {
     vec2 tf = turf(g); float gl = dot(cs, vec3(.3, .55, .15)); vec3 rt = mix(cs, gl * mix(vec3(.86, 1.12, .62), vec3(1.10, 1.03, .62), tf.y), .55) * mix(.86, .66, tf.x); float bl = texture2D(uInk, g / 1.6).g * .55 + texture2D(uInk, g.yx / .9 + .27).g * .45; rt *= mix(1., mix(.82, 1.10, ss(.22, .72, bl)), ss(34., 6., vD) * mix(1., .55, tf.x)); c = mix(c, rt * (.94 + .12 * nea), ss(.10, .55, gw) * ss(66., 26., vD) * mix(.90, .55, farm)); }
   if (uBake > .5) { gl_FragColor = vec4(c * (1. - gao * .7), gw + step(.5, gw) * ss(.35, .6, farm)); return; }
   /* 붓질: 화면에서 늘 비슷한 크기로 보이게 거리마다 결의 크기를 바꾼다 */
-  float lv = log2(clamp(vD * .5, 8., 16384.)), k = floor(lv), ln = 0., rock = ss(.05, .36, s0) * (1. - snow * .5) * (1. - wf * .45); if (rock > .01) { float f = ss(.3, .7, lv - k); if (f < .99) ln += (1. - f) * side(sw, g, vH, k, wl).r; if (f > .01) ln += f * side(sw, g, vH, k + 1., wl).r; }
-  float sd = shade(vP, n0), raw = dot(n, uSun), lit = clamp(raw * .80 + .30, 0., 1.); lit = mix(lit, ss(.22, .62, lit), .5) * mix(.32, 1., sd);
+  float rock = ss(.05, .36, s0) * (1. - snow * .5) * (1. - wf * .45), ln = ss(.16, .75, crv) * up3 + (1. - pk.a) * .55 * up3;
+  float sd = shade(vP, n0), raw = dot(n, uSun), lit = clamp(raw * .80 + .30, 0., 1.); lit = mix(lit, ss(.22, .62, lit), .5);
+  /* 바위는 도끼로 쪼갠 면처럼: 큰 무늬로 빛의 경계를 흔들고 세 단으로 끊는다 */
+  float fc = steep * iv * (1. - snow * .6) * .62; if (fc > .02) { float l0 = clamp(dot(n0, uSun) * .80 + .30, 0., 1.), q = clamp(l0 + (wm.b - .485) * 1.5 + (gr.b - .485) * .5, 0., 1.) * 3., qi = floor(q); lit = mix(lit, min(1., (qi + ss(.36, .64, q - qi)) / 3.), fc); }
+  lit *= mix(.32, 1., sd);
   /* 멀수록 잔결 대신 골과 등성이의 큰 음영이 산의 생김새를 말해 준다 */
   float fr = ss(500., 4000., vD), ao = clamp(1. + (hollow * .55 + ridge * .28) * (1. + .7 * fr), .42, 1.26);
   c = mix(c, vec3(.13, .14, .16), ln * rock * (.62 - lit * .34) * (1. - .55 * steep * iv)); c = mix(c * mix(vec3(.43, .47, .66), mix(vec3(.68, .68, .79), vec3(.54, .56, .70), fr), steep * iv), c * vec3(1.10, 1.06, .98), lit) * ao; c = mix(c, vec3(.96, .90, .76), ss(.25, .8, ridge) * lit * .16 * ss(400., 3000., vD));
   /* 길: 큰길은 다져진 밝은 흙, 농로와 오솔길은 둘레 땅빛에 물든 흙길이다. 가장자리는 풀에 먹히고, 멀어지면 가는 길부터 땅에 스며 흰 실처럼 남지 않는다 */
-  float wide = ss(.90, .98, m.b), wn = (nea - .485) * .5 + (mid - .485) * .5, rd2 = ss(.54, .70, m.b + wn * .18 * (1. - wide)); vec3 rs = mix(vec3(.56, .47, .35), vec3(.70, .60, .45), nea), rw2 = mix(vec3(.70, .63, .50), vec3(.82, .75, .61), nea); vec3 rc = mix(mix(c, rs * mix(.50, 1.12, lit), .80), rw2 * mix(.52, 1., lit), wide);
+  float wide = ss(.90, .98, m.b), wn = (nea - .485) * .5 + (mid - .485) * .5, rd2 = ss(.54, .70, m.b + wn * .18 * (1. - wide)) * ss(.44, .30, s0); vec3 rs = mix(vec3(.56, .47, .35), vec3(.70, .60, .45), nea), rw2 = mix(vec3(.70, .63, .50), vec3(.82, .75, .61), nea); vec3 rc = mix(mix(c, rs * mix(.50, 1.12, lit), .80), rw2 * mix(.52, 1., lit), wide);
   c = mix(c, rc, rd2 * mix(mix(.80, .58, ss(150., 900., vD)) * ss(3400., 1100., vD) * (1. - .45 * ss(.50, .60, mid) * ss(120., 400., vD)), mix(.85, .50, ss(300., 2000., vD)) * ss(6000., 2000., vD), wide)); if (rd2 > .01 && vD < 60.) { float a = texture2D(uInk, g / 1.7).g, b = texture2D(uInk, g / 2.3).b; c *= 1. + rd2 * ss(60., 12., vD) * ((ss(.50, .72, a) - .35) * .22 + (b - .485) * .9); }
+  /* 성읍의 큰길: 흙에 반쯤 묻힌 얇은 석판. 남북으로 반듯한 줄 */
+  float sb = uLandK.x * wide * rd2 * ss(110., 45., vD); if (sb > .01) { vec2 q = g / vec2(1.5, .95); float r0 = floor(q.y); q.x += fract(sin(r0 * 91.7) * 43.7); vec2 f = abs(fract(q) - .5) * 2.; float id = fract(sin(dot(vec2(floor(q.x), r0), vec2(12.9, 78.2))) * 437.5), jo = max(f.x + .02, f.y - .03), pv = ss(.42, .56, texture2D(uInk, g / 19.).b + (id - .5) * .22) * sb; c = mix(c, vec3(.63, .63, .60) * (.86 + .24 * id) * mix(.6, 1., lit), pv * .8 * ss(.97, .90, jo)); c *= 1. - pv * .38 * ss(.90, .96, jo) * ss(.03, .0, max(f.x, f.y) - 1.); }
   /* 물가: 젖은 모래와 돌은 한 뼘 짙다. 넓은 물이 벼랑에 걸리면(지도와 고도 자료가 어긋난 자리) 물 대신 바위를 드러낸다 */
   float bk = mix(.08, .02, near), wob = (nea - .5) * .12 * near, w = ss(.5 - bk, .5 + bk, m.r + wob) * (1. - rd2) * mix(1., ss(.20, .09, s0), ss(2., 6., dw)); dw += wob * 5.;
   c *= 1. - .34 * ss(-2.2, -.1, dw) * (1. - w) * (1. - rd2) * ss(.02, .2, m.r + ss(-3., 0., dw)) * near;
   c = mix(c, c * vec3(.46, .45, .52), gao);
   c *= uAmb + uSunC * (.35 + .65 * lit);
   float sh = ss(.7, .1, length(vP.xz - uHero.xz)) * ss(9., 0., abs(vP.y - uHero.y)) * .45; c *= 1. - sh;
-  if (w > .01) { c = mix(c, water(c, g, vP, vD, max(dw, ss(.5, 1., m.r) * 1.2), sd, siltAt(), ss(-6., -14., T)), w); }
+  if (w > .01) { c = mix(c, dull(water(c, g, vP, vD, max(dw, ss(.5, 1., m.r) * 1.2), sd, siltAt(), ss(-6., -14., T))), w); }
   gl_FragColor = vec4(mist(c, vP, vD), mix(1., .25, max(w, ss(6000., 30000., vD) * .5)));
 }`;
 const DV = `void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`, DF = `void main() { gl_FragColor = vec4(1.); }`;
 const blank = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); blank.needsUpdate = true;
-const geoIx = new Map();
+const _v = new THREE.Vector3(), geoIx = new Map();
 function index(n) { let a = geoIx.get(n); if (a) return a; const w = n + 1, ix = []; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const p = j * w + i; ix.push(p, p + w + 1, p + 1, p, p + w, p + w + 1); }
   const b = w * w, side = (f, base, flip) => { for (let i = 0; i < n; i++) { const p = f(i), q = f(i + 1), r = base + i, s = base + i + 1; flip ? ix.push(p, q, r, q, s, r) : ix.push(p, r, q, q, r, s); } };
   side((i) => i, b, true); side((i) => n * w + i, b + w, false); side((i) => i * w, b + 2 * w, false); side((i) => i * w + n, b + 3 * w, true); a = new THREE.BufferAttribute(new Uint16Array(ix), 1); geoIx.set(n, a); return a; }
 const vz = (z) => (z >= 14 ? 14 : z >= 12 ? 12 : z >= 10 ? 10 : 8);
 
 export class Terrain {
-  constructor(scene, q) { this.g = new THREE.Group(); scene.add(this.g); this.n = q === 'low' ? 32 : SEG; this.K = q === 'high' ? 2 : q === 'low' ? 1.1 : 1.6; this.stamp = 0; this.dm = new THREE.ShaderMaterial({ vertexShader: DV, fragmentShader: DF, side: THREE.DoubleSide }); this.far = q === 'low' ? 60000 : 110000; this.m = new Map(); this.t = 0; this.minH = 0; this.todo = []; }
-  key(z, x, y) { return z + '/' + x + '/' + y; }
-  build(z, x, y) {
-    const n = this.n, w = n + 1, s = 1 / 2 ** z, u0 = x * s, v0 = y * s, dz = Math.min(FZ, Math.max(0, z - 2)), f = z >= 15 ? fine : (u, v) => hAt(dz, u, v), H = new Float32Array((w + 2) * (w + 2)); let bad = false, lo = 1e9, hi = -1e9;
-    for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (Number.isNaN(f(u0 + s * a, v0 + s * b))) bad = true; if (bad) return null;
-    for (let j = 0; j < w + 2; j++) for (let i = 0; i < w + 2; i++) { const h = f(u0 + (i - 1) / n * s, v0 + (j - 1) / n * s); if (h !== h) bad = true; H[j * (w + 2) + i] = h; } if (bad) return null;
-    const P = new Float32Array((w * w + 4 * w) * 3), Nn = new Float32Array(P.length), B = new Float32Array(P.length), step = O.S * s / n, sk = Math.max(6, O.S * s * .05);
-    const cl = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => climate(vLat(v0 + s * b), uLon(u0 + s * a)));
-    for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
-      const o = (j * w + i) * 3, q = (j + 1) * (w + 2) + i + 1, h = H[q], nx = (H[q - 1] - H[q + 1]) / (2 * step), nz = (H[q - w - 2] - H[q + w + 2]) / (2 * step), l = 1 / Math.hypot(nx, 1, nz), a = i / n, b = j / n; P[o] = a; P[o + 1] = h; P[o + 2] = b; Nn[o] = nx * l; Nn[o + 1] = l; Nn[o + 2] = nz * l; if (h < lo) lo = h; if (h > hi) hi = h;
-      for (let k = 0; k < 3; k++) B[o + k] = (cl[0][k] * (1 - a) + cl[1][k] * a) * (1 - b) + (cl[2][k] * (1 - a) + cl[3][k] * a) * b;
-    }
-    let o = w * w * 3; for (const f2 of [(i) => i, (i) => n * w + i, (i) => i * w, (i) => i * w + n]) for (let i = 0; i < w; i++) { const p = f2(i) * 3; for (let k = 0; k < 3; k++) { P[o + k] = P[p + k]; Nn[o + k] = Nn[p + k]; B[o + k] = B[p + k]; } P[o + 1] -= sk; o += 3; }
-    const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(P, 3)); G.setAttribute('aN', new THREE.BufferAttribute(Nn, 3)); G.setAttribute('aB', new THREE.BufferAttribute(B, 3)); G.setIndex(index(n)); G.boundingSphere = new THREE.Sphere(new THREE.Vector3(.5, (lo + hi) / 2, .5), 1);
-    const mz = vz(z), d = z - mz, k = 1 / 2 ** d, mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: shared({ uMask: { value: blank }, uHas: { value: 0 }, uM: { value: new THREE.Vector4((x % 2 ** d) * k, (y % 2 ** d) * k, k, 0) }, uSat: { value: blank }, uHasS: { value: 0 }, uSt: { value: new THREE.Vector4() }, uNm: { value: blank }, uHasN: { value: 0 }, uNt: { value: new THREE.Vector4() }, uTop: U.uTop, uCa: U.uCa, uCb: U.uCb, uCm: U.uCm, uRim: U.uRim, uWN: U.uWN, ...WATER }) });
-    const me = new THREE.Mesh(G, mat); me.frustumCulled = false; me.visible = false; this.g.add(me); return { me, z, x, y, lo: lo - sk, hi, mv: [mz, x >> d, y >> d], tex: false, seen: this.t };
+  constructor(scene, q) { this.g = new THREE.Group(); scene.add(this.g); this.n = q === 'low' ? 32 : SEG; this.K = q === 'high' ? 2 : q === 'low' ? 1.1 : 1.6; this.stamp = 0; this.dm = new THREE.ShaderMaterial({ vertexShader: DV, fragmentShader: DF, side: THREE.DoubleSide }); this.far = q === 'low' ? 60000 : 110000; this.m = new Map(); this.t = 0; this.todo = []; this.out = new Map(); this.got = []; this.spare = []; this.cap = GZ; this.ep = 0; this.nt = 0; this.want = 0; }
+  key(z, x, y) { return (x * 262144 + y) * 32 + z; }
+  /* 다 된 꼭짓점을 화면에 올린다. 거둔 조각의 도형과 재질을 돌려써서 새로 만들지 않는다 */
+  attach(z, x, y, r) {
+    const n = this.n, mz = vz(z), d = z - mz, k = 1 / 2 ** d; let me = this.spare.pop();
+    if (me) { const A = me.geometry.attributes; for (const [q, a] of [[A.position, r.P], [A.aN, r.Nn], [A.aB, r.B]]) { q.array = a; q.needsUpdate = true; } const u = me.material.uniforms; u.uMask.value = u.uSat.value = u.uNm.value = blank; u.uHas.value = u.uHasS.value = u.uHasN.value = 0; }
+    else { const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(r.P, 3)); G.setAttribute('aN', new THREE.BufferAttribute(r.Nn, 3)); G.setAttribute('aB', new THREE.BufferAttribute(r.B, 3)); G.setIndex(index(n)); G.boundingSphere = new THREE.Sphere();
+      me = new THREE.Mesh(G, new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: shared({ uMask: { value: blank }, uHas: { value: 0 }, uM: { value: new THREE.Vector4() }, uSat: { value: blank }, uHasS: { value: 0 }, uSt: { value: new THREE.Vector4() }, uNm: { value: blank }, uHasN: { value: 0 }, uNt: { value: new THREE.Vector4() }, uTop: U.uTop, uCa: U.uCa, uCb: U.uCb, uCm: U.uCm, uRim: U.uRim, uWN: U.uWN, uSoil: U.uSoil, uGrassT: U.uGrassT, uRockT: U.uRockT, uLandK: U.uLandK, ...WATER }) })); me.frustumCulled = false; this.g.add(me); }
+    me.visible = false; me.material.uniforms.uM.value.set((x % 2 ** d) * k, (y % 2 ** d) * k, k, 0); me.geometry.boundingSphere.set(_v.set(.5, (r.lo + r.hi) / 2, .5), 1);
+    const c = { me, z, x, y, lo: r.lo - r.sk, hi: r.hi, mv: [mz, x >> d, y >> d], tex: false, seen: this.t }; this.place(c); this.m.set(this.key(z, x, y), c); return c;
   }
+  /* 거두기: 몇 개는 남겨 다음 조각이 쓴다 */
+  free(k, c) { this.m.delete(k); c.me.visible = false; if (this.spare.length < 48) this.spare.push(c.me); else { this.g.remove(c.me); c.me.geometry.dispose(); c.me.material.dispose(); } }
   place(c) { const s = 1 / 2 ** c.z, [x, z] = toXZ(c.x * s, c.y * s), l = O.S * s; c.me.position.set(x, 0, z); c.me.scale.set(l, 1, l); c.bx = x; c.bz = z; c.l = l; }
   rebase() { for (const c of this.m.values()) if (c?.me) this.place(c); }
+  /* 그림을 새로 올리는 일은 한 장면에 몇 장만(nt). 다 붙었으면 true */
   mask(c) {
-    const u = c.me.material.uniforms; if (!c.sat) { const q = satFor(c.z, c.x, c.y); if (q) { u.uSat.value = satTex(q.t); u.uHasS.value = 1; u.uSt.value.set(...q.o, 0); c.sat = q.last; c.st = q.t; } } else touch(c.st);
-    if (!c.nm && c.z < 15) { const z = Math.min(FZ, c.z - 1), d = c.z - z, t = tile(z, c.x >> d, c.y >> d, z - 1.2); if (t?.nm) { if (!t.nt) { t.nt = new THREE.DataTexture(t.nm, 256, 256, THREE.RGBAFormat); t.nt.minFilter = THREE.LinearMipmapLinearFilter; t.nt.magFilter = THREE.LinearFilter; t.nt.generateMipmaps = true; t.nt.anisotropy = AN.map; t.nt.needsUpdate = true; } const k = 1 / 2 ** d; u.uNm.value = t.nt; u.uNt.value.set((c.x % 2 ** d) * k, (c.y % 2 ** d) * k, k, 0); u.uHasN.value = 1; c.nm = [z, c.x >> d, c.y >> d]; } } else if (c.nm) tile(...c.nm);
-    if (c.tex) return; const t = vtile(...c.mv, O.S); if (!t) return; if (!t.tex) { t.tex = new THREE.DataTexture(t.d, t.n, t.n, THREE.RGBAFormat); t.tex.minFilter = THREE.LinearMipmapLinearFilter; t.tex.magFilter = THREE.LinearFilter; t.tex.generateMipmaps = true; t.tex.needsUpdate = true; t.tex.anisotropy = AN.map; } c.me.material.uniforms.uMask.value = t.tex; c.me.material.uniforms.uHas.value = 1; c.tex = true; }
-  /* 볼 조각을 고른다. 네 아이가 모두 준비돼야 나뉜다 */
-  update(p, budget = 5) {
-    this.t++; const want = [], show = new Set(), D = (z, x, y) => { const s = 1 / 2 ** z, [a, b] = toXZ(x * s, y * s), l = O.S * s, dx = Math.max(a - p.x, 0, p.x - a - l), dz = Math.max(b - p.z, 0, p.z - b - l), c = this.m.get(this.key(z, x, y)), dy = c ? Math.max(0, p.y - c.hi) : 0; return Math.hypot(dx, dz, dy); };
-    const have = (z, x, y, d) => { const k = this.key(z, x, y), c = this.m.get(k); if (c) { c.seen = this.t; return c; } want.push([d - z * 1e-3 + (z < 11 ? -1e5 + z * 1e3 : 0), z, x, y]); return null; };
-    const visit = (z, x, y) => { const d = D(z, x, y), l = O.S / 2 ** z, c = have(z, x, y, d); if (z < GZ && d < l * this.K) { let all = true; const ch = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => [z + 1, x * 2 + a, y * 2 + b]); for (const q of ch) if (!have(...q, D(...q))) all = false; if (all) { ch.forEach((q) => visit(...q)); return; } } if (c) show.add(c); };
-    const r = 8, l = O.S / 2 ** r, X = O.u * 2 ** r + p.x / l, Y = O.v * 2 ** r + p.z / l, m = Math.ceil(this.far / l); for (let j = -m; j <= m; j++) for (let i = -m; i <= m; i++) { const x = Math.floor(X) + i, y = Math.floor(Y) + j; if (D(r, x, y) < this.far) visit(r, x, y); }
-    want.sort((a, b) => a[0] - b[0]); const t0 = performance.now(); let miss = 0; for (const [, z, x, y] of want) { const c = this.build(z, x, y); if (c) { this.place(c); this.m.set(this.key(z, x, y), c); } else if (++miss > 60) break; if (performance.now() - t0 > budget) break; }
-    for (const [k, c] of this.m) { c.me.visible = show.has(c); if (c.me.visible) this.mask(c); else if (c.seen < this.t - 40) { this.g.remove(c.me); c.me.geometry.dispose(); c.me.material.dispose(); this.m.delete(k); } }
-    if (!this.shown || this.shown.size !== show.size || [...show].some((c) => !this.shown.has(c))) this.stamp++; this.want = want.length; this.shown = show; if (this.t % 20 === 0) { sweep(); vsweep(); ssweep(); }
+    const u = c.me.material.uniforms, may = (t, k) => t[k] || this.nt-- > 0;
+    if (c.st?.gone) { c.st = null; c.sat = false; u.uSat.value = blank; u.uHasS.value = 0; }
+    if (!c.sat) { const q = satFor(c.z, c.x, c.y); if (q && may(q.t, 'tex')) { u.uSat.value = satTex(q.t); u.uHasS.value = 1; u.uSt.value.set(...q.o, 0); c.sat = q.last; c.st = q.t; } } else touch(c.st);
+    if (!c.nm && c.z < 15) { const z = Math.min(FZ, c.z - 1), d = c.z - z, t = tile(z, c.x >> d, c.y >> d, z - 1.2); if (t?.nm && may(t, 'nt')) { if (!t.nt) { t.nt = new THREE.DataTexture(t.nm, 256, 256, THREE.RGBAFormat); t.nt.minFilter = THREE.LinearMipmapLinearFilter; t.nt.magFilter = THREE.LinearFilter; t.nt.generateMipmaps = true; t.nt.anisotropy = AN.map; t.nt.needsUpdate = true; } const k = 1 / 2 ** d; u.uNm.value = t.nt; u.uNt.value.set((c.x % 2 ** d) * k, (c.y % 2 ** d) * k, k, 0); u.uHasN.value = 1; c.nm = [z, c.x >> d, c.y >> d]; } } else if (c.nm) tile(...c.nm);
+    const t = vtile(...c.mv, O.S); if (!c.tex && t && may(t, 'tex')) { if (!t.tex) { t.tex = new THREE.DataTexture(t.d, t.n, t.n, THREE.RGBAFormat); t.tex.minFilter = THREE.LinearMipmapLinearFilter; t.tex.magFilter = THREE.LinearFilter; t.tex.generateMipmaps = true; t.tex.needsUpdate = true; t.tex.anisotropy = AN.map; } u.uMask.value = t.tex; u.uHas.value = 1; c.tex = true; }
+    return !!(c.tex && c.sat && (c.nm || c.z > 14)); }
+  /* 조각까지의 거리. 높이 날수록 발밑도 멀다 */
+  span(P, z, x, y) { const s = 1 / 2 ** z, l = O.S * s, a = (x * s - O.u) * O.S, b = (y * s - O.v) * O.S, dx = a > P.x ? a - P.x : P.x - a - l > 0 ? P.x - a - l : 0, dz = b > P.z ? b - P.z : P.z - b - l > 0 ? P.z - b - l : 0, c = this.m.get(this.key(z, x, y)), dy = c && P.y > c.hi ? P.y - c.hi : 0; return Math.sqrt(dx * dx + dz * dz + dy * dy); }
+  update(p, budget = 5, F = null) { this.plan(p, F); this.work(budget, 1e3); }
+  /* 볼 조각을 고른다. 네 아이가 모두 준비돼야 나뉜다. 날고 있으면 곧 닿을 자리(F.look)의 조각도 함께 불러 둔다 */
+  plan(p, F = null) {
+    this.t++; const want = new Map(), show = new Set(), cap = this.cap = F ? F.cap : GZ, head = F?.head, K = this.K;
+    const visit = (P, z, x, y, on) => {
+      const c = this.m.get(this.key(z, x, y)), d = this.span(P, z, x, y), l = O.S / 2 ** z; if (!c) return ask(P, z, x, y, d); c.seen = this.t; if (c.st) touch(c.st); /* 나뉘어 숨은 넓은 조각의 사진도 지킨다. 다시 보일 때 비지 않게 */
+      if (z < cap && d < l * K) { let all = true; for (let i = 0; i < 4; i++) { const X = x * 2 + (i & 1), Y = y * 2 + (i >> 1), q = this.m.get(this.key(z + 1, X, Y)); if (q) q.seen = this.t; else { ask(P, z + 1, X, Y, this.span(P, z + 1, X, Y)); all = false; } } if (all) { for (let i = 0; i < 4; i++) visit(P, z + 1, x * 2 + (i & 1), y * 2 + (i >> 1), on); return; } }
+      if (on) { c.d = d; show.add(c); } };
+    /* 급한 차례: 넓은 바탕(z<11)이 먼저, 그다음 가까운 것. 등 뒤로 지나간 조각은 뒤로 미룬다 */
+    const ask = (P, z, x, y, d) => { const k = this.key(z, x, y); let s = d - z * 1e-3 + (z < 11 ? -1e5 + z * 1e3 : 0); if (head && z >= 11) { const e = 1 / 2 ** z, a = ((x + .5) * e - O.u) * O.S - p.x, b = ((y + .5) * e - O.v) * O.S - p.z; if (a * head[0] + b * head[1] < -O.S * e * .5) s = s * 3 + 400; } const o = want.get(k); if (!o || s < o[0]) want.set(k, [s, z, x, y, k]); };
+    const roots = (P, far, on) => { const r = 8, l = O.S / 2 ** r, X = O.u * 2 ** r + P.x / l, Y = O.v * 2 ** r + P.z / l, m = Math.ceil(far / l); for (let j = -m; j <= m; j++) for (let i = -m; i <= m; i++) { const x = Math.floor(X) + i, y = Math.floor(Y) + j; if (this.span(P, r, x, y) < far) visit(P, r, x, y, on); } };
+    roots(p, this.far, true); if (F && F.fast > .05) roots(F.look, 6000, false);
+    this.todo = [...want.values()].sort((a, b) => a[0] - b[0]); this.want = this.todo.length;
+    this.nt = F?.on ? 0 : 1e3; this.bare = []; for (const [k, c] of this.m) { c.me.visible = show.has(c); if (c.me.visible) { if (!this.mask(c)) this.bare.push(c); } else if (c.seen < this.t - 40) this.free(k, c); } this.bare.sort((a, b) => a.d - b.d);
+    if (!this.shown || this.shown.size !== show.size || [...show].some((c) => !this.shown.has(c))) this.stamp++; this.shown = show; if (this.t % 20 === 0) { sweep(); vsweep(); ssweep(); }
+  }
+  /* 한 장면의 몫: 다 된 조각을 max 개까지 올리고, 다음 조각을 일꾼에게 맡긴다 */
+  work(ms, max = 2) {
+    const t0 = performance.now(), late = () => performance.now() - t0 > ms; let n = 0;
+    if (this.got.length > 1) this.got.sort((a, b) => a[0] - b[0]); while (this.got.length && n < max && !(n && late())) { const [, z, x, y, k, r] = this.got.shift(); this.out.delete(k); if (!this.m.has(k)) { this.attach(z, x, y, r); n++; } }
+    if (this.bare?.length && max < 1e3) { this.nt = max; const L = this.bare; this.bare = L.filter((c) => this.nt > 0 && c.me.visible ? !this.mask(c) : c.me.visible); }
+    let miss = 0; for (const q of this.todo) { const [s, z, x, y, k] = q; if (this.m.has(k) || this.out.has(k) || q.no) continue;
+      if (crew.on) { if (this.out.size >= 8) break; if (!known(z, x, y)) { q.no = true; if (++miss > 60) break; if (late()) break; continue; } const ep = this.ep, bad = () => { if (ep === this.ep) this.out.delete(k); }; this.out.set(k, 1); crew.land.ask({ t: 'mesh', z, x, y, n: this.n }).then((r) => { if (ep !== this.ep) return; r ? this.got.push([s, z, x, y, k, r]) : setTimeout(bad, 250); }, bad); }
+      else { const r = mesh(z, x, y, this.n); if (r) { this.attach(z, x, y, r); if (++n >= max) break; } else { q.no = true; if (++miss > 60) break; } if (late()) break; } }
+    return performance.now() - t0;
   }
   cull(cam) { const f = this.f || (this.f = new THREE.Frustum()), M = this.M || (this.M = new THREE.Matrix4()), b = this.b || (this.b = new THREE.Box3()); f.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); let n = 0; for (const c of this.shown || []) { const dd = c.l > 9000 ? 900 : 0; b.min.set(c.bx, c.lo - dd, c.bz); b.max.set(c.bx + c.l, c.hi, c.bz + c.l); c.me.visible = f.intersectsBox(b); if (c.me.visible) { n++; /* 가까운 조각부터 그려 앞산에 가린 뒷산은 칠하지 않는다. 나무와 집(0)은 그보다 먼저 */ c.me.renderOrder = 1 + b.distanceToPoint(cam.position); } } this.drawn = n; }
-  clear() { for (const c of this.m.values()) { this.g.remove(c.me); c.me.geometry.dispose(); c.me.material.dispose(); } this.m.clear(); }
+  clear() { this.ep++; this.out.clear(); this.got = []; this.todo = []; this.bare = []; for (const [k, c] of this.m) this.free(k, c); this.shown = null; }
 }

@@ -1,6 +1,7 @@
 /* 실제 고도 자료를 받아 1:1 지형으로 쓴다.
    자리는 웹 메르카토르 [0,1]×[0,1](u, v)로 적고, 화면에는 기준점 둘레의 미터(x 동쪽, z 남쪽)로 옮겨 그린다. */
 import { clamp, noise, smooth, lerp } from './util.js';
+import { crew, paper } from './crew.js';
 export const R = 6371000, C = 40075016.686;
 export const BOX = { w: 73.4, e: 135.1, s: 17.9, n: 53.7 };
 export const lonU = (lon) => (lon + 180) / 360, latV = (lat) => (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2;
@@ -8,19 +9,23 @@ export const uLon = (u) => u * 360 - 180, vLat = (v) => Math.atan(Math.sinh(Math
 /* 기준점 */
 export const O = { u: lonU(110.479), v: latV(24.9258), S: 1 };
 export const setOrigin = (u, v) => { O.u = u; O.v = v; O.S = C * Math.cos(vLat(v) * Math.PI / 180); };
-setOrigin(O.u, O.v);
+setOrigin(O.u, O.v); export const setOriginS = (S) => { O.S = S; };
 export const toUV = (x, z) => [O.u + x / O.S, O.v + z / O.S], toXZ = (u, v) => [(u - O.u) * O.S, (v - O.v) * O.S];
 export function dist(u0, v0, u1, v1) { const S = C * Math.cos(vLat((v0 + v1) / 2) * Math.PI / 180); return Math.hypot(u1 - u0, v1 - v0) * S; }
 
 /* 받아 오기: 한꺼번에 몇 개만, 급한 것부터, 실패하면 세 번까지 다시 */
-const Q = []; let busy = 0; export const Net = { fail: 0, ok: 0, get wait() { return Q.length + busy; } };
-const pump = () => { while (busy < 10 && Q.length) { let bi = 0; for (let i = 1; i < Q.length; i++) if (Q[i].p > Q[bi].p) bi = i; const j = Q.splice(bi, 1)[0]; busy++; j.go().then(() => { Net.ok++; }, () => { if (++j.n < 3) setTimeout(() => { Q.push(j); pump(); }, 700 * j.n); else { Net.fail++; j.bad(); } }).finally(() => { busy--; pump(); }); } };
-export const job = (p, go, bad = () => {}) => { Q.push({ p, go, bad, n: 0 }); pump(); };
+const Q = []; let busy = 0; export const Net = { fail: 0, ok: 0, cut: 0, focus: null, get wait() { return Q.length + busy; } };
+/* 급한 정도. 구름을 타면(focus) 곧 닿을 자리에서 먼 조각일수록 뒤로 미루고, 멀리 지나쳐 온 조각은 아예 거둔다 */
+const off = (a) => { const F = Net.focus, n = 2 ** a[0]; return Math.max(Math.abs(a[1] + .5 - F.u * n), Math.abs(a[2] + .5 - F.v * n)); }, rank = (j) => (Net.focus && j.at ? j.p - Math.min(9, off(j.at)) * .8 : j.p);
+const cull = () => { for (let i = Q.length - 1; i >= 0; i--) { const j = Q[i]; if (j.at && j.at[0] >= 13 && j.gone && off(j.at) > 6) { Q.splice(i, 1); Net.cut++; j.gone(); } } };
+const pump = () => { if (Net.focus && Q.length) cull(); while (busy < 10 && Q.length) { let bi = 0, bs = rank(Q[0]); for (let i = 1; i < Q.length; i++) { const s = rank(Q[i]); if (s > bs) { bs = s; bi = i; } } const j = Q.splice(bi, 1)[0]; busy++; j.go().then(() => { Net.ok++; }, () => { if (++j.n < 3) setTimeout(() => { Q.push(j); pump(); }, 700 * j.n); else { Net.fail++; j.bad(); } }).finally(() => { busy--; pump(); }); } };
+/* at [z, x, y] 어느 조각인가, gone 받기 전에 거두었을 때 할 일 */
+export const job = (p, go, bad = () => {}, at = null, gone = null) => { Q.push({ p, go, bad, at, gone, n: 0 }); pump(); };
 export const get = async (url) => { const c = new AbortController(), t = setTimeout(() => c.abort(), 20000); try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error(r.status); return r; } finally { clearTimeout(t); } };
 
 /* 고도 조각 */
 const N = 256, dem = new Map(); let tick = 0;
-const cv = document.createElement('canvas'); cv.width = cv.height = N; const cx = cv.getContext('2d', { willReadFrequently: true });
+const cv = paper(N, N), cx = cv.getContext('2d', { willReadFrequently: true });
 export const demURL = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
 /* 받은 그대로의 고도 */
 const raws = new Map();
@@ -33,23 +38,27 @@ function raw(z, x, y) {
     for (let i = 0; i < h.length; i++) h[i] = Math.max(low, d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768); return h;
   })(); raws.set(k, q); q.catch(() => raws.delete(k)); if (raws.size > 90) raws.delete(raws.keys().next().value); return q;
 }
+/* 고도 조각을 받아 다듬는다. 일꾼이 있으면 거기서 돈다 */
+export async function cook(z, x, y) {
+  if (z < 11) { const h = (await raw(z, x, y)).slice(); return { h, w: null, nm: relief(h, N, 0, C * Math.cos(vLat((y + .5) / 2 ** z) * Math.PI / 180) / 2 ** z / N) }; }
+  const lat = vLat((y + .5) / 2 ** z), lon = uLon((x + .5) / 2 ** z), m = C * Math.cos(lat * Math.PI / 180) / 2 ** z / N, wp = hook.water ? hook.water(z, x, y).catch(() => null) : null;
+  const R = await Promise.all([-1, 0, 1].flatMap((b) => [-1, 0, 1].map((a) => (a || b ? raw(z, x + a, y + b).catch(() => null) : raw(z, x, y))))), h = new Float32Array(W * W);
+  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const a = i - PAD, b = j - PAD, ta = a < 0 ? 0 : a >= N ? 2 : 1, tb = b < 0 ? 0 : b >= N ? 2 : 1, q = R[tb * 3 + ta]; h[j * W + i] = q ? q[(b + N) % N * N + (a + N) % N] : R[4][Math.max(0, Math.min(N - 1, b)) * N + Math.max(0, Math.min(N - 1, a))]; }
+  if (lat > 23 && lat < 26.4 && lon > 104 && lon < 112) karst(h, m); cliffs(h, m, z, x, y); const L = await wp; let wl = null; if (L) { peaks(h, L, m); await rest(); wl = await slow(level(h, L, m)); await rest(); }
+  const o = new Float32Array(N * N); for (let j = 0; j < N; j++) o.set(h.subarray((j + PAD) * W + PAD, (j + PAD) * W + PAD + N), j * N); let w = null; if (wl) { w = new Uint8Array(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) w[j * N + i] = Math.min(1, wl[(j + PAD) * W + i + PAD] * 1.25) * 255; } return { h: o, w, nm: relief(h, W, PAD, m) };
+}
+const key = (z, x, y) => (x * 32768 + y) * 32 + z; let last = null, lk = -1;
+export const keep = (z, x, y, r) => { const k = key(z, x, y), t = dem.get(k) || { use: tick }; t.h = r.h; t.w = r.w; dem.set(k, t); };
 export function tile(z, x, y, p = z) {
-  const k = z + '/' + x + '/' + y; let t = dem.get(k);
+  const k = key(z, x, y); if (k === lk) { last.use = tick; return last; } let t = dem.get(k);
   if (!t) {
-    t = { h: null, use: 0, dead: false }; dem.set(k, t);
-    job(p, async () => {
-      if (z < 11) { t.h = (await raw(z, x, y)).slice(); t.nm = relief(t.h, N, 0, C * Math.cos(vLat((y + .5) / 2 ** z) * Math.PI / 180) / 2 ** z / N); return; }
-      const lat = vLat((y + .5) / 2 ** z), lon = uLon((x + .5) / 2 ** z), m = C * Math.cos(lat * Math.PI / 180) / 2 ** z / N, wp = hook.water ? hook.water(z, x, y).catch(() => null) : null;
-      const R = await Promise.all([-1, 0, 1].flatMap((b) => [-1, 0, 1].map((a) => (a || b ? raw(z, x + a, y + b).catch(() => null) : raw(z, x, y))))), h = new Float32Array(W * W);
-      for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const a = i - PAD, b = j - PAD, ta = a < 0 ? 0 : a >= N ? 2 : 1, tb = b < 0 ? 0 : b >= N ? 2 : 1, q = R[tb * 3 + ta]; h[j * W + i] = q ? q[(b + N) % N * N + (a + N) % N] : R[4][Math.max(0, Math.min(N - 1, b)) * N + Math.max(0, Math.min(N - 1, a))]; }
-      if (lat > 23 && lat < 26.4 && lon > 104 && lon < 112) karst(h, m); cliffs(h, m, z, x, y); const L = await wp; let wl = null; if (L) { peaks(h, L, m); await rest(); wl = await slow(level(h, L, m)); await rest(); }
-      const o = new Float32Array(N * N); for (let j = 0; j < N; j++) o.set(h.subarray((j + PAD) * W + PAD, (j + PAD) * W + PAD + N), j * N); if (wl) { t.w = new Uint8Array(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) t.w[j * N + i] = Math.min(1, wl[(j + PAD) * W + i + PAD] * 1.25) * 255; } t.nm = relief(h, W, PAD, m); t.h = o;
-    }, () => { t.dead = true; setTimeout(() => dem.delete(k), 8000); });
+    t = { h: null, w: null, use: 0, dead: false }; dem.set(k, t);
+    job(p, async () => { let r = null; if (crew.on) try { r = await crew.land.ask({ t: 'dem', z, x, y }); } catch (e) { if (crew.on) throw e; } r ||= await cook(z, x, y); if (r.w) t.w = r.w; t.nm = r.nm; t.h = r.h; }, () => { t.dead = true; setTimeout(() => dem.delete(k), 8000); }, [z, x, y], () => dem.delete(k));
   }
-  t.use = tick; return t.h ? t : null;
+  t.use = tick; if (!t.h) return null; lk = k; last = t; return t;
 }
 /* 아래 두 손질은 이웃 조각까지 둘러 붙인 넓은 판(W) 위에서 해서 조각 사이에 이음매가 없다 */
-const PAD = 40, W = N + PAD * 2, wv = document.createElement('canvas'); wv.width = wv.height = W; const wx = wv.getContext('2d', { willReadFrequently: true });
+const PAD = 40, W = N + PAD * 2, wv = paper(W, W), wx = wv.getContext('2d', { willReadFrequently: true });
 /* 둘레 R칸의 가장 낮은(높은) 값. 창을 두 배씩 키워 가며 구해 R이 커져도 느려지지 않는다 */
 const slide = (h, R, f) => { const g = f === Math.min ? 1 : -1, n = 2 * R + 1, L = W + 2 * R, P = 2 ** Math.floor(Math.log2(n)), q = new Float32Array(L); let a = h;
   for (const [st, sl] of [[1, W], [W, 1]]) { const o = new Float32Array(W * W); for (let j = 0; j < W; j++) { q.fill(Infinity); for (let i = 0, p = j * sl; i < W; i++, p += st) q[i + R] = a[p] * g; for (let w = 1; w < P; w *= 2) for (let i = 0; i + w < L; i++) if (q[i + w] < q[i]) q[i] = q[i + w]; for (let i = 0, p = j * sl; i < W; i++, p += st) { const x = q[i], y = q[i + n - P]; o[p] = (x < y ? x : y) * g; } } a = o; } return a; };
@@ -62,22 +71,24 @@ function karst(h, m) {
   const R = Math.min(5, Math.max(2, Math.round(150 / m))), lo = avg(slide(h, R, Math.min), R), hi = avg(slide(h, R, Math.max), R);
   for (let o = 0; o < h.length; o++) { const d = hi[o] - lo[o]; if (d < 50) continue; const w = Math.min(1, (d - 50) / 70) * .85, q = Math.min(1, Math.max(0, (h[o] - lo[o]) / d)), t = Math.min(1, Math.max(0, (q - .16) / .36)), n = lo[o] + d * (t * t * (3 - 2 * t) * .5 + q * q * .5); if (h[o] > lo[o] && h[o] < hi[o]) h[o] += (n - h[o]) * w; }
 }
-/* 산비탈을 턱과 벼랑으로 깎는다. 자료는 30미터 간격이라 벼랑이 둥글게 뭉개져 있다. 자리를 비틀어(도메인 워핑) 켜가 등고선처럼 가지런하지 않게 하고,
-   높이는 본디에서 켜 두께의 3분의 1 안에서만 달라진다. 모래벌과 평지는 그대로 둔다 */
+/* 산비탈을 바위 등성이와 골, 끊어진 턱으로 깎는다. 자료는 30미터 간격이라 벼랑이 둥글게 뭉개져 있다. 턱은 켜마다 군데군데에만 나고 옆으로 이어지지 않아
+   온 산에 가로줄이 되풀이되지 않는다. 높이는 본디에서 수십 미터 안에서만 달라진다. 모래벌과 평지는 그대로 둔다 */
 function cliffs(h, m, z, x, y) {
   const n = 2 ** z, k = 2 ** (16 - z), a = avg(h, 1), c = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => smooth(.03, .16, climate(vLat((y + j) / n), uLon((x + i) / n))[0]));
   const T = hook.calm.map(([a, b]) => [a * n - x, b * n - y]).filter(([a, b]) => a > -.2 && b > -.2 && a < 1.2 && b < 1.2); /* 명승 둘레는 발 디딜 자리와 건물이 어긋나지 않게 본디 땅으로 둔다 */
   for (let j = 1; j < W - 1; j++) for (let i = 1; i < W - 1; i++) {
     const o = j * W + i, s = Math.hypot(a[o + 1] - a[o - 1], a[o + W] - a[o - W]) / (2 * m); if (s < .2) continue; const X = (x * N + i - PAD) * k, Y = (y * N + j - PAD) * k, p = noise(X / 640, Y / 640), q = noise(X / 640 + 40, Y / 640), r = noise((X + p * 700) / 270, (Y + q * 700) / 270);
     const u = (i - PAD) / N, v = (j - PAD) / N, w = smooth(.2, .55, s) * smooth(.26, .62, r * .6 + q * .5) * lerp(lerp(c[0], c[1], u), lerp(c[2], c[3], u), v); if (w < .01) continue;
-    let e = 1; for (const [a, b] of T) e = Math.min(e, smooth(170, 420, Math.hypot(u - a, v - b) * N * m)); if (e < .01) continue; const st = 58 + 96 * p * p, t = h[o] / st + (r - .5) * 2.4 + q * 1.6, f = t - Math.floor(t); h[o] += (smooth(.58, .98, f) - f + .28) * st * w * e;
+    let e = 1; for (const [a, b] of T) e = Math.min(e, smooth(170, 420, Math.hypot(u - a, v - b) * N * m)); if (e < .01) continue; const st = 58 + 96 * p * p, t = h[o] / st + (r - .5) * 2.4 + q * 1.6, l = Math.floor(t), f = t - l, on = smooth(.46, .64, noise(X / 230 + l * 17.3, Y / 230 + l * 9.1));
+    const wx2 = (r - .5) * 260, r1 = 1 - Math.abs(noise((X + wx2) / 250 + 9, (Y - wx2) / 250) * 2 - 1), r2 = 1 - Math.abs(noise((X - wx2) / 115, (Y + wx2) / 115 + 5) * 2 - 1), rib = ((r1 * r1 - .42) * 62 + (r2 * r2 - .42) * 30 * (.4 + r1)) * smooth(.25, .95, s), rb = rib > 0 ? rib * .55 : rib;
+    h[o] += ((smooth(.40, .86, f) - f) * st * on + rb) * w * e;
   }
 }
 /* 바늘 같은 봉우리는 위성 레이더 자료에서 뭉개져 낮게 나온다(화산은 150미터쯤). 지도에 적힌 봉우리 높이가 더 높으면 그만큼 뾰족하게 올린다 */
 function peaks(h, L, m) {
   const done = [], R = Math.min(PAD - 4, Math.max(3, Math.round(260 / m))); for (const f of (L.mountain_peak || []).map((f) => ({ x: Math.round(f.rings[0][0] * N + PAD), y: Math.round(f.rings[0][1] * N + PAD), e: parseFloat(f.p.ele) })).filter((f) => f.e > 100 && f.x >= 0 && f.y >= 0 && f.x < W && f.y < W).sort((a, b) => b.e - a.e)) {
     if (done.some((d) => Math.hypot(d.x - f.x, d.y - f.y) < R)) continue; let t = -1e9, X = 0, Y = 0; for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { const x = f.x + i, y = f.y + j; if (x < 0 || y < 0 || x >= W || y >= W) continue; const v = h[y * W + x]; if (v > t) { t = v; X = x; Y = y; } }
-    const d = f.e - t; done.push(f); if (d < 6 || d > 260 || d > t * .25) continue; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const x = X + i, y = Y + j, q = Math.hypot(i, j) / R; if (q >= 1 || x < 0 || y < 0 || x >= W || y >= W) continue; const w = (1 - q) ** 2 * (1 + q * .6); h[y * W + x] += d * w; }
+    const d = f.e - t; done.push(f); if (d < 6 || d > 260 || d > t * .25) continue; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const x = X + i, y = Y + j, q = Math.hypot(i, j) / R; if (q >= 1 || x < 0 || y < 0 || x >= W || y >= W) continue; const w = (1 - q * q) ** 3; h[y * W + x] += d * w; }
   }
 }
 /* 강과 호수 자리의 땅을 둘레의 가장 낮은 높이로 고른다. 고도 자료와 지도의 강이 조금 어긋나 물이 비탈을 타고 오르는 것을 막는다 */
@@ -102,7 +113,7 @@ function relief(h, w, pad, m) {
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const q = (j + pad) * w + i + pad, l = i + pad > 0 ? 1 : 0, r = i + pad < w - 1 ? 1 : 0, u = j + pad > 0 ? w : 0, d = j + pad < w - 1 ? w : 0, nx = (h[q - l] - h[q + r]) / ((l + r) * m), nz = (h[q - u] - h[q + d]) / ((u + d) / w * m), k = 1 / Math.hypot(nx, 1, nz), p = (j * N + i) * 4; o[p] = e(nx * k); o[p + 1] = e(nz * k); o[p + 2] = clamp(127.5 + (h[q] - a[q]) / m * 420, 0, 255); o[p + 3] = clamp(127.5 + (h[q] - b[q]) / m * 110, 0, 255); }
   return o;
 }
-export function sweep() { tick++; if (dem.size > 240) for (const [k, t] of [...dem].sort((a, b) => a[1].use - b[1].use).slice(0, dem.size - 200)) if (t.h && t.use < tick - 3) { t.nt?.dispose(); dem.delete(k); }; }
+export function sweep(max = 240) { tick++; lk = -1; if (dem.size > max) for (const [k, t] of [...dem].sort((a, b) => a[1].use - b[1].use).slice(0, dem.size - max * .84)) if (t.h && t.use < tick - 3) { t.nt?.dispose(); dem.delete(k); }; }
 const px = (z, i, j) => { const t = tile(z, i >> 8, j >> 8); return t ? t.h[(j & 255) * N + (i & 255)] : NaN; };
 const cub = (a, b, c, d, t) => b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 export function hAt(z, u, v) {
@@ -115,20 +126,20 @@ export function hAt(z, u, v) {
 }
 /* 자료는 약 30m 간격이라, 그보다 작은 바위 결은 비탈의 가파르기에 맞춰 보탠다 */
 export const FZ = 12, UN = 2 ** 24;
-export let flats = []; export const setFlats = (l) => { flats = l; };
+export let flats = []; export const setFlats = (l) => { flats = l; for (const q of l) q.w = q.r * 2 / O.S; crew.set({ S: O.S, flats: l.map((q) => ({ u: q.u, v: q.v, r: q.r })) }); };
 let onW = 0; /* 방금 잰 자리가 물인 정도 */
 function slopeAt(u, v) { const s = N * 2 ** FZ, X = u * s - .5, Y = v * s - .5, i = Math.floor(X), j = Math.floor(Y), a = X - i, b = Y - j, m = O.S / s; const wt = (i, j) => { const t = tile(FZ, i >> 8, j >> 8); return t?.w ? t.w[(j & 255) * N + (i & 255)] / 255 : 0; }, li = i & 255, lj = j & 255;
   if (li < 255 && lj < 255) { const t = tile(FZ, i >> 8, j >> 8); if (t) { const o = lj * N + li, h = t.h, w = t.w; onW = w ? lerp(lerp(w[o], w[o + 1], a), lerp(w[o + N], w[o + N + 1], a), b) / 255 : 0; return Math.hypot(lerp(h[o + 1] - h[o], h[o + N + 1] - h[o + N], b), lerp(h[o + N] - h[o], h[o + N + 1] - h[o + 1], a)) / m; } }
   onW = lerp(lerp(wt(i, j), wt(i + 1, j), a), lerp(wt(i, j + 1), wt(i + 1, j + 1), a), b); const p = px(FZ, i, j), q = px(FZ, i + 1, j), r = px(FZ, i, j + 1), w = px(FZ, i + 1, j + 1); return Math.hypot(lerp(q - p, w - r, b), lerp(r - p, w - q, a)) / m; }
 export function fine(u, v) {
   let h = hAt(FZ, u, v); if (h !== h) return h; const s = slopeAt(u, v), dry = 1 - onW, x = u * UN, y = v * UN; let k = smooth(.18, 1.1, s), f = 0;
-  for (const q of flats) { const d = Math.hypot(u - q.u, v - q.v) * O.S; if (d < q.r * 2) { const w = 1 - smooth(q.r, q.r * 2, d); f = Math.max(f, w); if (q.h === undefined) q.h = hAt(FZ, q.u, q.v); if (q.h === q.h) h = lerp(h, q.h, w); else { q.h = undefined; return NaN; } } }
+  for (const q of flats) { if (u - q.u > q.w || q.u - u > q.w || v - q.v > q.w || q.v - v > q.w) continue; const d = Math.hypot(u - q.u, v - q.v) * O.S; if (d < q.r * 2) { const w = 1 - smooth(q.r, q.r * 2, d); f = Math.max(f, w); if (q.h === undefined) q.h = hAt(FZ, q.u, q.v); if (q.h === q.h) h = lerp(h, q.h, w); else { q.h = undefined; return NaN; } } }
   k *= (1 - f) * dry; const g = (1 - f) * dry, w1 = noise(x / 90, y / 90), rid = (l, o) => { const r = 1 - Math.abs(noise((x * .8 + y * .6) / l + o, (y * .8 - x * .6) / l) * 2 - 1); return r * r * 1.25; };
   if (k > .01) {
     /* 여러 겹의 바위 등: 큰 굴곡 위에 작은 굴곡, 앞 겹의 등성이에서 다음 겹이 더 거칠다 */
     let a = rid(38, w1 * 2), n = (a - .5) * 15, p = a; for (const [l, m] of [[17, 7], [8, 3.6], [3.7, 1.7], [1.8, .8]]) { a = rid(l, l); n += (a - .5) * m * (.35 + p); p = a; } h += k * n;
-    /* 가파른 곳은 지층을 따라 턱이 지게 */
-    const t = smooth(.52, 1.1, s) * g * (.45 + .5 * smooth(.35, .65, noise(x / 60 + 7, y / 60))); if (t > .01) { const st = 7 + w1 * 6, q = (h + (noise(x / 14, y / 14) - .5) * 5) / st, z = Math.floor(q), r = q - z; h += (z + smooth(.60, .94, r) - q) * st * t; }
+    /* 가파른 곳에는 턱이 군데군데 */
+    const t = smooth(.52, 1.1, s) * g * (.45 + .5 * smooth(.35, .65, noise(x / 60 + 7, y / 60))); if (t > .01) { const st = 7 + w1 * 6, q = (h + (noise(x / 14, y / 14) - .5) * 9) / st, z = Math.floor(q), r = q - z; h += (smooth(.45, .90, r) - r) * st * t * smooth(.44, .62, noise(x / 27 + z * 7.3, y / 27 + z * 3.1)); }
   }
   /* 평지에도 있는 잔굴곡 */
   return h + ((noise(x / 21, y / 21) - .5) * .9 + (noise(x / 6, y / 6) - .5) * .4 + (noise(x / 2.2, y / 2.2) - .5) * .14) * g * (.5 + smooth(.01, .12, s));

@@ -7,13 +7,11 @@ const POST = new THREE.CylinderGeometry(1, 1, 1, 7), BALL = new THREE.SphereGeom
 const roof = (s, st, big, skirt) => { const ov = lerp(1.45, 1.10, st) * (big ? 1.15 : .74); s.RZ = s.d / 2 + ov; s.RX = s.w / 2 + (s.k === 2 ? .62 : ov); s.RH = s.RZ * lerp(.50, .74, st) * (skirt ? .52 : 1); s.L = lerp(.24, .68, st) * (skirt ? 1.5 : 1) * (s.k === 2 ? .45 : 1); return s; };
 const at = (t) => Math.pow(Math.max(0, t), 1.45);
 /* 한 채를 층으로 나눈다. 층마다 벽과 지붕이 하나씩이고, 아래층 지붕은 위층 벽을 두르는 차양이 된다 */
-export function storeys({ w, d, lv = 1, big = 0, st, r }) {
-  const S = []; let y = 0; for (let i = 0; i < lv; i++) { const q = 1 - i * .15, s = { w: w * q, d: d * q, h: i ? 2.75 : big ? (lv > 1 ? 3.6 : 4.2) : 2.9 + r * .35, y, red: big ? 1 : 0, up: i > 0 ? 1 : 0, skirt: i < lv - 1 ? 1 : 0 }; s.k = s.skirt ? 0 : big ? (r < .3 ? 0 : 1) : r < .62 ? 2 : 1; roof(s, st, big, s.skirt); S.push(s); if (s.skirt) { const n = q - .15, tz = 1 - d * n / 2 / s.RZ, tx = (1 - w * n / 2 / s.RX) / .62; y += s.h + s.RH * at(Math.min(tz, tx)) - .12; } }
+export function storeys({ w, d, lv = 1, big = 0, st, r, red = big }) {
+  const S = []; let y = 0; for (let i = 0; i < lv; i++) { const q = 1 - i * .15, s = { w: w * q, d: d * q, h: i ? 2.75 : big ? (lv > 1 ? 3.6 : 4.2) : 2.9 + r * .35, y, red: red ? 1 : 0, up: i > 0 ? 1 : 0, skirt: i < lv - 1 ? 1 : 0 }; s.k = s.skirt ? 0 : big ? (r < .3 ? 0 : 1) : r < .62 ? 2 : 1; roof(s, st, big, s.skirt); S.push(s); if (s.skirt) { const n = q - .15, tz = 1 - d * n / 2 / s.RZ, tx = (1 - w * n / 2 / s.RX) / .62; y += s.h + s.RH * at(Math.min(tz, tx)) - .12; } }
   return S;
 }
 export const topOf = (S) => { const s = S.at(-1); return s.y + s.h + s.RH; };
-/* 넓이와 높이로 고른 집: 1 살림집 한 채, 2 누각, 3 담을 두른 여러 채. 탑은 patch가 칸마다 많아야 하나 고른다 */
-export const sort = (w, d, h) => { const a = w * d, l = Math.max(w, d); return a < 135 && l < 17 ? (h > 9 ? 2 : 1) : a < 330 && l < 22 ? (h > 6.5 ? 2 : 1) : 3; };
 /* 담을 두른 한 터: 안채, 마주 보는 곁채, 앞담의 문. (s, f)는 터 가운데에서 오른쪽과 앞쪽으로 잰 자리 */
 export function court(W, D, R) {
   const mw = Math.min(14.5, W - 5), md = clamp(D * .32, 6, 8.2), wl = clamp(D * .36, 5.6, 9), wd = 4.4, U = [{ s: 0, f: -D / 2 + md / 2 + 1.9, w: mw, d: md, ry: 0, big: 1, lv: R() < .16 ? 2 : 1 }];
