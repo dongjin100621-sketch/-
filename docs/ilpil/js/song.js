@@ -28,6 +28,10 @@ export const PALETTES = {
   lingnan_grey_brick: { wall: ['#bfb7a6', '#cdc3ae', '#d8ccb4'], roof: ['#4d5150', '#565a56', '#6a5a4c'], fort: 'brick', thatch: .18, bridge: 'hump' },
   dali_white_wall: { wall: ['#ece6d8', '#e4dcc8', '#d9ccb0'], roof: ['#565a59', '#4e5353', '#62625c'], fort: 'earth', thatch: .16, bridge: 'hump' },
   liao_north: { wall: ['#c9b894', '#bfa984', '#d2c4a4'], roof: ['#565b5b', '#4e5456', '#605f59'], fort: 'earth', thatch: .26, bridge: 'hump' },
+  /* 하이허 하구: 갈대 이엉과 젖은 나무, 옅은 청회색 기와 */
+  haihe_reed_thatch: { wall: ['#c4b592', '#b3a07c', '#cbbf9f'], roof: ['#626b6d', '#586164', '#6c7472'], fort: 'earth', thatch: .55, bridge: 'hump' },
+  /* 태항산 기슭: 돌담과 황토벽 */
+  taihang_stone_loess: { wall: ['#b9a27c', '#a89a86', '#c6a97c'], roof: ['#5f605c', '#565854', '#696860'], fort: 'stone', thatch: .30, bridge: 'hump' },
   loess_earth_wall: { wall: ['#c9a87a', '#c29c6c', '#d2b48a'], roof: ['#625f58', '#585751', '#6d675c'], fort: 'earth', thatch: .10, bridge: 'hump' },
   oasis_mud_brick: { wall: ['#c9a87a', '#c0a075', '#d1b388'], roof: ['#a98a63', '#a08059', '#b0926b'], fort: 'earth', thatch: 0, bridge: 'hump' },
   plateau_white_stone: { wall: ['#e6ded0', '#dcd2c0', '#cbbda4'], roof: ['#8d7a62', '#7f6f5a', '#99866c'], fort: 'stone', thatch: 0, bridge: 'hump' },
@@ -70,7 +74,9 @@ export function load({ provinces = PROVINCES, gaz = GAZ, cities = CITIES } = {})
   return { provinces: P, cities: CT, landmarks: LM, issues };
 }
 /* 자리의 성, 도시, 시대를 한데 모은다. core 는 도시 한가운데 1, 끝 0 */
-export function context(D, lat, lon) { const prov = provinceAt(lat, lon), P = D.provinces[prov] || Object.values(D.provinces)[0]; let city = null, core = 0; for (const c of D.cities) { if (Math.abs(c.lat - lat) > .05) continue; const d = metres(lat, lon, c.lat, c.lon), k = 1 - d / TIERS[c.tier].r; if (k > core) { core = k; city = c; } } const era = city ? city.era_tag : P.era_tag[0]; return { prov, city, core, tier: city ? city.tier : null, era, palette: P.palette_id, st: ROOFS[era === 'liao' || era === 'jin' ? 'tang_deep_eaves' : P.roof_style] }; }
+/* 고을 밖 작은 마을은 고장의 낯빛(region.js 의 hamlet)을 따른다 */
+export const REGIONS_HAMLET = { Tianjin: 'haihe_reed_thatch', Hebei: 'taihang_stone_loess' };
+export function context(D, lat, lon) { const prov = provinceAt(lat, lon), P = D.provinces[prov] || Object.values(D.provinces)[0]; let city = null, core = 0; for (const c of D.cities) { if (Math.abs(c.lat - lat) > .05) continue; const d = metres(lat, lon, c.lat, c.lon), k = 1 - d / TIERS[c.tier].r; if (k > core) { core = k; city = c; } } const era = city ? city.era_tag : P.era_tag[0]; return { prov, city, core, tier: city ? city.tier : null, era, palette: (!city && REGIONS_HAMLET[prov]) || P.palette_id, st: ROOFS[era === 'liao' || era === 'jin' ? 'tang_deep_eaves' : P.roof_style] }; }
 /* 집 고르기. 지도의 넓이와 높이에 등급, 비탈, 물가를 얹는다.
    red(붉은 칠과 공포)는 벼슬집과 큰 가게에만 준다: 『송사』 여복지 「凡民庶家, 不得施重栱、藻井及五色文采爲飾」 */
 export function pick({ tier, core, w, d, h, slope, water, palette, r, r2 }) {

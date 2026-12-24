@@ -20,5 +20,5 @@ export function satData(x, y) { const t = stile(MAX, x, y); if (!t) return map.g
 /* [밝기, 푸른 정도, 붉은 정도] */
 const tone = (d, i) => { const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255, l = r * .3 + g * .59 + b * .11; return [l, (g - Math.max(r, b * .92)) / Math.max(l, .05), (r - b) / Math.max(l, .05)]; };
 export const satAt = (t, a, b) => tone(t.d, (Math.min(N - 1, (b * N) | 0) * N + Math.min(N - 1, (a * N) | 0)) * 4);
-export function ssweep() { tick++; if (map.size > 260) for (const [k, t] of [...map].sort((a, b) => a[1].use - b[1].use).slice(0, map.size - 210)) if (t.im && t.use < tick - 3) { t.tex?.dispose(); t.im.close(); map.delete(k); } }
+export function ssweep() { tick++; if (map.size > 260) for (const [k, t] of [...map].sort((a, b) => a[1].use - b[1].use).slice(0, map.size - 210)) if (t.im && t.use < tick - 3) { t.tex?.dispose(); t.im.close(); t.gone = true; map.delete(k); } }
 export const touch = (t) => { t.use = tick; };

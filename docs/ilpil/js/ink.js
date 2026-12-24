@@ -21,7 +21,7 @@ export const U = {
   uInk: { value: null }, uTime: { value: 0 }, uOff: { value: new THREE.Vector2() }, uSun: { value: new THREE.Vector3(.5, .7, .4).normalize() }, uSunC: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() },
   uPaper: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uFog: { value: 1 / 26000 }, uBank: { value: new THREE.Vector3(0, 60, 0) }, uNight: { value: 0 }, uMoist: { value: 0 }, uHero: { value: new THREE.Vector3() }, uTer: { value: new THREE.Vector3() }, uTR: { value: new THREE.Vector2(300, 570) },
   uS0: { value: null }, uS1: { value: null }, uM0: { value: new THREE.Matrix4() }, uM1: { value: new THREE.Matrix4() }, uSh: { value: 0 }, uBake: { value: 0 }, uGd: { value: null }, uGdB: { value: new THREE.Vector4() },
-  uTop: { value: new THREE.Color() }, uCa: { value: null }, uCb: { value: null }, uCm: { value: 0 }, uRim: { value: 0 }, uWN: { value: null }, uRock: { value: null },
+  uTop: { value: new THREE.Color() }, uCa: { value: null }, uCb: { value: null }, uCm: { value: 0 }, uRim: { value: 0 }, uSoil: { value: new THREE.Vector4() }, uGrassT: { value: new THREE.Vector4() }, uRockT: { value: new THREE.Vector4() }, uLandK: { value: new THREE.Vector3() }, uWN: { value: null }, uRock: { value: null },
 };
 /* 물의 손잡이. 놀이를 켠 채 개발자 도구에서 __G.water.uWave.value.y = .5 처럼 바꾸면 바로 보인다 */
 export const WATER = {

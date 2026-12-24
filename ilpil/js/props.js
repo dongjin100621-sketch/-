@@ -1,0 +1,50 @@
+/* 송나라 장터와 물가의 소품. 갈래마다 InstancedMesh 하나로 온 둘레를 그린다: 몇 백 개가 놓여도 드로우 콜은 갈래 수만큼이다.
+   어디에 몇 개를 놓을지는 고장의 자료(region.js 의 props)가 정한다 */
+import * as THREE from './three.module.min.js';
+import { MAT, DEPTH } from './build.js';
+import { Mason } from './songkit.js';
+import { hash } from './util.js';
+const W = '#8a6a48', D = '#6d5238', L = '#a58a62', T = '#b09a68', J = '#5d4636', K = '#7b5a40';
+const post = (m, x, z, y, h, w = .16, c = D) => m.box(c, 3, x, y, z, w, h, w);
+/* 기울어진 지붕 널: z 앞뒤로 높이가 다르다 */
+const slope = (m, w, z0, y0, z1, y1, c, k = 3) => { const a = w / 2; m.quad([-a, y1, z1], [a, y1, z1], [a, y0, z0], [-a, y0, z0], c, k); m.quad([-a, y0 - .07, z0], [a, y0 - .07, z0], [a, y1 - .07, z1], [-a, y1 - .07, z1], D, k); };
+const jar = (m, x, z, r, h, c) => { m.at(x, 0, z, 0, () => { m.ring(8, 0, r * .55, h * .55, r, c, 0); m.ring(8, h * .55, r, h * .9, r * .55, c, 0); m.ring(8, h * .9, r * .62, h, r * .62, J, 0); m.ring(8, h, r * .62, h, .001, '#2d241d', 0); }); };
+const wheel = (m, x, y, z, r) => { m.at(x, y, z, 0, () => { for (let i = 0; i < 10; i++) { const a = i * .6283, b = a + .6283, p = (R, t, q) => [q, Math.cos(t) * R, Math.sin(t) * R]; for (const s of [-.05, .05]) m.quad(p(r, a, s), p(r, b, s), p(r * .84, b, s), p(r * .84, a, s), D, 3); m.quad(p(r, a, -.05), p(r, b, -.05), p(r, b, .05), p(r, a, .05), J, 3); if (i % 2) m.quad(p(r * .86, a - .07, 0), p(r * .86, a + .07, 0), p(.05, a + .3, 0), p(.05, a - .3, 0), D, 3); } }); };
+export const KINDS = {
+  /* 물 위로 뻗은 부두. z 0 이 물가, 앞(+z)이 물. y 0 이 상판 */
+  dock(m) { for (let i = 0; i < 14; i++) m.box(i % 3 ? W : L, 3, (i % 2 - .5) * .06, -.12, -1.6 + i * .84, 2.5, .12, .78); for (let i = 0; i < 4; i++) for (const s of [-1.12, 1.12]) post(m, s, .4 + i * 3.1, -3.6, i === 3 ? 4.5 : 3.9, .22); for (const s of [-1.05, 1.05]) m.box(D, 3, s, -.32, 4, .16, .2, 11.4); m.box(L, 3, .6, 0, 8.2, .7, .5, .6); jar(m, -.6, 7.4, .3, .7, K); },
+  /* 거적 지붕을 얹은 나룻배. y 0 이 물낯 */
+  boat(m) { const S = [[-3.3, .30, .62], [-2.4, .72, .34], [0, .92, .26], [2.2, .74, .34], [3.5, .26, .78]], p = (i, s, t) => [s * S[i][1] * (t ? 1 : .62), t ? S[i][2] : -.32, S[i][0]]; for (let i = 0; i < 4; i++) { m.quad(p(i, 1, 0), p(i + 1, 1, 0), p(i + 1, 1, 1), p(i, 1, 1), W, 3); m.quad(p(i + 1, -1, 0), p(i, -1, 0), p(i, -1, 1), p(i + 1, -1, 1), W, 3); const q = (j, s) => [s * S[j][1] * .8, .06, S[j][0]]; m.quad(q(i, -1), q(i + 1, -1), q(i + 1, 1), q(i, 1), L, 3); } m.quad(p(0, -1, 0), p(0, 1, 0), p(0, 1, 1), p(0, -1, 1), D, 3); m.quad(p(4, 1, 0), p(4, -1, 0), p(4, -1, 1), p(4, 1, 1), D, 3);
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI, b = (i + 1) / 6 * Math.PI, q = (t, z) => [-Math.cos(t) * .84, .30 + Math.sin(t) * 1.05, z]; m.quad(q(a, 1.1), q(b, 1.1), q(b, -1.4), q(a, -1.4), i % 2 ? T : '#a18b5a', 3); } m.box(D, 3, .55, .3, -2.9, .07, .07, 3.2); },
+  /* 거적 차양을 친 장터 자리. 앞이 +z */
+  stall(m) { for (const s of [-1.6, 1.6]) { post(m, s, 1.0, 0, 2.05, .12); post(m, s, -.9, 0, 2.55, .12); } slope(m, 3.9, -1.2, 2.72, 1.55, 1.94, T); m.box('#9a8450', 3, 0, 2.66, -1.2, 4, .12, .14); m.box(L, 3, 0, .72, .55, 3.1, .08, .9); for (const s of [-1.4, 1.4]) m.box(D, 3, s, 0, .55, .1, .72, .8); m.box('#b5794a', 0, -.95, .80, .55, .7, .24, .6); m.box('#8f9a52', 0, -.05, .80, .5, .7, .18, .6); m.box('#c9b27a', 0, .85, .80, .6, .6, .30, .5); m.box(W, 3, 0, 0, -.6, 2.4, .5, .5); jar(m, 1.3, -.7, .24, .6, K); m.quad([-1.95, 1.15, 1.58], [-1.5, 1.15, 1.58], [-1.5, 1.95, 1.58], [-1.95, 1.95, 1.58], '#6f7f86', 0); },
+  jars(m) { jar(m, 0, 0, .42, 1.0, K); jar(m, .8, .25, .34, .8, '#6a4f3b'); jar(m, .3, .8, .28, .62, '#8a7358'); m.box(T, 3, -.75, 0, .35, .7, .42, .6, .06); },
+  cart(m) { m.box(W, 3, 0, .72, 0, 1.3, .1, 2.2); for (const s of [-.66, .66]) { m.box(D, 3, s, .80, 0, .07, .34, 2.2); wheel(m, s * 1.2, .62, -.15, .62); m.box(D, 3, s * .8, .70, 1.9, .08, .08, 2.0); } m.box(T, 0, 0, .82, -.2, 1.0, .5, 1.3, .12); post(m, 0, 1.0, 0, .72, .08); },
+  /* 그물과 물고기를 말리는 시렁 */
+  rack(m) { for (const s of [-1.9, 0, 1.9]) for (const z of [-.5, .5]) post(m, s, z, 0, 1.75, .09); for (const z of [-.5, .5]) m.box(D, 3, 0, 1.68, z, 4.2, .07, .07); for (let i = 0; i < 11; i++) m.quad([-1.8 + i * .35, 1.68, -.5], [-1.62 + i * .35, 1.68, -.5], [-1.62 + i * .35, .85 + (i % 3) * .14, -.42], [-1.8 + i * .35, .85 + (i % 3) * .14, -.42], i % 2 ? '#b9b4a2' : '#9a8f78', 0); },
+  hay(m) { m.ring(9, 0, 1.25, 1.1, 1.45, T, 3); m.ring(9, 1.1, 1.5, 2.5, .12, '#a18b5a', 3); post(m, 0, 0, 2.2, .7, .08); },
+};
+/* 딛고 막히는 크기 [너비 반, 길이 반, 가운데 z, 높이] */
+const SOLID = { dock: [1.25, 5.9, 4.2, 0], boat: [.8, 2.6, 0, .30], stall: [1.65, .55, .5, .8], jars: [.8, .7, .3, .8], cart: [.75, 1.2, 0, 1.1], rack: [2, .55, 0, 1.6], hay: [1.3, 1.3, 0, 1.9] };
+export class Props {
+  constructor(g, q) { this.cap = q === 'low' ? 40 : q === 'high' ? 130 : 90; this.R = q === 'low' ? 320 : 560; this.M = {}; this.at = null; this.stamp = -1; for (const k in KINDS) { const m = new Mason(); KINDS[k](m); const M = new THREE.InstancedMesh(m.geo(), MAT, this.cap); M.instanceMatrix.setUsage(THREE.DynamicDrawUsage); M.count = 0; M.visible = false; M.frustumCulled = false; M.userData.dm = DEPTH; g.add(M); this.M[k] = M; } }
+  /* 가까운 것부터 자리를 채운다. 칸이 바뀌었거나 40m 넘게 걸었을 때만, 쓴 만큼만 올린다 */
+  update(p, cells, stamp, u0) {
+    if (this.stamp === stamp && this.u0 === u0 && this.at && Math.hypot(p.x - this.at[0], p.z - this.at[1]) < 40) return; this.stamp = stamp; this.u0 = u0; this.at = [p.x, p.z]; const L = {}; for (const k in KINDS) L[k] = [];
+    for (const c of cells.values()) for (const q of c.props || []) { const x = c.ox + q[1], z = c.oz + q[3], d = Math.hypot(x - p.x, z - p.z); if (d < this.R) L[q[0]].push([d, x, q[2], z, q[4], q[5]]); }
+    for (const k in L) { const l = L[k].sort((a, b) => a[0] - b[0]), M = this.M[k], n = M.count = Math.min(this.cap, l.length); M.visible = n > 0; if (!n) continue; const A = M.instanceMatrix; for (let i = 0; i < n; i++) { const [, x, y, z, ry, s] = l[i], c = Math.cos(ry) * s, t = Math.sin(ry) * s; A.array.set([c, 0, -t, 0, 0, s, 0, 0, t, 0, c, 0, x, y, z, 1], i * 16); } A.clearUpdateRanges?.(); A.addUpdateRange?.(0, n * 16); A.needsUpdate = true; }
+  }
+  clear() { this.at = null; this.stamp = -1; for (const k in this.M) { this.M[k].count = 0; this.M[k].visible = false; } }
+  get stats() { const o = {}; for (const k in this.M) o[k] = this.M[k].count; return o; }
+}
+const DIR = Array.from({ length: 8 }, (_, i) => [Math.sin(i * .7854), Math.cos(i * .7854), i * .7854]);
+/* 한 칸에 놓을 자리를 고른다. 부두와 배는 물가에, 장터는 마을 길가에 줄지어, 나머지는 집 둘레에 */
+export function* strew(want, { x, y, L, H, mask, homes, free, solids }) {
+  let s = (hash(x, y) * 4294967296) >>> 0; const R = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296, out = [], inn = (a, b) => a > 2 && b > 2 && a < L - 2 && b < L - 2, m = (a, b) => (inn(a, b) ? mask(a / L, b / L) : [0, 0, 0]), h = (a, b) => H(a / L, b / L), far = (a, b, r) => out.every((q) => Math.hypot(q[1] - a, q[3] - b) > r), dry = (a, b) => { const q = m(a, b); return q[0] < 50 && q[2] < 140; };
+  const put = (k, a, y1, b, ry, z = 1) => { out.push([k, a, y1, b, ry, z]); const [w, l, o, t] = SOLID[k], fx = Math.sin(ry), fz = Math.cos(ry); solids.push({ x: a + fx * o, z: b + fz * o, fx, fz, hw: w * z, hl: l * z, y0: y1 - (k === 'dock' ? .5 : 1), a: y1 + t * z, b: y1 + t * z, thin: 1 }); };
+  if (want.dock || want.boat) { let nd = Math.round(want.dock || 0), nb = Math.round(want.boat || 0); for (let i = 0; i < 260 && nd + nb > 0; i++) { if (i % 24 === 23) yield; const a = R() * L, b = R() * L; if (m(a, b)[0] > 50) continue; for (const [dx, dz, t] of DIR) { if (m(a + dx * 12, b + dz * 12)[0] < 170 || m(a + dx * 22, b + dz * 22)[0] < 170) continue; let e = 0; while (e < 12 && m(a + dx * e, b + dz * e)[0] < 120) e++; e -= 2.5; const ex = a + dx * e, ez = b + dz * e, hl = h(a + dx * (e - 2), b + dz * (e - 2)), hw = h(ex + dx * 7, ez + dz * 7); if (hl !== hl || hw !== hw || !inn(ex + dx * 12, ez + dz * 12)) break;
+    if (nd > 0 && hl - hw < 2.6 && far(ex, ez, 26) && free(a / L, b / L)) { nd--; const top = Math.max(hw + .75, hl + .08); put('dock', ex, top, ez, t); for (const q of [-1, 1]) if (nb > 0 && R() < .8) { const bx = ex + dx * 7 + dz * q * 2.6, bz = ez + dz * 7 - dx * q * 2.6; if (m(bx, bz)[0] > 150) { nb--; put('boat', bx, hw + .04, bz, t + (R() - .5) * .3); } } } else if (nb > 0 && R() < .5) { const r = 6 + R() * 20, bx = ex + dx * r, bz = ez + dz * r; if (m(bx, bz)[0] > 200 && far(bx, bz, 9)) { const y1 = h(bx, bz); if (y1 === y1 && Math.abs(y1 - hw) < 1.2) { nb--; put('boat', bx, y1 + .04, bz, t + 1.57 + (R() - .5) * .8); } } } break; } } }
+  yield; if (homes.length > 3) { let n = Math.round((want.stall || 0) * Math.min(1, homes.length / 14)); for (let i = 0; i < 160 && n > 0; i++) { if (i % 24 === 23) yield; const o = homes[(R() * homes.length) | 0], a = o[0] + (R() - .5) * 50, b = o[2] + (R() - .5) * 50; if (!dry(a, b)) continue; for (const [dx, dz, t] of DIR) { if (m(a + dx * 5, b + dz * 5)[2] < 150) continue; /* 길을 보고 서너 자리가 나란히 */ for (let j = 0, k = 2 + (R() * 3 | 0); j < k && n > 0; j++) { const u = a + dz * j * 4.4, v = b - dx * j * 4.4, y1 = h(u, v); if (y1 !== y1 || !dry(u, v) || m(u, v)[2] > 70 || !free(u / L, v / L) || !far(u, v, 4) || Math.abs(h(u + dx * 2, v + dz * 2) - y1) > .35 || Math.abs(h(u + dz * 2, v - dx * 2) - y1) > .35) break; n--; put('stall', u, y1, v, t + (R() - .5) * .12); } break; } } }
+  for (const [k, sl, r0] of [['rack', .3, 14], ['cart', .3, 12], ['jars', .4, 9], ['hay', .7, 20]]) { yield; let n = homes.length ? Math.round((want[k] || 0) * Math.min(1, .35 + homes.length / 16)) : 0; for (let i = 0; i < 60 && n > 0; i++) { const o = homes[(R() * homes.length) | 0], t = R() * 6.283, r = Math.max(o[3], o[5]) / 2 + 2 + R() * r0, a = o[0] + Math.sin(t) * r, b = o[2] + Math.cos(t) * r; if (!inn(a, b) || !dry(a, b) || !free(a / L, b / L) || !far(a, b, 5)) continue; const y1 = h(a, b), e = Math.max(Math.abs(h(a + 1.5, b) - y1), Math.abs(h(a, b + 1.5) - y1)); if (!(e < sl)) continue; n--; put(k, a, y1 - (k === 'hay' ? .15 : .02), b, R() * 6.283, .9 + R() * .2); } }
+  return out;
+}
