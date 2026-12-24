@@ -1,5 +1,6 @@
 /* 실제 고도 자료를 받아 1:1 지형으로 쓴다.
    자리는 웹 메르카토르 [0,1]×[0,1](u, v)로 적고, 화면에는 기준점 둘레의 미터(x 동쪽, z 남쪽)로 옮겨 그린다. */
+import { canPNG, png, despike } from './png.js';
 import { clamp, noise, smooth, lerp } from './util.js';
 import { crew, paper } from './crew.js';
 export const R = 6371000, C = 40075016.686;
@@ -32,10 +33,11 @@ const raws = new Map();
 function raw(z, x, y) {
   const n = 2 ** z; if (y < 0 || y >= n) return Promise.reject(); x = (x + n) % n; const k = z + '/' + x + '/' + y; let q = raws.get(k); if (q) return q;
   q = (async () => {
-    const b = await (await get(demURL(z, x, y))).blob(), im = await createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-    cx.globalCompositeOperation = 'copy'; cx.drawImage(im, 0, 0); im.close(); const d = cx.getImageData(0, 0, N, N).data, h = new Float32Array(N * N), lon = uLon((x + .5) / n), lat = vLat((y + .5) / n);
+    const buf = await (await get(demURL(z, x, y))).arrayBuffer(); let P = canPNG ? await png(buf).catch(() => null) : null; if (P && (P.w !== N || P.h !== N)) P = null; const exact = !!P;
+    if (!P) { const im = await createImageBitmap(new Blob([buf], { type: 'image/png' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); cx.globalCompositeOperation = 'copy'; cx.drawImage(im, 0, 0); im.close(); P = { n: 4, d: cx.getImageData(0, 0, N, N).data }; }
+    const d = P.d, e = P.n, h = new Float32Array(N * N), lon = uLon((x + .5) / n), lat = vLat((y + .5) / n);
     const low = lon > 88 && lon < 91 && lat > 42 && lat < 43.6 ? -160 : 0; // 투루판 분지만 바다보다 낮은 땅으로 둔다
-    for (let i = 0; i < h.length; i++) h[i] = Math.max(low, d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768); return h;
+    for (let i = 0; i < h.length; i++) h[i] = d[i * e] * 256 + d[i * e + 1] + d[i * e + 2] / 256 - 32768; if (!exact || z < 13) despike(h, N, !exact); for (let i = 0; i < h.length; i++) if (h[i] < low) h[i] = low; return h;
   })(); raws.set(k, q); q.catch(() => raws.delete(k)); if (raws.size > 90) raws.delete(raws.keys().next().value); return q;
 }
 /* 고도 조각을 받아 다듬는다. 일꾼이 있으면 거기서 돈다 */
