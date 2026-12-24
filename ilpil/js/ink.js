@@ -19,7 +19,7 @@ export function inkTex() {
 /* 함께 쓰는 값 */
 export const U = {
   uInk: { value: null }, uTime: { value: 0 }, uOff: { value: new THREE.Vector2() }, uSun: { value: new THREE.Vector3(.5, .7, .4).normalize() }, uSunC: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() },
-  uPaper: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uFog: { value: 1 / 26000 }, uBank: { value: new THREE.Vector3(0, 60, 0) }, uNight: { value: 0 }, uMoist: { value: 0 }, uHero: { value: new THREE.Vector3() }, uTer: { value: new THREE.Vector3() }, uTR: { value: new THREE.Vector2(300, 570) },
+  uPaper: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uFog: { value: 1 / 26000 }, uBank: { value: new THREE.Vector3(0, 60, 0) }, uNight: { value: 0 }, uMoist: { value: 0 }, uHero: { value: new THREE.Vector3() }, uTer: { value: new THREE.Vector3() }, uTR: { value: new THREE.Vector2(300, 570) }, uLv: { value: null }, uLvB: { value: new THREE.Vector3(0, 0, 0) },
   uS0: { value: null }, uS1: { value: null }, uM0: { value: new THREE.Matrix4() }, uM1: { value: new THREE.Matrix4() }, uSh: { value: 0 }, uBake: { value: 0 }, uGd: { value: null }, uGdB: { value: new THREE.Vector4() },
   uTop: { value: new THREE.Color() }, uCa: { value: null }, uCb: { value: null }, uCm: { value: 0 }, uRim: { value: 0 }, uSoil: { value: new THREE.Vector4() }, uGrassT: { value: new THREE.Vector4() }, uRockT: { value: new THREE.Vector4() }, uLandK: { value: new THREE.Vector3() }, uWN: { value: null }, uRock: { value: null },
 };
@@ -57,15 +57,25 @@ vec3 mist(vec3 c, vec3 p, float d) {
 /* 해 그림자: 가까운 곳(나무·집까지)과 먼 산, 두 장의 그림자 지도에서 찾는다 */
 /* 풀의 군락. x 키와 빽빽함(0 낮게 깔림 ~ 1 우거짐), y 빛깔(0 짙은 초록 ~ 1 밀짚). 땅(terrain.js)과 풀잎(meadow.js)이 같은 값을 읽는다 */
 export const TURF = `
-/* 밭의 자리: 두렁이 바둑판처럼 곧지 않게 완만히 굽힌다. 땅의 뙈기와 풀잎의 이랑이 같은 밭을 읽는다 */
-vec2 plot(vec2 w) { return w + (vec2(textureLod(uInk, w / 900., 5.).b, textureLod(uInk, w.yx / 900. + .37, 5.).b) - .485) * 170.; }
-vec2 turf(vec2 w) { float a = texture2D(uInk, w / 47. + .13).b, b = texture2D(uInk, w.yx / 15. + .61).b, c = texture2D(uInk, w / 170.).b, d = texture2D(uInk, w / 41. + .3).b; return vec2(ss(.37, .62, a * .55 + b * .45), clamp((c - .485) * 2.6 + (d - .485) * 1.5 + .46, 0., 1.)); }`;
+/* 바탕 무늬의 좌표. 그림을 축에 맞춰 그대로 깔면 위에서 볼 때 바둑판처럼 되풀이되고, 가로세로를 맞바꾸면(yx) 대각선 거울상이 생긴다.
+   그래서 낮은 잡음으로 자리를 먼저 비틀고(warp) 겹마다 17, 43, 89도 돌려 읽는다. 돌림은 뒤집지 않는다 */
+const mat2 R17 = mat2(.9563, .2924, -.2924, .9563), R43 = mat2(.7314, .6820, -.6820, .7314), R89 = mat2(.0175, .9998, -.9998, .0175);
+vec2 warp(vec2 w) { return w + (vec2(textureLod(uInk, R43 * w / 4610., 5.5).b, textureLod(uInk, R17 * w / 3870. + .37, 5.5).b) - .485) * 420.; } /* 흐린 단(5.5)만 읽는다. 잔결까지 비틀면 무늬가 머리카락처럼 늘어진다 */
+/* 밭의 자리: 두렁이 바둑판처럼 곧지 않게 완만히 굽힌다. 땅의 뙈기와 풀잎의 이랑이 같은 밭을 읽는다.
+   들은 크기와 방향이 저마다 다른 마당으로 나뉘고, 마당마다 번호로 씨를 삼아 뙈기의 쪽과 크기를 정한다. e 마당 가장자리까지 미터, t 이랑의 쪽 */
+vec2 plot(vec2 w, out float e, out float t) {
+  w += (vec2(textureLod(uInk, R17 * w / 900., 5.).b, textureLod(uInk, R43 * w / 900. + .37, 5.).b) - .485) * 230.; const vec2 S = vec2(760., 430.); vec2 q = R17 * w / S; q.x += fract(sin(floor(q.y) * 91.7) * 437.5); vec2 i = floor(q), f = fract(q);
+  float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453), b = (a - .5) * 1.5, c = cos(b), s = sin(b); vec2 l = min(f, 1. - f) * S; e = min(l.x, l.y); t = -b - .2967; l = (f - .5) * S; return vec2(c * l.x - s * l.y, s * l.x + c * l.y) * mix(.75, 1.45, fract(a * 7.31)) + floor(a * 997.) * vec2(96., 64.); }
+vec2 turf(vec2 w, vec2 ww) { float a = texture2D(uInk, w / 47. + .13).b, b = texture2D(uInk, R43 * w / 15. + .61).b, c = texture2D(uInk, R17 * ww / 170.).b, d = texture2D(uInk, R89 * w / 41. + .3).b; return vec2(ss(.37, .62, a * .55 + b * .45), clamp((c - .485) * 2.6 + (d - .485) * 1.5 + .46, 0., 1.)); }
+vec2 turf(vec2 w) { return turf(w, warp(w)); }`;
 export const SHADE = `
 uniform sampler2D uS0, uS1; uniform mat4 uM0, uM1; uniform float uSh;
 float tapS(sampler2D t, vec3 q, float r) { vec2 x = q.xy * 2048. / r - .5, f = fract(x), b = (floor(x) + .5) * r / 2048.; float e = r / 2048.; f = f * f * (3. - 2. * f); return mix(mix(step(q.z, texture2D(t, b).r), step(q.z, texture2D(t, b + vec2(e, 0.)).r), f.x), mix(step(q.z, texture2D(t, b + vec2(0., e)).r), step(q.z, texture2D(t, b + e).r), f.x), f.y); }
+/* 흘러가는 구름의 그림자: 킬로미터 크기의 낮은 잡음 둘을 다른 쪽으로 돌려 겹친다. 땅, 나무, 집이 같은 그늘에 든다 */
+float cloudSh(vec2 w) { w += uTime * vec2(9., 4.); vec2 a = vec2(.9563 * w.x - .2924 * w.y, .2924 * w.x + .9563 * w.y) / 9700., b = vec2(.7314 * w.x - .6820 * w.y, .6820 * w.x + .7314 * w.y) / 4300.; float n = textureLod(uInk, a, 1.).b * .62 + textureLod(uInk, b + .23, 1.).b * .38; return 1. - .52 * ss(.485, .555, n) * (1. - uNight); }
 float shade(vec3 p, vec3 n) {
-  if (uSh < .5) return 1.; vec3 a = (uM0 * vec4(p + n * .55, 1.)).xyz, b = (uM1 * vec4(p + n * 22., 1.)).xyz; a.z -= .00012; b.z -= .00035; vec2 ea = abs(a.xy - .5), eb = abs(b.xy - .5); float wa = 1. - smoothstep(.42, .49, max(ea.x, ea.y)), wb = 1. - smoothstep(.42, .49, max(eb.x, eb.y));
-  float s = wb > 0. ? mix(1., tapS(uS1, b, 1.5), wb) : 1.; if (wa > 0.) s = min(mix(1., tapS(uS0, a, 1.6), wa), mix(s, 1., wa * .75)); return s;
+  float cs = cloudSh(p.xz + uOff); if (uSh < .5) return cs; vec3 a = (uM0 * vec4(p + n * .55, 1.)).xyz, b = (uM1 * vec4(p + n * 22., 1.)).xyz; a.z -= .00012; b.z -= .00035; vec2 ea = abs(a.xy - .5), eb = abs(b.xy - .5); float wa = 1. - smoothstep(.42, .49, max(ea.x, ea.y)), wb = 1. - smoothstep(.42, .49, max(eb.x, eb.y));
+  float s = wb > 0. ? mix(1., tapS(uS1, b, 1.5), wb) : 1.; if (wa > 0.) s = min(mix(1., tapS(uS0, a, 1.6), wa), mix(s, 1., wa * .75)); return s * cs;
 }`;
 export const shared = (o) => ({ uInk: U.uInk, uRock: U.uRock, uTime: U.uTime, uOff: U.uOff, uSun: U.uSun, uSunC: U.uSunC, uAmb: U.uAmb, uPaper: U.uPaper, uHaze: U.uHaze, uGlow: U.uGlow, uFog: U.uFog, uBank: U.uBank, uNight: U.uNight, uMoist: U.uMoist, uHero: U.uHero, uTer: U.uTer, uTR: U.uTR, uS0: U.uS0, uS1: U.uS1, uM0: U.uM0, uM1: U.uM1, uSh: U.uSh, uBake: U.uBake, uGd: U.uGd, uGdB: U.uGdB, ...o });
 
@@ -78,6 +88,7 @@ float foot(vec2 a, vec2 b) { return log2(max(sqrt(abs(a.x * b.y - a.y * b.x)), m
 /* 벽이 바라보는 두 방향(동서, 남북)의 몫. 모서리에서만 섞인다 */
 vec2 sides(vec3 n) { vec2 m = n.xz * n.xz; m *= m; m *= m; m /= m.x + m.y + 1e-6; return clamp((m - .05) / .90, 0., 1.); }
 /* w 세 방향의 몫(동서, 위, 남북), L 방향마다의 흐림 단계, k 한 장의 크기(2의 k제곱 미터) */
-vec4 tri(vec3 w, vec2 g, float y, float k, vec3 L) { vec4 r = vec4(0.); float s = exp2(-k); if (w.x > .01) r += textureLod(uRock, vec2(g.y, -y) * s, L.x - k) * w.x; if (w.z > .01) r += textureLod(uRock, vec2(g.x, -y) * s + .37, L.z - k) * w.z; if (w.y > .01) r += textureLod(uRock, g * s + .71, L.y - k) * w.y; return r; }
+vec2 gTop = vec2(0.);
+vec4 tri(vec3 w, vec2 g, float y, float k, vec3 L) { vec4 r = vec4(0.); float s = exp2(-k); if (w.x > .01) r += textureLod(uRock, vec2(g.y, -y) * s, L.x - k) * w.x; if (w.z > .01) r += textureLod(uRock, vec2(g.x, -y) * s + .37, L.z - k) * w.z; if (w.y > .01) { /* 위에서 보는 결은 단마다 다르게 돌린다 */ float a = .3 + k * .37, c = cos(a), t = sin(a); vec2 q = g + gTop; r += textureLod(uRock, vec2(c * q.x - t * q.y, t * q.x + c * q.y) * s + .71, L.y - k) * w.y; } return r; }
 /* 돋을새김: 높이의 변화를 화면에서 재어 면의 방향을 기울인다 */
 vec3 emboss(vec3 n, vec3 p, float h, float k) { k *= ss(.22, .62, abs(dot(n, normalize(cameraPosition - p)))); if (k < .01) return n; vec3 x = dFdx(p), y = dFdy(p), a = cross(y, n), b = cross(n, x); float t = dot(x, a); vec3 g = sign(t) * (dFdx(h) * a + dFdy(h) * b); g *= min(1., .42 * abs(t) / max(length(g) * k, 1e-9)); return normalize(abs(t) * n - g * k); }`;
