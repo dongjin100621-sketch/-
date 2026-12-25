@@ -1,0 +1,36 @@
+{
+  "car": {
+    "mass": 830, "inertia": 1150, "wheelbase": 3.6, "frontWeight": 0.455, "cgHeight": 0.3, "halfTrack": 0.8,
+    "length": 5.5, "width": 2.0,
+    "liftArea": 5.5, "aeroFront": 0.435, "dragBase": 0.72, "dragPerLift": 0.11, "airDensity": 1.2,
+    "drsDrag": 0.80, "drsLift": 0.88,
+    "icePower": 545000, "rollingForce": 260, "engineBrake": 1500,
+    "brakeForce": 48000, "brakeBias": 0.57,
+    "steerLock": 0.36,
+    "gearTopKmh": [98, 138, 172, 206, 241, 277, 315, 362], "rpmMax": 12300, "rpmShift": 11900, "rpmIdle": 4500, "shiftTime": 0.05
+  },
+  "tyre": {
+    "mu": 1.84, "shape": 1.5, "peakSlip": 0.11, "loadSensitivity": 0.025,
+    "kerbGrip": 0.96, "grassGrip": 0.5, "grassDrag": 3.2,
+    "wornLoss": 0.06, "cliffStart": 0.75, "cliffLoss": 0.8,
+    "compounds": {
+      "S": { "name": "소프트", "grip": 1.0,   "lifeFraction": 0.6 },
+      "M": { "name": "미디엄", "grip": 0.982, "lifeFraction": 0.9 },
+      "H": { "name": "하드",   "grip": 0.966, "lifeFraction": 1.4 }
+    },
+    "minRaceLapsForWear": 5
+  },
+  "ers": { "power": 120000, "store": 4000000, "deployPerLap": 4000000, "harvestBrake": 120000, "harvestCoast": 60000, "harvestTurbo": 22000 },
+  "slipstream": { "range": 45, "drag": 0.24, "dirtyAir": 0.05 },
+  "rules": {
+    "lightInterval": 1.0, "holdMin": 0.4, "holdMax": 2.6,
+    "jumpStartMove": 0.25, "jumpStartPenalty": 5,
+    "drsGap": 1.0, "drsFromLap": 2,
+    "pitLimitKmh": 80, "pitSpeedTolerance": 2, "pitSpeedPenalty": 5,
+    "pitStopMin": 2.1, "pitStopMax": 3.1,
+    "trackLimitWarnings": 3, "trackLimitPenalty": 5,
+    "gridGap": 8, "raceSize": 20
+  },
+  "difficulty": { "easy": 0.86, "normal": 0.93, "hard": 0.99 },
+  "assistPace": 0.915
+}
