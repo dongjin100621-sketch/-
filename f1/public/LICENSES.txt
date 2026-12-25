@@ -1,0 +1,15 @@
+라이츠 아웃: 자료 출처와 라이선스
+
+tracks/monza.json, tracks/silverstone.json, tracks/spa.json
+  중심선과 도로 폭: TUMFTM racetrack-database, LGPL-3.0, (c) OpenStreetMap contributors
+  https://github.com/TUMFTM/racetrack-database
+  바꾼 것: 간격을 다시 나누고, 실제 위치에 맞춰 돌리고, 게임용으로 폭을 넓혔다.
+tracks/monaco.json 의 중심선, 나머지 서킷의 위치 정렬 기준
+  bacinger/f1-circuits, MIT
+  https://github.com/bacinger/f1-circuits
+고도: Terrain Tiles (Mapzen, AWS Open Data) https://registry.opendata.aws/terrain-tiles/
+글꼴: Titillium Web, IBM Plex Sans KR (SIL Open Font License 1.1)
+three.js (MIT)
+
+서킷 자료를 만드는 전체 과정은 저장소의 f1/tools/build_tracks.py 에 있다.
+팀과 선수는 모두 가상이며 Formula 1, FIA, 각 서킷과 관계없는 팬 제작물이다.
