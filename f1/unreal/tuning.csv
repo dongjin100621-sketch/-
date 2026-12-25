@@ -31,7 +31,15 @@ car.gearTopKmh.7,362
 car.rpmMax,12300
 car.rpmShift,11900
 car.rpmIdle,4500
+car.rpmLow,6500
 car.shiftTime,0.05
+car.shiftBuffer,0.9
+contact.bounce,0.12
+contact.friction,0.12
+contact.spin,0.45
+contact.maxSpin,0.9
+contact.steady,0.75
+contact.report,3
 tyre.mu,1.84
 tyre.shape,1.5
 tyre.peakSlip,0.11

@@ -7,8 +7,9 @@
     "icePower": 545000, "rollingForce": 260, "engineBrake": 1500,
     "brakeForce": 48000, "brakeBias": 0.57,
     "steerLock": 0.36,
-    "gearTopKmh": [98, 138, 172, 206, 241, 277, 315, 362], "rpmMax": 12300, "rpmShift": 11900, "rpmIdle": 4500, "shiftTime": 0.05
+    "gearTopKmh": [98, 138, 172, 206, 241, 277, 315, 362], "rpmMax": 12300, "rpmShift": 11900, "rpmIdle": 4500, "rpmLow": 6500, "shiftTime": 0.05, "shiftBuffer": 0.9
   },
+  "contact": { "bounce": 0.12, "friction": 0.12, "spin": 0.45, "maxSpin": 0.9, "steady": 0.75, "report": 3.0 },
   "tyre": {
     "mu": 1.84, "shape": 1.5, "peakSlip": 0.11, "loadSensitivity": 0.025,
     "kerbGrip": 0.96, "grassGrip": 0.5, "grassDrag": 3.2,

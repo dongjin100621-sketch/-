@@ -32,6 +32,8 @@ class Skids {
   mark(key: string, c: THREE.Vector3, side: THREE.Vector3, w: number, alpha: number) { const L = c.clone().addScaledVector(side, w / 2), R = c.clone().addScaledVector(side, -w / 2), o = this.last.get(key); if (o && o[0].distanceToSquared(L) < 36) { if (o[0].distanceToSquared(L) < 0.16) return; const i = this.at++ % this.n; [o[0], o[1], L, R].forEach((q, k) => q.toArray(this.p, i * 12 + k * 3)); this.a.fill(alpha, i * 4, i * 4 + 4); this.mesh.geometry.attributes.position.needsUpdate = this.mesh.geometry.attributes.al.needsUpdate = true; } this.last.set(key, [L, R]); }
   lift(key: string) { this.last.delete(key); }
 }
+/** 복귀 직후 다른 차를 통과하는 동안 깜빡인다 */
+const clockBlink = () => performance.now() % 240 > 90;
 
 export class View {
   readonly renderer: THREE.WebGLRenderer; readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(60, 1, 0.08, 6000);
@@ -73,7 +75,7 @@ export class View {
     const tr = race.track, w = this.world!; const t = race.time;
     for (const e of race.entries) {
       const m = this.cars.get(e.id)!, c = e.car, p = this.prev.get(e.id) ?? c; let dy = c.yaw - p.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-      const far = Math.hypot(c.x - p.x, c.y - p.y) > 5, a = far ? 1 : alpha, x = p.x + (c.x - p.x) * a, y = p.y + (c.y - p.y) * a, yaw = p.yaw + dy * a; this.place(m.root, tr, x, y, yaw, c.spot.s);
+      const far = Math.hypot(c.x - p.x, c.y - p.y) > 5, a = far ? 1 : alpha, x = p.x + (c.x - p.x) * a, y = p.y + (c.y - p.y) * a, yaw = p.yaw + dy * a; m.root.visible = !c.ghost || clockBlink(); this.place(m.root, tr, x, y, yaw, c.spot.s);
       if (!paused) {
         m.update(dt, { vx: c.vx, steer: c.steerAngle, drs: c.drsOpen, harvest: !c.ersOn && c.ax < -8, ax: c.ax, ay: c.ay, time: t, lock: c.lock }); this.effects(e, m, dt); if (e === focus) m.readout(race.phase !== 'race' ? 'N' : c.vx < -0.5 ? 'R' : String(c.gear), Math.max(0, Math.round(c.kmh)), clamp((c.rpm - 6500) / (T.car.rpmShift - 6500), 0, 1));
       }

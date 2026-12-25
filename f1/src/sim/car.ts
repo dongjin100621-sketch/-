@@ -5,13 +5,19 @@ import type { Track, Spot } from './track';
 export interface Controls { throttle: number; brake: number; steer: number; drs: boolean; ers: boolean; gearUp: boolean; gearDown: boolean }
 export const idle = (): Controls => ({ throttle: 0, brake: 0, steer: 0, drs: false, ers: false, gearUp: false, gearDown: false });
 
-export interface Env { grip: number; dragMul: number; liftMul: number; tc: boolean; abs: boolean; autoGear: boolean }
+/** auto: 전부 자동. semi: 직접 바꾸되 한계 회전수나 너무 낮은 회전수에서는 차가 대신 바꾼다. manual: 전부 직접 */
+export type GearMode = 'auto' | 'semi' | 'manual';
+export interface Env { grip: number; dragMul: number; liftMul: number; tc: boolean; abs: boolean; gear: GearMode }
 
 /** 차 한 대의 물리 상태. 렌더링·규칙과 무관하다. */
 export class Car {
   x = 0; y = 0; yaw = 0; vx = 0; vy = 0; r = 0;
   spot: Spot = { i: 0, s: 0, d: 0 };
   gear = 1; rpm = T.car.rpmIdle; shifting = 0;
+  /** 예약된 변속(+ 올림, - 내림)과 남은 유효 시간. 지금 바꾸기에 이르면 기다렸다가 바꾼다 */
+  ask = 0; askT = 0;
+  /** 충돌 뒤 자세를 잡아 주는 정도(0~1)와 다른 차를 통과하는 상태(복귀 직후) */
+  steady = 0; ghost = false;
   steerAngle = 0; ax = 0; ay = 0;
   compound: Compound = 'M'; wear = 0;
   battery = T.ers.store; deployed = 0; ersOn = false; drsOpen = false;
@@ -25,8 +31,11 @@ export class Car {
     const p = tr.pos(s, d);
     this.x = p.x; this.y = p.y; this.yaw = p.yaw; this.vx = this.vy = this.r = 0;
     this.spot = tr.locate(p.x, p.y);
-    this.gear = 1; this.rpm = T.car.rpmIdle;
+    this.gear = 1; this.rpm = T.car.rpmIdle; this.ask = 0;
   }
+  rpmAt(g: number) { return (Math.abs(this.kmh) / T.car.gearTopKmh[g - 1]) * T.car.rpmMax; }
+  /** 지금 권하는 변속: 1 올림, -1 내림, 0 그대로 */
+  get advice() { const c = T.car, g = this.gear; return g < 8 && this.rpmAt(g) > c.rpmShift ? 1 : g > 1 && this.rpmAt(g - 1) < c.rpmShift * 0.86 ? -1 : 0; }
   tyreGrip() {
     const t = T.tyre;
     return t.compounds[this.compound].grip * (1 - t.wornLoss * Math.min(this.wear, 1) - Math.max(0, Math.min(this.wear, 1.3) - t.cliffStart) * t.cliffLoss);
@@ -36,13 +45,24 @@ export class Car {
   step(tr: Track, u: Controls, env: Env, dt: number, wearPerMeter: number) {
     const c = T.car, ty = T.tyre, e = T.ers;
     // ── 기어 ──
-    const top = c.gearTopKmh, kmh = Math.abs(this.kmh);
+    const kmh = Math.abs(this.kmh);
     if (this.shifting > 0) this.shifting -= dt;
-    const rpmAt = (g: number) => (kmh / top[g - 1]) * c.rpmMax;
+    const rpmAt = (g: number) => this.rpmAt(g);
+    if (env.gear === 'auto') this.ask = 0;
+    else {
+      const press = (u.gearUp ? 1 : 0) - (u.gearDown ? 1 : 0);
+      if (press) { this.ask = Math.sign(this.ask) === -press ? press : clamp(this.ask + press, -3, 3); this.askT = c.shiftBuffer; }
+      else if ((this.askT -= dt) <= 0) this.ask = 0;
+    }
     if (this.shifting <= 0) {
       let g = this.gear;
-      if (env.autoGear) { if (rpmAt(g) > c.rpmShift && g < 8) g++; else if (g > 1 && rpmAt(g - 1) < c.rpmShift * 0.86) g--; }
-      else { if (u.gearUp && g < 8) g++; if (u.gearDown && g > 1 && rpmAt(g - 1) < c.rpmMax * 1.02) g--; }
+      if (env.gear === 'auto') g += this.advice;
+      else {
+        const semi = env.gear === 'semi', low = c.rpmLow; // 반자동은 힘이 안 나는 높은 단으로 올리는 것을 미룬다
+        if (this.ask > 0) { if (g >= 8) this.ask = 0; else if (!semi || rpmAt(g + 1) > low * 1.05) { g++; this.ask--; } }
+        else if (this.ask < 0) { if (g <= 1) this.ask = 0; else if (rpmAt(g - 1) < c.rpmMax * 1.02) { g--; this.ask++; } }
+        if (semi && g === this.gear) { if (g < 8 && rpmAt(g) > c.rpmMax * 0.99) g++; else if (g > 1 && rpmAt(g) < low) g--; }
+      }
       if (g !== this.gear) { this.gear = g; this.shifting = c.shiftTime; }
     }
     const spin = this.gear === 1 && kmh < 60 ? u.throttle * 6500 * (1 - kmh / 60) : 0;
@@ -67,7 +87,7 @@ export class Car {
     const v = this.v, fwd = this.vx;
     const canDeploy = u.ers && this.battery > 0 && this.deployed < e.deployPerLap && u.throttle > 0.5 && fwd > 15;
     this.ersOn = canDeploy;
-    let power = this.shifting > 0 ? 0 : c.icePower * (0.72 + 0.28 * Math.sin((Math.PI / 2) * clamp((this.rpm - 4000) / 6800, 0, 1)));
+    let power = this.shifting > 0 || rpmAt(this.gear) > c.rpmMax * 1.02 ? 0 : /* 한계 회전수를 넘으면 힘이 끊긴다 */ c.icePower * (0.72 + 0.28 * Math.sin((Math.PI / 2) * clamp((this.rpm - 4000) / 6800, 0, 1)));
     if (canDeploy) { power += e.power; this.battery -= e.power * dt; this.deployed += e.power * dt; }
     else if (u.brake > 0.05 && fwd > 12) this.battery += e.harvestBrake * Math.min(1, u.brake * 1.5) * dt;
     else if (u.throttle < 0.2 && fwd > 12) this.battery += e.harvestCoast * dt;
@@ -165,24 +185,32 @@ export class Car {
   }
 }
 
-/** 두 차의 충돌: 앞뒤 원 두 개씩으로 근사 */
+/** 두 차의 충돌: 차를 길쭉한 알약(중심선 + 반지름)으로 보고 겹친 만큼 밀어내며 충격을 주고받는다. 부딪친 속도(m/s)를 돌려준다. */
 export function collide(p: Car, q: Car) {
-  const R = 1.02, off = 1.5;
-  for (const a of [off, -off]) for (const b of [off, -off]) {
-    const px = p.x + Math.cos(p.yaw) * a, py = p.y + Math.sin(p.yaw) * a, qx = q.x + Math.cos(q.yaw) * b, qy = q.y + Math.sin(q.yaw) * b;
-    const dx = qx - px, dy = qy - py, D = Math.hypot(dx, dy);
-    if (D >= 2 * R || D < 1e-6) continue;
-    const nx = dx / D, ny = dy / D, pen = (2 * R - D) / 2;
-    p.x -= nx * pen; p.y -= ny * pen; q.x += nx * pen; q.y += ny * pen;
-    const w = (c: Car) => [c.vx * Math.cos(c.yaw) - c.vy * Math.sin(c.yaw), c.vx * Math.sin(c.yaw) + c.vy * Math.cos(c.yaw)];
-    const vp = w(p), vq = w(q), rel = (vq[0] - vp[0]) * nx + (vq[1] - vp[1]) * ny;
-    if (rel < 0) {
-      const j = -rel * 0.6;
-      const push = (c: Car, k: number, arm: number) => {
-        const X = nx * k, Y = ny * k, cs = Math.cos(c.yaw), sn = Math.sin(c.yaw), fx = X * cs + Y * sn, fy = -X * sn + Y * cs;
-        c.vx += fx; c.vy += fy; c.r += clamp(fy * arm * 0.12, -0.5, 0.5); c.hit = Math.max(c.hit, Math.min(1, Math.abs(k) / 6));
-      };
-      push(p, -j, a); push(q, j, b);
-    }
+  const C = T.contact, R = T.car.width / 2, H = T.car.length / 2 - R;
+  const ends = (c: Car) => { const x = Math.cos(c.yaw) * H, y = Math.sin(c.yaw) * H; return [[c.x + x, c.y + y], [c.x - x, c.y - y]]; };
+  const P = ends(p), Q = ends(q), near = (a: number[], s: number[][]) => {
+    const ux = s[1][0] - s[0][0], uy = s[1][1] - s[0][1], t = clamp(((a[0] - s[0][0]) * ux + (a[1] - s[0][1]) * uy) / (ux * ux + uy * uy), 0, 1); return [s[0][0] + ux * t, s[0][1] + uy * t];
+  };
+  // 중심선끼리 가장 가까운 곳. 나란히 스칠 때는 비슷하게 가까운 점들을 평균 내 한쪽만 튀지 않게 한다
+  const pairs = [...P.map((a) => [a, near(a, Q)]), ...Q.map((b) => [near(b, P), b])].map(([a, b]) => ({ a, b, d: Math.hypot(b[0] - a[0], b[1] - a[1]) }));
+  const D = Math.min(...pairs.map((k) => k.d)); if (D >= 2 * R) return 0;
+  let w = 0, ax = 0, ay = 0, bx = 0, by = 0; for (const k of pairs) { const m = Math.max(0, 0.2 - (k.d - D)); w += m; ax += k.a[0] * m; ay += k.a[1] * m; bx += k.b[0] * m; by += k.b[1] * m; }
+  ax /= w; ay /= w; bx /= w; by /= w;
+  let nx = bx - ax, ny = by - ay, n = Math.hypot(nx, ny);
+  if (n < 0.05) { nx = q.x - p.x; ny = q.y - p.y; n = Math.hypot(nx, ny) || 1; if (n === 1 && !nx) nx = 1; }
+  nx /= n; ny /= n;
+  const pen = (2 * R - D) / 2; p.x -= nx * pen; p.y -= ny * pen; q.x += nx * pen; q.y += ny * pen;
+  // 접점에서의 속도(회전 포함)
+  const cx = (ax + bx) / 2, cy = (ay + by) / 2, M = T.car.mass, I = T.car.inertia / C.spin;
+  const vel = (c: Car) => { const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw); return [c.vx * cs - c.vy * sn - c.r * (cy - c.y), c.vx * sn + c.vy * cs + c.r * (cx - c.x)]; };
+  const vp = vel(p), vq = vel(q), rx = vq[0] - vp[0], ry = vq[1] - vp[1], vn = rx * nx + ry * ny; if (vn >= 0) return 0;
+  const arm = (c: Car, x: number, y: number) => (cx - c.x) * y - (cy - c.y) * x, k = 2 / M + (arm(p, nx, ny) ** 2 + arm(q, nx, ny) ** 2) / I, J = (-vn * (1 + C.bounce)) / k;
+  const tx = -ny, ty = nx, F = clamp((-(rx * tx + ry * ty) * M) / 2, -J * C.friction, J * C.friction), X = nx * J + tx * F, Y = ny * J + ty * F;
+  for (const [c, s] of [[p, -1], [q, 1]] as const) {
+    const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw), fx = (s * X) / M, fy = (s * Y) / M;
+    c.vx += fx * cs + fy * sn; c.vy += -fx * sn + fy * cs;
+    c.r += clamp((s * arm(c, X, Y)) / I, -C.maxSpin, C.maxSpin) * (1 - C.steady * c.steady); c.hit = Math.max(c.hit, Math.min(1, -vn / 8));
   }
+  return -vn;
 }

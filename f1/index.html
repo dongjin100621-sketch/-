@@ -22,12 +22,12 @@
   <section id="tyre"><div id="comp"><b></b><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19"/><circle id="wear" cx="22" cy="22" r="19" pathLength="100"/></svg></div><div><small>타이어 남은 수명</small><b id="life"></b></div><div id="pitBtns"><small>피트 요청</small><button data-pit="S">S</button><button data-pit="M">M</button><button data-pit="H">H</button></div></section>
   <section id="tele">
     <div id="rev"></div>
-    <div class="main"><b id="gear">N</b><div><b id="kmh">0</b><small>km/h</small></div><canvas id="g" width="136" height="136"></canvas></div>
+    <div class="main"><div id="gbox"><i class="up"></i><b id="gear">N</b><i class="dn"></i></div><div><b id="kmh">0</b><small>km/h</small></div><canvas id="g" width="136" height="136"></canvas></div>
     <div class="bar thr"><i></i></div><div class="bar brk"><i></i></div>
     <div class="ers"><span id="drs">DRS</span><div id="bat"><i></i></div><span id="ers">ERS</span></div>
   </section>
-  <div id="touch"><div id="tSteer"><i></i></div><button data-t="ers" class="s1">ERS</button><button data-t="drs" class="s2">DRS</button><button data-t="brk" class="b">제동</button><button data-t="thr" class="a">가속</button></div>
-  <nav id="quick"><button data-q="cam">시점</button><button data-q="reset">복귀</button><button data-q="pause">멈춤</button></nav>
+  <div id="touch"><div id="tSteer"><i></i></div><button data-g="up" class="gu" aria-label="기어 올림">+</button><button data-g="down" class="gd" aria-label="기어 내림">−</button><button data-t="ers" class="s1">ERS</button><button data-t="drs" class="s2">DRS</button><button data-t="brk" class="b">제동</button><button data-t="thr" class="a">가속</button></div>
+  <nav id="quick"><button data-q="gear" id="qGear">자동</button><button data-q="cam">시점</button><button data-q="reset">복귀</button><button data-q="pause">멈춤</button></nav>
 </div>
 <div id="modal" hidden></div>
 <div id="load"><div class="five"><i></i><i></i><i></i><i></i><i></i></div><p>서킷을 짓는 중</p></div>

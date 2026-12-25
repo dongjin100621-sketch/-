@@ -11,12 +11,12 @@ import { View, CAMS } from './render/view';
 import { Input, type Action } from './input';
 import { Sound } from './audio/sound';
 import { Hud, $, fmt } from './ui/hud';
-import { Menu, setup, saveSetup } from './ui/menu';
+import { Menu, setup, saveSetup, GEARS } from './ui/menu';
 import { LocalRecords, type Ghost } from './records';
 
 const STEP = 1 / 120, IDS = ['monza', 'silverstone', 'spa', 'monaco'];
 const rec = new LocalRecords(), view = new View($<HTMLCanvasElement>('#cv')), input = new Input(), sound = new Sound(), hud = new Hud();
-const tracks = new Map<string, Track>(); let menu: Menu, race: Race | null = null, shown = '', screen: 'load' | 'menu' | 'race' = 'load', paused = false, acc = 0, last = 0, clock = 0, controls: Controls = idle(), wait = 0, resultAt = 0;
+const tracks = new Map<string, Track>(); let menu: Menu, race: Race | null = null, shown = '', screen: 'load' | 'menu' | 'race' = 'load', paused = false, acc = 0, last = 0, clock = 0, controls: Controls = idle(), wait = 0, resultAt = 0, hinted = false;
 let ghost: Ghost | null = null, tape: number[] = [], tapeT = 0;
 sound.volume = setup.volume;
 const isTouch = matchMedia('(pointer: coarse)').matches; document.body.classList.toggle('touch', isTouch); input.bindTouch($('#touch'));
@@ -27,14 +27,14 @@ const go = (s: typeof screen) => { screen = s; document.body.dataset.screen = s;
 
 /** 메뉴 배경에 세워 둘 차 한 대짜리 경기 */
 function preview() { const r = new Race(tracks.get(setup.track)!, { ...options(), mode: 'time' }, PEOPLE); view.setCars(r.entries); }
-const options = () => ({ mode: setup.mode, laps: setup.laps, difficulty: setup.difficulty, gridPos: setup.gridPos, compound: setup.compound, team: setup.team, seed: (Date.now() & 0xffffff) | 1, assists: setup.assists });
+const options = () => ({ mode: setup.mode, laps: setup.laps, difficulty: setup.difficulty, gridPos: setup.gridPos, compound: setup.compound, team: setup.team, seed: (Date.now() & 0xffffff) | 1, assists: { ...setup.assists } });
 function world() { if (shown !== setup.track) { shown = setup.track; view.setTrack(tracks.get(shown)!); } }
 
 function start() {
   sound.start(); (document.activeElement as HTMLElement)?.blur(); closeModal();
   void busy(() => {
     world(); race = new Race(tracks.get(setup.track)!, options(), PEOPLE); view.setCars(race.entries); view.setGhost(null); view.showLine = setup.assists.line; hud.setup(race); input.clear(); acc = 0; wait = 1.6; resultAt = 0; paused = false; tape = []; tapeT = 0; controls = idle(); view.cut();
-    ghost = setup.mode === 'time' ? rec.ghost(setup.track) : null; if (ghost) view.setGhost(setup.team); go('race'); if (setup.mode === 'race') hud.say('신호가 꺼지기 전에 가속하면 조기 출발이야', '', 4200); else hud.say('출발선을 지나면 기록을 잰다', '', 3000);
+    ghost = setup.mode === 'time' ? rec.ghost(setup.track) : null; if (ghost) view.setGhost(setup.team); go('race'); gearUi(); hinted = false; if (setup.mode === 'race') hud.say('신호가 꺼지기 전에 가속하면 조기 출발이야', '', 4200); else hud.say('출발선을 지나면 기록을 잰다', '', 3000);
   });
 }
 function toMenu() { closeModal(); race = null; view.setGhost(null); preview(); menu.draw(); go('menu'); }
@@ -63,6 +63,7 @@ function handle(ev: RaceEvent, r: Race) {
     case 'light': hud.lights(ev.n, true); sound.beep(440, 0.16); break;
     case 'go': hud.lights(0, true); setTimeout(() => hud.lights(0, false), 500); sound.beep(880, 0.5); break;
     case 'stuck': hud.say(isTouch ? '복귀 버튼을 누르면 트랙으로 돌아가' : 'R 키를 누르면 트랙으로 돌아가', 'bad', 3000); break;
+    case 'contact': if (ev.speed > 6) hud.say(`${ev.other.who.name}: 접촉`, 'bad', 1600); navigator.getGamepads?.()?.find((g) => g?.connected)?.vibrationActuator?.playEffect('dual-rumble', { duration: 180, strongMagnitude: Math.min(1, ev.speed / 12), weakMagnitude: 0.4 }).catch(() => {}); break;
     case 'react': hud.say(`반응 ${ev.t.toFixed(3)}초`, ev.t < 0.25 ? 'good' : '', 2200); break;
     case 'penalty': if (mine) { hud.say(`${ev.why}: +${ev.sec}초`, 'bad', 4000); sound.beep(220, 0.4); } break;
     case 'sector': if (mine) hud.sector(ev.i, ev.t, ev.mark); break;
@@ -84,8 +85,10 @@ function ghostStep(r: Race) {
 input.on = (a: Action) => {
   if (screen !== 'race' || !race) return; if (a === 'pause') return pause(!paused); if (paused) return;
   if (a === 'cam') { const i = CAMS.findIndex((c) => c.id === view.cam); const c = CAMS[(i + 1) % CAMS.length]; view.cam = c.id; view.cut(); hud.say(`${c.name} 시점`, '', 900); }
+  if (a === 'gear') { const g = GEARS[(GEARS.findIndex(([m]) => m === setup.assists.gear) + 1) % GEARS.length]; setup.assists = { ...setup.assists, gear: g[0] }; setup.preset = 'own'; race.opt.assists.gear = g[0]; saveSetup(); gearUi(); hud.say(`변속: ${g[1]}`, '', 1400); }
   if (a === 'reset') race.reset(race.player); if (a === 'mute') { sound.muted = !sound.muted; hud.say(sound.muted ? '소리 끔' : '소리 켬', '', 900); } if (a === 'tower') hud.full = !hud.full; if (a.startsWith('pit')) pit(a.slice(3) as Compound);
 };
+function gearUi() { document.body.dataset.gear = setup.assists.gear; $('#qGear').textContent = GEARS.find(([m]) => m === setup.assists.gear)![1]; }
 function pit(c: Compound) { const p = race?.player; if (!p || race!.opt.mode !== 'race' || p.pit !== 'none' || p.finish) return; race!.callPit(c); hud.say(p.pitCall ? `이번 랩에 피트: ${T.tyre.compounds[c].name}` : '피트 취소', '', 1600); }
 document.querySelectorAll<HTMLElement>('#pitBtns button').forEach((b) => (b.onclick = () => { pit(b.dataset.pit as Compound); b.blur(); })); document.querySelectorAll<HTMLElement>('#quick button').forEach((b) => (b.onclick = () => { input.on(b.dataset.q as Action); b.blur(); }));
 document.addEventListener('visibilitychange', () => { if (document.hidden && screen === 'race' && !paused && resultAt >= 0) pause(true); });
@@ -97,7 +100,7 @@ function loop(now: number) {
   if (!paused) {
     if (wait > 0) { wait -= dt; if (wait <= 0 && r.phase === 'grid') { r.startLights(); if (r.opt.mode === 'race') hud.lights(0, true); } }
     acc += dt; let n = 0;
-    while (acc >= STEP && n++ < 14) { acc -= STEP; controls = input.read(STEP, r.player.car.v); for (const e of r.entries) { const q = view.prev.get(e.id) ?? view.prev.set(e.id, { x: 0, y: 0, yaw: 0 }).get(e.id)!; q.x = e.car.x; q.y = e.car.y; q.yaw = e.car.yaw; } r.update(STEP, controls); for (const ev of r.events) handle(ev, r); r.events.length = 0; ghostStep(r); }
+    while (acc >= STEP && n++ < 14) { acc -= STEP; controls = input.read(STEP, r.player.car.v); if (!hinted && setup.assists.gear === 'auto' && (controls.gearUp || controls.gearDown)) { hinted = true; hud.say('지금은 자동 변속이야. T 키로 바꿀 수 있어', '', 3000); } for (const e of r.entries) { const q = view.prev.get(e.id) ?? view.prev.set(e.id, { x: 0, y: 0, yaw: 0 }).get(e.id)!; q.x = e.car.x; q.y = e.car.y; q.yaw = e.car.yaw; } r.update(STEP, controls); for (const ev of r.events) handle(ev, r); r.events.length = 0; ghostStep(r); }
     if (n >= 14) acc = 0; view.lookBack = input.look; if (resultAt > 0 && clock > resultAt) results();
   }
   const p: Entry = r.player, u = p.finish || p.pit !== 'none' ? { ...controls, throttle: p.car.ax > 0.5 ? 1 : 0, brake: p.car.ax < -3 ? 1 : 0 } : controls;

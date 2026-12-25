@@ -1,17 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { Track, speedProfile, lapTime, type TrackData } from '../src/sim/track';
-import { Car, idle } from '../src/sim/car';
-import { Race, type RaceOptions, type RaceEvent } from '../src/sim/race';
+import { Car, collide, idle, type Env } from '../src/sim/car';
+import { Race, type Assists, type RaceOptions, type RaceEvent } from '../src/sim/race';
 import { PEOPLE } from '../src/sim/people';
 import { T } from '../src/sim/tuning';
 
 const load = (id: string) => new Track(JSON.parse(readFileSync(new URL(`../public/tracks/${id}.json`, import.meta.url), 'utf8')) as TrackData);
 const ids = ['monza', 'silverstone', 'spa', 'monaco'];
 const tracks = Object.fromEntries(ids.map((i) => [i, load(i)]));
-const assists = { line: true, steer: 0, brake: false, tc: true, abs: true, autoGear: true, pit: true };
+const assists: Assists = { line: true, steer: 0, brake: false, tc: true, abs: true, gear: 'auto', pit: true };
 const opt = (o: Partial<RaceOptions> = {}): RaceOptions => ({ mode: 'race', laps: 3, difficulty: 'normal', gridPos: 10, compound: 'M', team: 0, seed: 7, assists, ...o });
-const env = { grip: 1, dragMul: 1, liftMul: 1, tc: true, abs: true, autoGear: true };
+const env: Env = { grip: 1, dragMul: 1, liftMul: 1, tc: true, abs: true, gear: 'auto' };
 const DT = 1 / 120;
 /** 플레이어 자리도 자동 주행으로 채워 돌린다 */
 function run(r: Race, sec: number, stop?: (r: Race) => boolean, input = idle()) {
@@ -105,7 +105,7 @@ describe.each(ids)('AI 경주: %s', (id) => {
 
 /** 입문자처럼 가속만 누르고 있는 플레이어 */
 function hold(id: string, stop: number) {
-  const r = new Race(tracks[id], opt({ laps: 5, compound: 'S', gridPos: 10, assists: { line: true, steer: 0.75, brake: true, tc: true, abs: true, autoGear: true, pit: true } }), PEOPLE); r.startLights(); let called = false;
+  const r = new Race(tracks[id], opt({ laps: 5, compound: 'S', gridPos: 10, assists: { line: true, steer: 0.75, brake: true, tc: true, abs: true, gear: 'auto', pit: true } }), PEOPLE); r.startLights(); let called = false;
   while (r.time < 900 && !r.player.finish) { if (stop && !called && r.player.lap === stop) { r.callPit('M'); called = true; } r.update(DT, { ...idle(), throttle: r.phase === 'race' ? 1 : 0, drs: true }); r.events.length = 0; }
   return r.player;
 }
@@ -115,5 +115,45 @@ describe.each(ids)('조작 보조 많이: %s', (id) => {
     expect(a.finish).toBeGreaterThan(0); expect(b.finish).toBeGreaterThan(0); expect(b.stops).toBe(1);
     // 몬자는 코너가 적어 닳은 타이어로도 덜 느려진다. 의무 피트 규칙이 없는 지금은 무정지가 빠르다
     if (id !== 'monza') expect(b.finish).toBeLessThan(a.finish);
+  });
+});
+
+describe('변속', () => {
+  const tr = tracks.monza, go = (gear: Env['gear'], kmh: number, g: number, sec: number, press: (t: number) => { up?: boolean; down?: boolean }, thr = 1, brake = 0) => {
+    const c = new Car(); c.place(tr, 100, 0); c.vx = kmh / 3.6; c.gear = g; const seen = [g];
+    for (let i = 0; i < sec / DT; i++) { const p = press(i); c.step(tr, { ...idle(), throttle: thr, brake, gearUp: !!p.up, gearDown: !!p.down }, { ...env, gear }, DT, 0); if (c.gear !== seen[seen.length - 1]) seen.push(c.gear); }
+    return { c, seen };
+  };
+  it('변속하는 사이에 이어서 눌러도 버려지지 않는다', () => { expect(go('manual', 250, 5, 0.5, (i) => ({ up: i === 0 || i === 2 }), 0.3).c.gear).toBe(7); });
+  it('너무 일찍 누른 내림은 기다렸다가 들어간다', () => {
+    const { c, seen } = go('manual', 150, 3, 0.8, (i) => ({ down: i === 0 }), 0, 1); expect(seen).toEqual([3, 2]); expect(c.kmh).toBeLessThan(150);
+  });
+  it('반자동은 놓쳐도 차가 대신 바꾸고, 수동은 한계 회전수에서 힘이 끊긴다', () => {
+    const semi = go('semi', 60, 1, 8, () => ({})), man = go('manual', 60, 1, 8, () => ({})); expect(semi.c.gear).toBeGreaterThan(5); expect(man.c.gear).toBe(1); expect(man.c.kmh).toBeLessThan(105);
+    expect(go('semi', 250, 7, 3, () => ({}), 0, 1).c.gear).toBeLessThan(4);
+  });
+  it('반자동을 하나도 안 눌러도 자동과 크게 차이 나지 않는다', () => { const a = go('auto', 60, 1, 8, () => ({})).c.kmh, s = go('semi', 60, 1, 8, () => ({})).c.kmh; console.log('8초 가속 자동', a.toFixed(0), '반자동 방치', s.toFixed(0)); expect(s).toBeGreaterThan(a * 0.95); });
+});
+
+describe('차끼리 충돌', () => {
+  const tr = tracks.monza, pair = (ds: number, dd: number, va: number, vb: number, yaw = 0) => { const a = new Car(), b = new Car(); a.place(tr, 100, 0); b.place(tr, 100 + ds, dd); a.vx = va; b.vx = vb; a.yaw += yaw; return [a, b]; };
+  const E = (c: Car) => 0.5 * T.car.mass * (c.vx ** 2 + c.vy ** 2) + 0.5 * T.car.inertia * c.r ** 2;
+  it('나란히 겹치면 차 폭만큼 떨어지고, 닿지 않으면 그대로다', () => {
+    const [a, b] = pair(0, 1.2, 50, 50); collide(a, b); expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(1.95); const [c, d] = pair(0, 2.2, 50, 50); expect(collide(c, d)).toBe(0);
+  });
+  it('추돌하면 운동량이 보존되고 에너지가 늘지 않으며 돌지 않는다', () => {
+    const [a, b] = pair(5.3, 0, 60, 45), e0 = E(a) + E(b); expect(collide(a, b)).toBeCloseTo(15, 0); expect(a.vx + b.vx).toBeCloseTo(105, 0); expect(b.vx).toBeGreaterThan(a.vx); expect(E(a) + E(b)).toBeLessThanOrEqual(e0); expect(Math.abs(a.r)).toBeLessThan(0.05);
+  });
+  it('어떤 각도로 부딪쳐도 값이 튀지 않는다', () => {
+    for (let k = 0; k < 400; k++) { const [a, b] = pair(Math.sin(k) * 5, Math.cos(k * 1.7) * 2, 30 + (k % 50), 20 + (k % 37), k * 0.37), e0 = E(a) + E(b); collide(a, b); for (const v of [a.x, a.y, a.vx, a.vy, a.r, b.x, b.vx, b.r]) expect(Number.isFinite(v)).toBe(true); expect(E(a) + E(b)).toBeLessThan(e0 * 1.02); expect(Math.abs(a.r)).toBeLessThanOrEqual(T.contact.maxSpin); }
+  });
+  it('복귀한 차는 겹친 차가 비켜날 때까지 부딪치지 않는다', () => {
+    const r = new Race(tr, opt(), PEOPLE); r.startLights(); run(r, 12, undefined, { ...idle(), throttle: 0 }); const p = r.player, o = r.entries.find((e) => e !== p)!; o.car.place(tr, p.car.spot.s, tr.at(tr.data.line, p.car.spot.s)); o.car.vx = 12; r.reset(p); expect(p.car.ghost).toBe(true); r.update(DT, idle()); expect(p.car.hit).toBeLessThan(0.05); expect(p.car.ghost).toBe(true);
+    run(r, 20, () => !p.car.ghost, { ...idle(), brake: 0.4 }); expect(p.car.ghost).toBe(false);
+  });
+  it.each(ids)('%s: 첫 랩에서 차가 서로 파고들지 않는다', { timeout: 60000 }, (id) => {
+    const r = new Race(tracks[id], opt({ seed: 21 }), PEOPLE); auto(r); r.startLights(); let deep = 0;
+    run(r, 100, () => { const L = r.entries; for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j]; if (a.pit === 'none' && b.pit === 'none' && !a.car.ghost && !b.car.ghost && Math.hypot(a.car.x - b.car.x, a.car.y - b.car.y) < 1.7) deep++; } return false; });
+    expect(deep * DT).toBeLessThan(0.5);
   });
 });

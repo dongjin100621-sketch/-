@@ -7,7 +7,7 @@ const G = 9.81;
 export class Driver {
   off = 0; private want = 0; private hold = 0; private stuck = 0; private reverse = 0; private lostT = 0;
   /** 마지막으로 계산한 목표 속도. 레코드 라인 색과 제동 보조에 쓴다. */
-  target = 0;
+  target = 0; private jam = false;
   constructor(readonly profile: Float64Array, readonly pace: number) {}
 
   drive(race: Race, me: Entry, dt: number): Controls {
@@ -69,9 +69,9 @@ export class Driver {
 
     // ── 벽에 박혀 멈췄으면 후진 ──
     if (race.phase === 'race' && me.pit === 'none') {
-      this.stuck = v < 1.5 && me.follow > 5 ? this.stuck + dt : 0;
+      this.stuck = v < 1.5 && (me.follow > 5 || this.jam) ? this.stuck + dt : 0;
       if (this.stuck > 1.6) { this.reverse = 1.8; this.stuck = 0; }
-      this.lostT = v < 6 && me.follow > 8 && !me.player ? this.lostT + dt : Math.max(0, this.lostT - dt * 2);
+      this.lostT = v < 6 && (me.follow > 8 || this.jam) && !me.player ? this.lostT + dt : Math.max(0, this.lostT - dt * 2);
       if (this.lostT > 9) { this.lostT = this.reverse = 0; race.reset(me); }
       if (this.reverse > 0) { this.reverse -= dt; u.throttle = 0; u.brake = 1; u.steer = -u.steer; }
     }
@@ -83,40 +83,43 @@ export class Driver {
     return u;
   }
 
+  /** 앞차까지 room 미터 남았을 때 내도 되는 속도. 멀면 비례로 좁히고, 앞차가 훨씬 느리면 멈출 수 있는 거리로 제한한다 */
+  private behind(v: number, room: number, k: number) { v = Math.max(0, v); return room < 0 ? v + room * k : Math.min(v + room * k, Math.sqrt(v * v + 2 * 20 * room)); }
   /** 제동 보조: 바로 앞차를 들이받지 않을 속도 */
   private gapLimit(race: Race, me: Entry) {
     let f = Infinity;
-    for (const o of race.entries) if (o !== me) { const g = race.track.delta(me.car.spot.s, o.car.spot.s); if (g > 0 && g < 40 && Math.abs(o.car.spot.d - me.car.spot.d) < 1.8) f = Math.min(f, Math.max(4, o.car.vx + (g - 6) * 1.6)); }
+    for (const o of race.entries) if (o !== me) { const g = race.track.delta(me.car.spot.s, o.car.spot.s); if (g > 0 && g < 40 + Math.max(0, me.car.vx - o.car.vx) * 1.6 && !o.car.ghost && Math.abs(o.car.spot.d - me.car.spot.d) < 1.8) f = Math.min(f, Math.max(4, this.behind(o.car.vx, g - 6.5, 1.6))); }
     return f;
   }
   /** 추월과 방어: 레코드 라인에서 얼마나 비켜 달릴지 정한다. */
   private race(race: Race, me: Entry, dt: number) {
     const tr = race.track, c = me.car, s = c.spot.s, i = c.spot.i, wl = tr.data.wl[i], wr = tr.data.wr[i];
-    me.follow = Infinity; this.hold -= dt;
+    me.follow = Infinity; this.hold -= dt; this.jam = false;
     let push = 0, blocked: Entry | null = null, gap = 1e9;
     for (const o of race.entries) {
       if (o === me || o.pit !== 'none' && Math.abs(o.car.spot.d) > (o.car.spot.d > 0 ? wl : wr)) continue;
       const g = tr.delta(s, o.car.spot.s), dd = o.car.spot.d - c.spot.d;
-      if (Math.abs(g) < 6.2) { if (Math.abs(dd) < 2.9) push += (dd > 0 ? -1 : 1) * (2.9 - Math.abs(dd)); }
-      else if (g > 0 && g < gap && g < 60) { gap = g; blocked = o; }
+      if (Math.abs(g) < 6.2) { if (Math.abs(dd) < 3) push += (dd > 0 ? -1 : 1) * (3 - Math.abs(dd)); }
+      else if (g > 0 && g < gap && g < 60 + Math.max(0, c.vx - o.car.vx - 10) * 1.6) { gap = g; blocked = o; }
     }
     if (blocked) {
       const o = blocked.car, close = c.vx - o.vx, dd = o.spot.d - c.spot.d, reach = 9 + Math.max(0, close) * 1.5;
       const curve = Math.abs(tr.at(tr.lk, s + 15));
       if (gap < reach + 6 && Math.abs(dd) < 2.5) {
-        if (this.hold <= 0 && race.phase === 'race' && curve < 0.02) {
+        if (this.hold <= 0 && race.phase === 'race' && (curve < 0.02 || close > 15)) {
           // 더 넓은 쪽으로, 다음 코너의 안쪽을 조금 더 좋아한다
           let k = 0; for (let q = 40; q <= 160; q += 40) k += tr.at(tr.lk, s + q);
           const L = wl - o.spot.d + (k > 0 ? 1.5 : 0), R = wr + o.spot.d + (k < 0 ? 1.5 : 0), side = L > R ? 1 : -1;
           if (Math.max(L, R) > 3.4 && (close > 0.3 || gap < 14)) { this.want = o.spot.d + side * 2.7 - tr.at(tr.data.line, s); this.hold = 1.6; }
         }
-        if (Math.abs(dd) < 2.05) me.follow = Math.max(0, o.vx + (gap - 7.5) * 0.9);
+        if (gap < 12 && Math.abs(o.vx) < 1.5) this.jam = true; // 멈춘 차 뒤에 갇혔다: 후진해서 비켜 간다
+        if (Math.abs(dd) < 2.05) me.follow = Math.max(0, this.behind(o.vx, gap - 7.5, 0.9));
       }
     }
     if (this.hold <= 0) this.want = 0;
-    const lineAt = tr.at(tr.data.line, s), goal = this.want + push * 1.1;
+    const lineAt = tr.at(tr.data.line, s), goal = this.want + push * 2.4;
     const lim = clamp(lineAt + goal, -wr + 1.3, wl - 1.3) - lineAt;
-    const rate = (push ? 3.2 : this.want ? 2.6 : 1.1) * dt * clamp(c.vx / 20, 0, 1);
+    const rate = (push ? 3.2 : this.want ? 2.6 : 1.1) * dt * clamp(c.vx / 20, 0.1, 1);
     this.off += clamp(lim - this.off, -rate, rate);
   }
 }

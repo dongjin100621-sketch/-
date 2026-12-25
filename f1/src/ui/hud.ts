@@ -31,6 +31,8 @@ export class Hud {
   update(race: Race, u: Controls, dt: number) {
     const e = race.player, c = e.car, kmh = Math.max(0, Math.round(Math.abs(c.kmh)));
     text($('#kmh'), String(kmh)); text($('#gear'), race.phase !== 'race' ? 'N' : c.vx < -0.5 ? 'R' : String(c.gear)); const lit = clamp((c.rpm - 6500) / (T.car.rpmShift - 6500), 0, 1) * 15; this.rev.forEach((q, i) => q.classList.toggle('on', i < lit));
+    const hand = race.phase === 'race' && race.player.env.gear !== 'auto', ad = hand ? c.advice : 0, box = $('#gbox'); // 직접 바꿀 때만 언제 바꾸면 좋은지 알려 준다
+    box.classList.toggle('up', ad > 0); box.classList.toggle('dn', ad < 0 && u.throttle > 0.3 || c.ask < 0); box.classList.toggle('wait', c.ask !== 0); this.rev.forEach((q) => q.classList.toggle('flash', hand && ad > 0));
     ($('.thr i')).style.transform = `scaleX(${u.throttle.toFixed(2)})`; ($('.brk i')).style.transform = `scaleX(${u.brake.toFixed(2)})`; ($('#bat i')).style.transform = `scaleX(${(c.battery / T.ers.store).toFixed(3)})`; $('#ers').classList.toggle('on', c.ersOn); $('#drs').className = c.drsOpen ? 'on' : e.drsOk ? 'ok' : '';
     const running = e.lap > 0 && !e.finish; text($('#cur'), race.phase !== 'race' ? '0:00.000' : running ? fmt(race.time - e.lapStart) : e.finish ? fmt(e.last) : fmt(race.time)); text($('#lapState'), e.finish ? '완주' : !running ? '출발 구간' : e.lapValid ? '이번 랩' : '이번 랩 (무효)'); $('#timing').classList.toggle('bad', running && !e.lapValid);
     const still = Math.abs(c.vx) < 0.5; this.gforce(still ? 0 : c.ay / 9.81, still ? 0 : c.ax / 9.81); this.minimap(race); void this.secHold; this.slow -= dt; if (this.slow > 0) return; this.slow = 0.12;

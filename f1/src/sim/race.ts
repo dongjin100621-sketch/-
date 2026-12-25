@@ -1,5 +1,5 @@
 import { T, rng, clamp, type Compound, type Difficulty } from './tuning';
-import { Car, collide, idle, type Controls, type Env } from './car';
+import { Car, collide, idle, type Controls, type Env, type GearMode } from './car';
 import { Driver } from './driver';
 import { Track, speedProfile, PIT_HALF, BOX_OFFSET } from './track';
 
@@ -7,7 +7,7 @@ export type Mode = 'race' | 'time';
 export type Phase = 'grid' | 'lights' | 'race';
 export type PitState = 'none' | 'lane' | 'box' | 'exit';
 export type Mark = 'purple' | 'green' | 'yellow';
-export interface Assists { line: boolean; steer: number; brake: boolean; tc: boolean; abs: boolean; autoGear: boolean; pit: boolean }
+export interface Assists { line: boolean; steer: number; brake: boolean; tc: boolean; abs: boolean; gear: GearMode; pit: boolean }
 export interface RaceOptions { mode: Mode; laps: number; difficulty: Difficulty; gridPos: number; compound: Compound; team: number; seed: number; assists: Assists }
 export interface Person { code: string; name: string; team: number; num: number }
 
@@ -22,7 +22,7 @@ export interface Entry {
   finish: number; done: number; pos: number; offTrack: boolean; laps: { t: number; valid: boolean; tyre: Compound }[];
 }
 export type RaceEvent =
-  | { type: 'light'; n: number } | { type: 'go' } | { type: 'stuck' } | { type: 'jump'; who: Entry } | { type: 'react'; t: number }
+  | { type: 'light'; n: number } | { type: 'go' } | { type: 'stuck' } | { type: 'contact'; who: Entry; other: Entry; speed: number } | { type: 'jump'; who: Entry } | { type: 'react'; t: number }
   | { type: 'lap'; who: Entry; t: number; valid: boolean; mark: Mark; best: boolean } | { type: 'sector'; who: Entry; i: number; t: number; mark: Mark; diff: number }
   | { type: 'limits'; who: Entry; count: number } | { type: 'penalty'; who: Entry; sec: number; why: string }
   | { type: 'drs'; on: boolean } | { type: 'pit'; who: Entry; what: 'in' | 'box' | 'go' | 'out'; t?: number }
@@ -54,7 +54,7 @@ export class Race {
       const car = new Car();
       const e: Entry = {
         id: i, who, player, car, ai: new Driver(speedProfile(track, pace * pace), pace),
-        env: { grip: 1, dragMul: 1, liftMul: 1, tc: true, abs: true, autoGear: true },
+        env: { grip: 1, dragMul: 1, liftMul: 1, tc: true, abs: true, gear: 'auto' },
         slot: who.team * 2 + (people.indexOf(who) % 2), lap: 0, prog: 0, prevS: 0, pit: 'none', pitCall: null, pitTimer: 0, served: false, stops: 0, used: [], plan: [],
         penalty: 0, warnings: 0, jumped: false, pitSped: false, lapStart: 0, lapValid: true, last: 0, best: Infinity, sector: 0, secStart: 0,
         secs: [null, null, null], marks: [null, null, null], bestSecs: [Infinity, Infinity, Infinity], lapMark: null,
@@ -67,7 +67,8 @@ export class Race {
       } else {
         const s = track.L * 0.94; car.place(track, s, track.at(track.data.line, s)); car.vx = track.at(e.ai.profile, s) * 0.9; car.gear = 7;
       }
-      if (player) { car.setTyre(opt.compound); Object.assign(e.env, { tc: opt.assists.tc, abs: opt.assists.abs, autoGear: opt.assists.autoGear }); e.plan = []; }
+      if (player) { car.setTyre(opt.compound); Object.assign(e.env, { tc: opt.assists.tc, abs: opt.assists.abs, gear: opt.assists.gear }); e.plan = []; }
+      car.steady = player ? opt.assists.steer : 0.8;
       e.used = [car.compound]; e.prevS = car.spot.s; e.prog = car.spot.s; e.moved = car.spot.s;
       this.entries.push(e); this.cp.push(new Float64Array(Math.ceil(((opt.mode === 'time' ? 400 : opt.laps + 3) * track.L) / CP)).fill(-1));
     });
@@ -109,9 +110,12 @@ export class Race {
     }
     for (let i = 0; i < this.entries.length; i++) for (let j = i + 1; j < this.entries.length; j++) {
       const a = this.entries[i], b = this.entries[j];
-      if (a.pit === 'box' || b.pit === 'box') continue;
-      if ((a.car.x - b.car.x) ** 2 + (a.car.y - b.car.y) ** 2 < 36) collide(a.car, b.car);
+      if (a.pit === 'box' || b.pit === 'box' || a.car.ghost || b.car.ghost) continue;
+      if ((a.car.x - b.car.x) ** 2 + (a.car.y - b.car.y) ** 2 > 36) continue;
+      const v = collide(a.car, b.car);
+      if (v > T.contact.report && (a.player || b.player) && this.clock > this.contactT) { this.contactT = this.clock + 1.5; this.events.push({ type: 'contact', who: a.player ? a : b, other: a.player ? b : a, speed: v }); }
     }
+    for (const e of this.entries) if (e.car.ghost && !this.entries.some((o) => o !== e && (o.car.x - e.car.x) ** 2 + (o.car.y - e.car.y) ** 2 < 49)) e.car.ghost = false; // 겹친 차가 없어지면 다시 단단해진다
     if (this.phase === 'lights') this.jumpStart();
     if (this.phase === 'race') { for (const e of this.entries) this.progress(e, dt); this.rank(); }
   }
@@ -126,17 +130,19 @@ export class Race {
       if (Math.abs(input.steer) > 0.1) e.ai.off = off; else e.ai.off -= clamp(e.ai.off, -0.7 * dt, 0.7 * dt);
     }
     const a = e.ai.drive(this, e, dt);
+    if (e.player) e.env.gear = this.opt.assists.gear;
     if (!e.player) { if (this.time < e.react) { a.throttle = 0; a.brake = 1; } return a; }
-    if (e.finish) return a;
+    if (e.finish) { e.env.gear = 'auto'; return a; } // 자동 주행 중에는 변속도 맡는다
     if (e.react > 0 && this.opt.mode === 'race' && input.throttle > 0.2) { e.react = 0; if (!e.jumped) this.events.push({ type: 'react', t: this.time }); }
     const as = this.opt.assists;
     // 벽이나 다른 차에 걸려 못 나가면 알려 주고, 조향 보조가 강하면 트랙으로 되돌린다
-    const stuck = Math.abs(e.car.vx) < 2 && input.throttle > 0.3 && e.pit === 'none' && this.time > 4;
+    const tr = this.track, si = e.car.spot.i, back = Math.cos(e.car.yaw) * tr.tx[si] + Math.sin(e.car.yaw) * tr.ty[si] < -0.3; // 부딪쳐 거꾸로 섰을 때도
+    const stuck = (Math.abs(e.car.vx) < 2 || back) && input.throttle > 0.3 && e.pit === 'none' && this.time > 4;
     this.stuckT = stuck ? this.stuckT + dt : 0;
     if (stuck && this.stuckT >= 1.8 && this.stuckT - dt < 1.8) this.events.push({ type: 'stuck' });
     if (this.stuckT > 3.5 && as.steer >= 0.7) { this.stuckT = 0; this.reset(e); }
     // 피트 보조: 진입로부터 출구까지 자동으로 달리고 멈춘다
-    if (as.pit && (e.pit !== 'none' || (e.pitCall && this.track.wrap(this.track.pitStart - e.car.spot.s) < 110))) return a;
+    if (as.pit && (e.pit !== 'none' || (e.pitCall && this.track.wrap(this.track.pitStart - e.car.spot.s) < 110))) { e.env.gear = 'auto'; return a; }
     const u = { ...input };
     if (as.steer > 0) u.steer = clamp(input.steer + a.steer * as.steer * (1 - 0.75 * Math.abs(input.steer)), -1, 1);
     if (as.brake && e.car.vx > e.ai.target + 1.5) { u.brake = Math.max(u.brake, clamp((e.car.vx - e.ai.target) * 0.2, 0, 1)); if (u.brake > 0.15) u.throttle = 0; }
@@ -173,7 +179,7 @@ export class Race {
     }
   }
 
-  private stuckT = 0;
+  private stuckT = 0; private contactT = 0;
   private jumpStart() {
     for (const e of this.entries) if (e.player && !e.jumped && Math.abs(this.track.delta(e.moved, e.car.spot.s)) > T.rules.jumpStartMove) {
       e.jumped = true; this.events.push({ type: 'jump', who: e }); this.penalize(e, T.rules.jumpStartPenalty, '조기 출발');
@@ -299,6 +305,6 @@ export class Race {
   reset(e: Entry) {
     if (e.pit !== 'none' || this.phase !== 'race') return;
     const s = e.car.spot.s, p = this.track.pos(s, this.track.at(this.track.data.line, s)), c = e.car;
-    c.x = p.x; c.y = p.y; c.yaw = p.yaw; c.vx = 12; c.vy = c.r = 0; c.gear = 1; c.spot = this.track.locate(p.x, p.y, c.spot.i); e.lapValid = false;
+    c.x = p.x; c.y = p.y; c.yaw = p.yaw; c.vx = 12; c.vy = c.r = 0; c.gear = 1; c.ask = 0; c.ghost = true; /* 지나가는 차와 겹쳐도 부딪치지 않는다 */ c.spot = this.track.locate(p.x, p.y, c.spot.i); e.lapValid = false;
   }
 }
