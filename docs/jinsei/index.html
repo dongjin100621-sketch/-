@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>어느 인생</title>
+<meta name="claude:search" content="일본에서 태어나 죽을 때까지 살아 보는 텍스트 인생 게임. 턴마다 하루의 시간 칸을 공부, 일, 친구, 사랑, 가족, 취미에 나누고, 결과는 살아 본 뒤에 안다. 그림 자리는 흰 네모에 검은 글자로 적혀 있고, 점수 대신 회고로 끝난다. 인생 시뮬레이터, 라이프 심.">
+<meta name="description" content="일본에서 태어나 죽을 때까지, 하루의 시간을 나누며 살아가는 인생 게임">
+<meta name="theme-color" content="#c9d3cf">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="어느 인생">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app"></div>
+<div id="sheet" hidden></div>
+<script src="js/rules.js"></script>
+<script src="js/text.js"></script>
+<script src="js/knack.js"></script>
+<script src="js/school.js"></script>
+<script src="js/romance.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/ui.js"></script>
+<script>
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+}
+</script>
+</body>
+</html>

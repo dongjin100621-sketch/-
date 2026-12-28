@@ -1,0 +1,17 @@
+{
+  "name": "어느 인생",
+  "short_name": "어느 인생",
+  "description": "일본에서 태어나 죽을 때까지, 하루의 시간을 나누며 살아가는 인생 게임",
+  "lang": "ko",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#c9d3cf",
+  "theme_color": "#c9d3cf",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
