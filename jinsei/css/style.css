@@ -118,6 +118,14 @@ label.f { display: grid; gap: 6px; margin-top: 16px; } label.f input { backgroun
 .gauge { display: grid; grid-template-columns: 3em minmax(0, 1fr) 6.5em; gap: 14px; align-items: center; padding: 7px 0; }
 .gauge i { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; } .gauge u { height: 16px; background: var(--cell); border: 1.5px solid var(--line); } .gauge u.on { background: var(--ink); border-color: var(--ink); }
 .gauge b { font-weight: 500; text-align: right; }
+.abil { margin-top: 26px; } .abil header { display: flex; align-items: center; gap: 10px; border-bottom: 1.5px solid var(--ink); padding-bottom: 8px; } #panel .abil h3 { font-size: 22px; margin: 0; } .abil header .grade { margin-left: auto; }
+.grade { display: grid; place-items: center; width: 34px; height: 34px; font: 700 18px/1 var(--serif); border: 1.5px solid var(--line); background: var(--cell); flex: none; }
+.abil header .grade { width: 46px; height: 46px; font-size: 27px; border-color: var(--ink); }
+.grade.gA { background: var(--ink); color: #fff; border-color: var(--ink); } .grade.gS { background: var(--seal); color: #fff; border-color: var(--seal); }
+.sub { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 32%) 46px; gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); line-height: 1.4; } .sub > .grade { justify-self: center; }
+.sub span > b { font-weight: 600; } .sub span > small:last-child { display: block; color: var(--soft); font-size: 14px; }
+.sub i { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; } .sub u { height: 12px; background: var(--cell); border: 1px solid var(--line); } .sub u.on { background: var(--ink); border-color: var(--ink); }
+.abil .up, .abil .down { font-size: 13px; font-weight: 600; margin-left: 6px; white-space: nowrap; } .abil .up { color: #8f2519; } .abil .down { color: var(--soft); } .abil header .up, .abil header .down { margin-left: 0; }
 .tabs + #panel { min-height: 62dvh; } .chron small { display: block; color: var(--soft); }
 .gauge + dl { margin-top: 12px; }
 @media (max-width: 860px) {

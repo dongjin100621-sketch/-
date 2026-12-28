@@ -62,7 +62,7 @@ function side() {
 }
 
 /* ── 상태창 ── 플레이어가 이미 알 수 있는 것만 모아 보여 준다. 숨은 숫자는 여기서도 말로만. */
-const TABS = { me: '나', money: '살림', people: '사람', past: '걸어온 길' };
+const TABS = { me: '나', ability: '능력치', money: '살림', people: '사람', past: '연표' };
 let tab = 'me';
 const gauge = (name, x, word) => `<div class="gauge"><span>${name}</span><i aria-hidden="true">${[1, 2, 3, 4, 5].map(n => `<u class="${n <= SIM.level(x) ? 'on' : ''}"></u>`).join('')}</i><b>${word}</b></div>`;
 const PANEL = {
@@ -74,6 +74,11 @@ const PANEL = {
       ${dl([['하는 일', doing()], S.edu && ['학력', { uni: '대학 졸업', sen: '전문학교 졸업', hs: '고등학교 졸업' }[S.edu]], S.license === 'nurse' && ['자격', '간호사'], S.hobbyId && ['좋아하는 것', TEXT.hobbies[S.hobbyId][0]],
         S.school && S.club && S.club !== 'none' && /middle|high/.test(S.school.t) && ['부 활동', TEXT.clubs[S.club][0]], ['사는 곳', `${RULES.regions[S.region].name}, ${SIM.houseName(S)}`], S.pet && ['함께 사는 동물', '고양이']])}
       <h3>요즘의 하루</h3>${day.length ? dl(day.map(([k, n]) => [esc(k), n + '칸'])) : '<p>아직 정한 것이 없다.</p>'}`;
+  },
+  ability() {
+    const mark = r => r.moved ? `<small class="${r.moved}">${r.moved === 'up' ? '▲ 올랐다' : '▼ 내렸다'}</small>` : '';
+    return `<p class="soft">F, E, D, C, B, A, S 순으로 높다. 화살표는 최근 1년 사이에 바뀐 등급이다.</p>` + SIM.abilities(S).map(b => `<section class="abil"><header><h3>${b.name}</h3>${mark(b)}<b class="grade g${b.grade}" aria-label="${b.name} ${b.grade} 등급">${b.grade}</b></header>
+      ${b.subs.map(r => `<div class="sub"><span><b>${r.name}</b>${mark(r)}<small>${r.desc}</small></span><i aria-hidden="true">${Array.from({ length: r.of }, (_, k) => `<u class="${k < r.step ? 'on' : ''}"></u>`).join('')}</i><b class="grade g${r.grade}" aria-label="${r.grade} 등급">${r.grade}</b></div>`).join('')}</section>`).join('');
   },
   money() {
     if (S.age < 72) return '<p>아직 돈을 모른다.</p>';

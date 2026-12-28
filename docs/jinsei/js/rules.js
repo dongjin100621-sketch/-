@@ -55,6 +55,7 @@ const RULES = {
   /* 관계: 함께 쓴 칸만큼 가까워지고, 두면 멀어진다 [가정] */
   bond:  { gain: 26, pull: 0.42, home: 30,
            floor: { mother: 24, father: 18, gran: 20, sib: 14, friend: 4, partner: 8, child: 22, grandchild: 12 } },
+  skillUp: { learn: 5, arbeit: 2, over: 0.8, job: 1.6, senmon: 5 },   // 1년에 느는 일솜씨
   study: { base: 22, study: 17, juku: 13, book: 12, talent: 24, pull: 0.45 },
 
   /* 5. 학교 [통계: 국립대 표준액 / 사립대 2023년도 평균] */
@@ -125,6 +126,100 @@ const RULES = {
 
   /* 12. 죽음 [통계: 2024년 간이생명표의 65·90세 생존율(남 89.6/25.8, 여 94.4/50.2%)에 맞춘 곰페르츠 곡선]
          몸 상태가 또래보다 나쁘면 위험이 커진다(이 부분은 가정) */
-  death: { m: { a: 1.613e-4, b: 0.1004 }, f: { a: 9.06e-5, b: 0.0993 }, safeUntil: 18, spread: 24, min: 0.45, max: 3.0 }
+  death: { m: { a: 1.613e-4, b: 0.1004 }, f: { a: 9.06e-5, b: 0.0993 }, safeUntil: 18, spread: 24, min: 0.45, max: 3.0 },
+
+  /* 13. 능력치 [전부 가정]. 큰 능력치의 등급은 그 안의 세부 능력치를 평균 낸 값으로 매긴다.
+         값은 0~100. 하는 일마다 1년에 (수치 × 칸의 제곱근)만큼 오르고, 높을수록 덜 오르고, 안 쓰면 fade만큼 준다. */
+  ability: {
+    grades: [['F', 0], ['E', 15], ['D', 30], ['C', 45], ['B', 60], ['A', 75], ['S', 90]],
+    slack: 2,          // 경계에서 등급이 오락가락하지 않게, 이만큼 더 떨어져야 내려간다
+    fade: 0.02,
+    big: {
+      body:   { name: '신체', subs: ['power', 'reflex', 'habit'] },
+      head:   { name: '지성', subs: ['study', 'focus', 'culture'] },
+      sense:  { name: '감성', subs: ['create', 'express', 'empathy'] },
+      social: { name: '사교', subs: ['talk', 'trust', 'network'] },
+      life:   { name: '생활', subs: ['skill', 'money', 'care'] }
+    },
+    /* from이 있으면 이미 있는 값을 그대로 쓴다. ageFrom이 있으면 그 나이부터 해마다 age만큼 준다 */
+    sub: {
+      power:   { name: '체력',      desc: '오래 버티는 힘', ageFrom: 40, age: 0.5 },
+      reflex:  { name: '운동 신경', desc: '몸을 뜻대로 움직이기', ageFrom: 35, age: 0.7 },
+      habit:   { name: '생활 습관', desc: '자고, 먹고, 쉬는 버릇' },
+      study:   { name: '학업',      desc: '학교 공부', from: 'study' },
+      focus:   { name: '집중력',    desc: '한자리에 앉아 있는 힘' },
+      culture: { name: '교양',      desc: '세상일을 두루 아는 정도' },
+      create:  { name: '창의력',    desc: '없던 것을 떠올리기' },
+      express: { name: '표현력',    desc: '속에 있는 것을 꺼내 보이기' },
+      empathy: { name: '공감',      desc: '남의 마음을 알아채기' },
+      talk:    { name: '말솜씨',    desc: '처음 보는 사람과도 말하기' },
+      trust:   { name: '신뢰',      desc: '맡겨도 되는 사람이라는 평판' },
+      network: { name: '인맥',      desc: '전화 한 통 걸 수 있는 사람들' },
+      skill:   { name: '일솜씨',    desc: '일을 해내는 기술', from: 'skill' },
+      money:   { name: '돈 감각',   desc: '벌고, 쓰고, 불리는 눈' },
+      care:    { name: '돌봄',      desc: '누군가의 하루를 챙기기' }
+    },
+    /* 고르면 오른다: 시간 칸 */
+    acts: {
+      play:    { power: 2.5, reflex: 2.5, create: 4, talk: 1.5 },
+      nap:     { habit: 4, power: 1 },
+      book:    { culture: 3.5, focus: 2.5, create: 2, express: 1.5 },
+      study:   { focus: 3, culture: 1.5 },
+      juku:    { focus: 3 },
+      arbeit:  { talk: 3, money: 3.5, trust: 1.5 },
+      over:    { network: 1.8, focus: 1, habit: -2.5, power: -0.8 },
+      skill:   { culture: 2.2, focus: 2 },
+      hobby:   { focus: 1 },
+      friend:  { talk: 2.8, network: 2.8, empathy: 1.6 },
+      love:    { express: 2.4, talk: 2 },
+      partner: { empathy: 2.6, trust: 2, express: 1.5 },
+      family:  { empathy: 1.6, trust: 1.6, care: 1.6, habit: 1 },
+      kid:     { care: 3.5, empathy: 1.8, create: 0.8 },
+      grand:   { care: 2.4, empathy: 1.6, create: 0.8 },
+      move:    { power: 4, reflex: 3, habit: 2 },
+      rest:    { habit: 2.8 },
+      town:    { network: 2.8, trust: 2.4, talk: 1.2 }
+    },
+    /* 고르면 오른다: 갈림길에서 고른 것이 매달 이어진다. hobby는 취미에 쓴 칸의 제곱근을 곱한다 */
+    hobby: {
+      baseball: { power: 2.5, reflex: 3.5, trust: 1 }, draw: { create: 3.5, express: 3 }, piano: { express: 3.8, focus: 1.8 }, insect: { culture: 2.5, focus: 2, create: 1 },
+      game: { reflex: 2.2, focus: 1.5, create: 1.2 }, story: { create: 3.8, express: 2.8 }, train: { culture: 3.5, network: 1 }, cook: { care: 2.8, create: 2, habit: 1.2 }
+    },
+    club: { baseball: { power: 5, reflex: 5, trust: 2 }, brass: { express: 5, focus: 3, trust: 2 }, track: { power: 6, reflex: 4, focus: 1.5 }, art: { create: 6, express: 4 } },
+    school: { primary: { talk: 1.5, culture: 2, focus: 1.5, trust: 1, power: 1, reflex: 1 }, middle: { culture: 1.8, focus: 1.8, talk: 1, power: 1 }, high: { culture: 1.8, focus: 1.8, talk: 1 }, univ: { culture: 4.5, talk: 1.5, network: 2 }, senmon: { focus: 2, trust: 1.5, care: 1 } },
+    job: {
+      big: { network: 2.6, trust: 1.4, talk: 1.2, money: 1.2 }, small: { trust: 2.4, talk: 1.6, network: 1.2, money: 1.2 }, public: { trust: 3, culture: 1.4, empathy: 0.8 }, nurse: { care: 3.6, empathy: 2.4, trust: 1.6 },
+      tech: { focus: 2.8, power: 1.6, trust: 1.2 }, craft: { create: 2.2, focus: 2, power: 1, care: 1 }, care: { care: 4, empathy: 2.8 }, creator: { create: 3.8, express: 3.6 }, shop: { money: 3.8, talk: 2.6, network: 1.6 }, freeter: { talk: 1.6, money: 1 }
+    },
+    childcare: { care: 3, empathy: 1 }, nursing: { care: 3, empathy: 1.5 }, investing: { money: 1.5 }, alone: { money: 0.8, habit: 0.5, care: 0.5 },   // 아이를 키울 때, 부모를 돌볼 때, 투자할 때, 제 살림을 꾸릴 때
+    /* 고르면 오른다: 한 번에 오르는 것. '갈림길.선택지' 또는 '계획.이름' */
+    once: {
+      'high.shingaku': { focus: 4 }, 'high.technical': { create: 2, focus: 2 }, 'path.work': { money: 3, trust: 2 }, 'path.ronin': { focus: 5 },
+      'leaveTown.tokyo': { talk: 3, network: 2 }, 'leaveTown.osaka': { talk: 4 }, 'leaveTown.fukuoka': { talk: 3, culture: 2 }, 'leaveTown.stay': { trust: 2 },
+      'wedding.party': { network: 3, express: 2 }, 'wedding.paper': { money: 2 }, 'leave.me': { care: 7, empathy: 3 }, 'leave.partner': { trust: 1 }, 'leave.nursery': { focus: 1 },
+      'house.mansion': { money: 2 }, 'house.suburb': { money: 2 }, 'house.old': { money: 2, create: 2 }, 'house.no': { money: 1 },
+      'care.home': { care: 5, empathy: 3 }, 'care.facility': { money: 1 }, 'care.sib': { talk: 1 }, 'sixty.stay': { trust: 2 }, 'sixtyfive.part': { trust: 1 },
+      'plan.trip': { culture: 1.5, empathy: 0.5 }, 'plan.job': { talk: 1 }, 'plan.house': { money: 1 }, 'plan.ending': { express: 3 }, 'plan.silver': { trust: 2 }, 'plan.propose': { express: 1.5 }
+    },
+    /* 성공 확률을 바꾼다. 비중(w)대로 평균 낸 값이 ref(보통 사람)보다 높으면 유리하고 낮으면 불리하다.
+       power = 50 차이가 날 때의 크기. 시험과 합격은 점수, 나머지는 확률이 몇 배(e의 거듭제곱)로 바뀌는지 */
+    use: {
+      exam:    { w: { focus: 3, culture: 1 }, ref: 40, power: 10 },
+      hire:    { ref: 40, power: 22 },                    // 비중은 아래 jobNeed
+      promote: { ref: 45, power: 14 },
+      keepjob: { ref: 45, power: -0.8 },
+      meet:    { w: { talk: 2, express: 2, empathy: 1 }, ref: 40, power: 0.8 },
+      propose: { w: { trust: 2, empathy: 2, express: 1 }, ref: 45, power: 14 },
+      breakup: { w: { empathy: 2, trust: 1 }, ref: 45, power: -0.9 },
+      friend:  { w: { talk: 2, empathy: 1 }, ref: 35, power: 0.9 },
+      invest:  { w: { money: 3, culture: 1 }, ref: 40, power: 0.02 },   // 1년 평균 수익률에 더한다
+      health:  { w: { habit: 2, power: 2, reflex: 1 }, ref: 40, power: 8 },  // 몸 상태가 향하는 값에 더한다
+      raise:   { w: { care: 2, empathy: 1 }, ref: 40, power: 0.4 }      // 아이와 가까워지는 정도
+    },
+    jobNeed: {
+      big: { talk: 2, culture: 1, network: 1 }, small: { talk: 1, trust: 2 }, public: { culture: 2, trust: 2, focus: 1 }, nurse: { care: 2, empathy: 2, power: 1 }, tech: { focus: 2, power: 1 },
+      craft: { create: 1, focus: 1, power: 1 }, care: { care: 2, empathy: 2 }, creator: { create: 2, express: 2 }, shop: { money: 2, talk: 1, network: 1 }, freeter: { talk: 1, power: 1 }
+    }
+  }
 };
 if (typeof module !== 'undefined') module.exports = RULES;
