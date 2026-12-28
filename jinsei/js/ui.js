@@ -55,7 +55,7 @@ const doing = () => { const j = S.job && RULES.jobs[S.job.id]; return j ? j.name
 const dl = L => `<dl class="state">${L.filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 const yen = v => { const n = Math.round(v * 100) * 100; return n >= 10000 ? (n / 10000).toLocaleString('en-US', { maximumFractionDigits: 1 }) + '만 엔' : n.toLocaleString('en-US') + '엔'; };
 function side() {
-  return `<h3>지금</h3>${dl([['몸', SIM.bodyWord(S)], ['마음', SIM.mindWord(S)], ['하는 일', doing()], SIM.hope(S) && [S.origin ? '집안의 기대' : '학교의 기대', SIM.hope(S)], S.age >= 72 && ['가진 돈', SIM.won(S.money)]])}
+  return `<h3>지금</h3>${dl([['몸', SIM.bodyWord(S)], ['마음', SIM.mindWord(S) + (S.heart ? ', 실연 중' : '')], ['하는 일', doing()], SIM.hope(S) && [S.origin ? '집안의 기대' : '학교의 기대', SIM.hope(S)], S.age >= 72 && ['가진 돈', SIM.won(S.money)]])}
     <button class="quiet all" data-a="status">상태창</button><button class="quiet all" data-a="people">인물</button><button class="quiet all" data-a="assets">재산</button><section class="desk">${desk()}</section>`;
 }
 
@@ -175,7 +175,7 @@ const past = x => x.role === 'ex' || (!x.alive && (!x.lost || x.role === 'friend
 function node(x, brief) {
   const off = past(x), st = off ? (x.role === 'ex' ? SIM.roleName(S, x) : x.lost ? '연락이 끊긴 친구' : SIM.roleName(S, x)) : SIM.roleName(S, x);
   const more = off ? (x.role === 'ex' ? '헤어졌다' : x.lost ? '' : `${Math.floor((x.died - x.b) / 12)}살에 떠났다`) : `${SIM.ageOf(S, x)}살, ${SIM.bondWord(x)}`;
-  return `<li class="node${off ? ' off' : ''}" data-w="${off ? 1 : SIM.level(x.c)}" data-k="${off ? 'off' : x.role === 'crush' ? 'some' : ''}">${pic(x.name, 'face')}<div><b>${esc(x.name)}</b><small>${st}${x.tag && x.role === 'friend' && !off ? ', ' + x.tag : ''}</small>${more && brief !== true ? `<small>${more}</small>` : ''}${x.elite && x.role === 'friend' && x.alive ? '<small>명문 학교 동창</small>' : ''}${x.arranged && x.alive && x.role === 'partner' ? '<small>집안이 정한 결혼</small>' : ''}${x.care && x.alive ? `<small>${{ home: '집에서 돌보는 중', facility: '요양 시설에 있다' }[x.care] || ''}</small>` : ''}</div></li>`;
+  return `<li class="node${off ? ' off' : ''}" data-w="${off ? 1 : SIM.level(x.c)}" data-k="${off ? 'off' : x.role === 'crush' ? 'some' : ''}">${pic(x.name, 'face')}<div><b>${esc(x.name)}</b><small>${st}${x.tag && x.role === 'friend' && !off ? ', ' + x.tag : ''}</small>${more && brief !== true ? `<small>${more}</small>` : ''}${brief !== true && !off && (x.role === 'crush' || x.role === 'partner' && !x.arranged) ? `<small>${SIM.face(x, S)}</small>` : ''}${x.elite && x.role === 'friend' && x.alive ? '<small>명문 학교 동창</small>' : ''}${x.arranged && x.alive && x.role === 'partner' ? '<small>집안이 정한 결혼</small>' : ''}${x.care && x.alive ? `<small>${{ home: '집에서 돌보는 중', facility: '요양 시설에 있다' }[x.care] || ''}</small>` : ''}</div></li>`;
 }
 function cluster(L, name) { return `<div class="cluster">${name ? `<h4>${name}</h4>` : ''}<ul>${L.map(x => node(x, !!name)).join('')}</ul></div>`; }
 function mapHtml(id) {
@@ -191,9 +191,12 @@ function mapHtml(id) {
     if (l.length) { L = cluster(l.slice(0, h)); if (l.length > h) R = cluster(l.slice(h)); } else note = id === 'gone' ? '떠나보낸 사람이 아직 없다.' : GROUP[id].none;
   }
   let step = '';
-  if (id === 'love') { const p = SIM.partnerOf(S), now = p ? (p.wed ? 2 : 1) : SIM.crushOf(S) ? 0 : -1; step = `<ol class="steps">${['썸', '연인', '부부'].map((t, i) => `<li${i === now ? ' class="on" aria-current="step"' : ''}>${t}</li>`).join('')}</ol>`; }
-  return `${step}<div class="mind${id === 'all' ? ' whole' : ''}"><svg aria-hidden="true"></svg><div class="wing l">${L}</div><div class="hub">${pic(`${S.name}의 얼굴. ${ageText(S)}`, 'face big')}<b>${esc(S.name)}</b></div><div class="wing r">${R}</div></div>${note ? `<p class="soft mid">${note}</p>` : '<p class="soft mid">선이 굵을수록 가깝다.' + (id === 'gone' ? ' 점선은 이어지지 않은 인연이다.' : SIM.crushOf(S) && /all|love/.test(id) ? ' 점선은 썸이다.' : '') + '</p>'}`;
+  if (id === 'love') { const p = SIM.partnerOf(S), now = SIM.heartStage(S); step = `<ol class="steps">${['눈길', '썸', '연인', '깊은 연인', '부부'].map((t, i) => `<li${i === now ? ' class="on" aria-current="step"' : ''}>${t}</li>`).join('')}</ol>`; }
+  return `${step}<div class="mind${id === 'all' ? ' whole' : ''}"><svg aria-hidden="true"></svg><div class="wing l">${L}</div><div class="hub">${pic(`${S.name}의 얼굴. ${ageText(S)}`, 'face big')}<b>${esc(S.name)}</b></div><div class="wing r">${R}</div></div>${note ? `<p class="soft mid">${note}</p>` : '<p class="soft mid">선이 굵을수록 가깝다.' + (id === 'gone' ? ' 점선은 이어지지 않은 인연이다.' : SIM.crushOf(S) && /all|love/.test(id) ? ' 점선은 썸이다.' : '') + '</p>'}${id === 'love' ? SIM.hearts(S).map(heart).join('') : ''}`;
 }
+/* 연애 수첩: 어떤 사람인지, 무엇을 서운해하는지. 숫자는 없다. 함께 보낸 만큼 알게 된다 */
+const heart = c => `<section class="heart"><h3>${esc(c.name)}<small>${esc(c.who)}, ${c.stage}</small></h3>${dl([c.mood && ['요즘', c.mood], c.fun && ['함께 있으면', c.fun.replace('함께 있으면 ', '')], c.good.length && ['좋아한 곳', c.good.join(', ')], c.bad.length && ['심심해한 곳', c.bad.join(', ')], c.vow && ['약속', '같은 열쇠고리를 달고 있다']])}
+  ${c.want.length ? `<ul class="want">${c.want.map(w => `<li class="${w.ok ? 'ok' : ''}"><span aria-hidden="true">${w.ok ? '●' : '○'}</span>${esc(w.t)}${w.ok && w.fit ? ' <b>그런 사람이 되었다</b>' : ''}</li>`).join('')}</ul>` : ''}${c.told ? pic(c.told, 'mid') : ''}</section>`;
 function wires() { // 자리가 잡힌 뒤에 선을 긋는다
   const m = sheet.querySelector('.mind'); if (!m) return;
   const svg = m.querySelector('svg'), o = m.getBoundingClientRect(), hub = m.querySelector('.hub .pic').getBoundingClientRect(), P = [];

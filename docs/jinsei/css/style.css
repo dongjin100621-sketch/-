@@ -199,3 +199,8 @@ body[data-season="autumn"] { --sea: #a5491c; --bg: #dcc8ae; --panel: #eadbc8; --
 .route { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 0; } .route li { border: 1.5px solid var(--ink); background: var(--cell); padding: 5px 12px; } .route li + li { margin-left: 26px; position: relative; } .route li + li::before { content: ''; position: absolute; left: -27px; top: 50%; width: 26px; border-top: 1.5px solid var(--ink); }
 @media (max-width: 480px) { .year ol { grid-template-columns: repeat(6, minmax(0, 1fr)); } .year li { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .cards .opt:hover { transform: none; } }
+
+/* 연애 수첩 */
+.heart { border-top: 1.5px solid var(--line); padding-top: 12px; margin-top: 16px; } .heart h3 small { font: 400 14px var(--sans); color: var(--soft); margin-left: 10px; }
+.want { list-style: none; padding: 0; margin: 8px 0 12px; } .want li { padding: 5px 0; } .want span { color: var(--seal); margin-right: 8px; } .want b { font-weight: 600; margin-left: 6px; }
+@media (max-width: 480px) { .steps li { padding: 6px 8px; font-size: 14px; } .steps li + li { margin-left: 10px; } .steps li + li::before { width: 10px; } }

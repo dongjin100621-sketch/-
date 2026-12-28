@@ -263,7 +263,8 @@ function acts(S) {
 /* 스스로 꺼내는 인생의 계획. 이것도 시간을 쓴다. */
 function plans(S) {
   const a = age(S), pr = partnerOf(S), out = [], P = (id, n, nm, desc, on) => out.push({ id, slots: n, name: nm, desc, on: !!on });
-  if (!pr) for (const q of crushes(S)) P('confess:' + q.id, 1, `${q.name}에게 고백하기`, '좋아한다고 말한다. 대답은 모른다');
+  if (!pr) for (const q of crushes(S)) P('confess:' + q.id, 1, `${q.name}에게 고백하기`, '좋아한다고 말한다. 어디에서 말할지도 고른다');
+  if (a >= 12) LV.plans(S, P);
   if (SC.active(S)) P('quitclub', 0, `${T.clubs[S.club][0]} 그만두기`, '매달 두 칸이 돌아온다. 실력은 거기서 멈춘다');
   if (a < 18) return out;
   const rested = id => S.age - (S.did && S.did[id] !== undefined ? S.did[id] : -999) >= R.again[id];
@@ -522,7 +523,7 @@ const FORKS = {
         id, label: j.name, desc: j.desc + (id === 'big' && S.elite ? ' 학교 선배가 인사부에 있다.' : '') + ` (${j.slots}칸)`, off: (S.flags.rej || []).includes(id) || (j.capital && S.money + liquid(S) < j.capital) || (id === 'public' && a > 40) || (id === 'big' && a > 45) || (a > 62 && !j.own && id !== 'freeter' && id !== 'care') }))
         .concat([{ id: 'none', label: S.job ? '지금 자리에 남는다' : '당분간 쉰다', desc: S.job ? '아무 일도 없던 것처럼 출근한다.' : '일하지 않는다. 모아 둔 돈으로 산다.' }]) };
   },
-  asked: S => { const q = asker(S), o = crushes(S).filter(x => x !== q).map(x => x.name).join(', '); return { img: age(S) < 18 ? '신발장에 들어 있던 편지 한 통' : '막차가 떠난 승강장의 두 사람', title: '고백', text: `${josa(q.name, '이')} 좋아한다고 말했다. 휴대폰에는 아직 답하지 않은 다른 메시지가 있었다. ${o}.`,
+  asked: S => { const q = asker(S), o = crushes(S).filter(x => x !== q).map(x => x.name).join(', '); return { img: age(S) < 18 ? '신발장에 들어 있던 편지 한 통' : '막차가 떠난 승강장의 두 사람', title: '고백', text: `${josa(q.name, '이')} 좋아한다고 말했다. ${o ? `휴대폰에는 아직 답하지 않은 다른 메시지가 있었다. ${o}.` : age(S) < 18 ? '편지는 두 장이었고, 두 번째 장에는 이름만 있었다.' : '막차는 이미 떠난 뒤였다.'}`,
     options: [{ id: 'yes', label: '나도 좋아한다고 말한다', desc: `${josa(q.name, '과')} 사귄다. 다른 썸은 끝난다.` }, { id: 'later', label: '조금 더 생각하겠다고 한다', desc: '지금 사이로 남는다. 조금 멀어진다.' }, { id: 'no', label: '미안하다고 한다', desc: `${josa(q.name, '과의')} 썸은 끝난다.` }] }; },
   wedding: S => ({ img: '호적 신고서와 도장 두 개', title: '결혼', text: fill(S, '{p|이} 고개를 끄덕였다. 식은 어떻게 할까.'),
     options: [{ id: 'party', label: '식을 올린다', desc: `${R.wedding}만 엔쯤 들고, 축의금으로 일부가 돌아온다.` }, { id: 'paper', label: '혼인 신고만 한다', desc: '구청에 들렀다가 둘이서 밥을 먹는다.' }] }),
@@ -558,7 +559,7 @@ const FORKS = {
 
 // 앞선 선택으로 뜻이 없어진 갈림길은 지운다
 const asker = S => crushes(S).find(q => q.id === S.askedBy);
-const STILL = { tell: S => pupil(S), match: S => S.match && !(partnerOf(S) && partnerOf(S).wed), run: S => S.job && (S.job.id === 'aide' || S.job.id === 'staff'), asked: S => asker(S) && crushes(S).length > 1, wedding: S => partnerOf(S) && !partnerOf(S).wed, leave: S => kidsHome(S).length, sixty: S => S.job, sixtyfive: S => S.job, house: S => !S.home,
+const STILL = { tell: S => pupil(S), match: S => S.match && !(partnerOf(S) && partnerOf(S).wed), run: S => S.job && (S.job.id === 'aide' || S.job.id === 'staff'), asked: S => asker(S) && !partnerOf(S), wedding: S => partnerOf(S) && !partnerOf(S).wed, leave: S => kidsHome(S).length, sixty: S => S.job, sixtyfive: S => S.job, house: S => !S.home,
   care: S => { const p = S.people.find(x => x.id === S.flags.carePerson); return p && p.alive; } };
 function fork(S) { ready(S); S.queue = S.queue.filter(q => !STILL[q] || STILL[q](S)); return S.queue.length ? Object.assign({ id: S.queue[0] }, FORKS[S.queue[0]](S)) : null; }
 const ask = (S, id, front) => { if (!S.queue.includes(id)) front ? S.queue.unshift(id) : S.queue.push(id); };
@@ -761,7 +762,7 @@ function play(S, alloc, planIds) {
   others(S, dt, B);
   chanceEvents(S, dt, B);
   S.health = clamp(S.health, 1, 100); S.mind = clamp(S.mind, 1, 100); S.study = clamp(S.study, 0, 100); S.perf = clamp(S.perf, 0, 100);
-  transitions(S, B); if (!S.dead) { lineage(S, dt, B); SC.step(S, n, B); }
+  transitions(S, B); if (!S.dead) { lineage(S, dt, B); SC.step(S, n, B); LV.step(S, n, B); }
   for (const p of S.people) p.c = clamp(p.c, 0, 100);
   crew(S); regrade(S);
   notes(S, B);
@@ -870,26 +871,24 @@ function romance(S, n, dt, B, had) {
     const now = crushes(S).length;
     if (!n.meet || partnerOf(S) || now >= R.some.max) return;
     const base = a < 18 ? R.love.crushTeen : a < 40 ? R.love.meet : a < 60 ? R.love.meet * 0.6 : R.love.meet * 0.35;
-    if (chance(S, 1 - Math.exp(-base * Math.pow(R.some.crowd, now) * Math.sqrt(n.meet) * dt * (0.6 + S.mind / 125) * (a < 18 ? 1 : Math.exp(edge(S, 'meet')))))) {
-      const g = S.gender === 'm' ? 'f' : 'm';
-      const q = add(S, { role: 'crush', name: name(S, g, a > 60), g, b: a < 18 ? int(S, -8, 8) : int(S, -48, 48), c: R.some.start, met: S.age, pay: Math.round(clamp(300 + gauss(S) * 85, 110, 620)) });
-      if (ageOf(S, q) < 18 && a >= 18) q.b = S.age - 18 * 12;
-      B.push(a < 18 ? ['복도에서 마주친 두 사람', `${josa(q.name, '과')} 눈이 자주 마주친다. 둘 다 아무 말도 하지 않았다.`, 1] : ['답장을 기다리는 휴대폰 화면', `${josa(q.name, '과')} 연락을 주고받기 시작했다. 답장이 오기까지의 시간을 세고 있었다.`, 1]);
-    }
+    if (chance(S, 1 - Math.exp(-base * Math.pow(R.some.crowd, now) * Math.sqrt(n.meet) * dt * (0.6 + S.mind / 125) * (a < 18 ? 1 : Math.exp(edge(S, 'meet')))))) spark(S, B);
     return;
   }
   if (p !== had) return;
-  if (!p.wed && p.c < R.love.breakBelow && chance(S, R.love.breakP * dt * 2 * Math.exp(edge(S, 'breakup')))) {
-    p.role = 'ex'; S.mind -= 9; B.push(['식어 버린 커피 두 잔', `${josa(p.name, '과')} 헤어졌다. ${josa(p.name, '은')} "너는 늘 바빴어"라고 말했다.`.replace('너는 늘 바빴어', n.partner ? '우리는 노력했어' : '너는 늘 바빴어'), 1]);
-  } else if (p.wed && p.c < R.love.divorceBelow && chance(S, R.love.divorceP * dt * Math.exp(edge(S, 'breakup')))) divorce(S, p, B, true);
+  if (!p.wed && p.c < R.love.breakBelow && chance(S, R.love.breakP * dt * 2 * Math.exp(edge(S, 'breakup') + LV.thaw(S)))) {
+    p.role = 'ex'; S.mind -= 3; LV.hit(S, 1, 'breakup'); B.push(['식어 버린 커피 두 잔', `${josa(p.name, '과')} 헤어졌다. ${josa(p.name, '은')} "너는 늘 바빴어"라고 말했다.`.replace('너는 늘 바빴어', n.partner ? '우리는 노력했어' : '너는 늘 바빴어'), 1]);
+  } else if (p.wed && p.c < R.love.divorceBelow && chance(S, R.love.divorceP * dt * Math.exp(edge(S, 'breakup') + LV.thaw(S)))) divorce(S, p, B, true);
+}
+function spark(S, B, at) { // 새로 마음이 가는 사람. at = [그림, 글]이면 그 자리에서 만났다
+  const a = age(S), g = S.gender === 'm' ? 'f' : 'm', q = add(S, { role: 'crush', name: name(S, g, a > 60), g, b: a < 18 ? int(S, -8, 8) : int(S, -48, 48), c: R.some.start, met: S.age, pay: Math.round(clamp(300 + gauss(S) * 85, 110, 620)) });
+  const m = LV.meet(S, q); if (ageOf(S, q) < 18 && a >= 18) q.b = S.age - 18 * 12; B.push(at ? [at[0], at[1].replace('{q|만}', q.name + '만'), 1] : m);
 }
 /* 썸: 고백하거나 고백받으면 연인이 되고, 식으면 흐지부지된다 */
 function some(S, q, dt, B) {
   const L = R.some;
   if (q.c < L.fadeBelow && chance(S, L.fadeP * dt)) { q.alive = false; q.lost = true; B.push(['대화창 맨 아래로 내려간 이름', `${josa(q.name, '과의')} 연락이 뜸해지다가 끊겼다. 누가 먼저였는지는 모르겠다.`]); }
   else if (chance(S, 1 - Math.exp(-L.asked * logistic((q.c + edge(S, 'meet') * 5 - L.askedMid) / 5) * dt))) {
-    if (crushes(S).length < 2) pair(S, q, B, true);
-    else if (!S.queue.includes('asked') && !(S.age - q.asked < 6)) { q.asked = S.age; S.askedBy = q.id; ask(S, 'asked'); }
+    if (LV.ready(S, q) && !S.queue.includes('asked') && !(S.age - q.asked < 6)) { q.asked = S.age; S.askedBy = q.id; ask(S, 'asked'); }
   }
 }
 function pair(S, q, B, theirs) {
@@ -929,14 +928,9 @@ function runPlan(S, id, dt, B) {
   if (id === 'house') ask(S, 'house');
   if (id === 'move') ask(S, 'where');
   if (id === 'trip') { S.money -= R.trip * (1 + kidsHome(S).length * 0.4 + (p ? 0.6 : 0)); S.mind += 6; const left = T.trips.filter((_, i) => !S.seen['trip' + i]); const t = left.length ? pick(S, left) : pick(S, T.trips); S.seen['trip' + T.trips.indexOf(t)] = 1; if (p) p.c += 5; for (const k of kidsHome(S)) k.c += 5; B.push([t[0], (p ? josa(p.name, '과') + ' ' : '') + t[1], 1]); }
-  const q = /^confess:/.test(id) && crushes(S).find(x => 'confess:' + x.id === id);
-  if (q) {
-    if (chance(S, logistic((q.c + edge(S, 'confess') - R.some.confessMid) / 7))) pair(S, q, B);
-    else { S.mind -= 6; const stay = chance(S, R.some.toFriend); if (stay) { q.role = 'friend'; q.ref = null; } else { q.alive = false; q.lost = true; }
-      B.push(['말끝이 흐려진 메시지', stay ? `${josa(q.name, '은')} 친구로 지내고 싶다고 했다. 정말로 그렇게 되었다.` : `${josa(q.name, '은')} 미안하다고 했다. 그 뒤로는 인사만 했다.`, 1]); }
-  }
+  if (/^(confess|date):/.test(id)) LV.run(S, id);
   if (id === 'propose' && p && !p.wed) {
-    if (chance(S, logistic((p.c + edge(S, 'propose') + SC.propose(S) - R.love.proposeMid) / 7) * (age(S) < 22 ? 0.6 : 1))) { ask(S, 'wedding', true); }
+    if (chance(S, logistic((p.c + edge(S, 'propose') + SC.propose(S) + LV.propose(S) - R.love.proposeMid) / 7) * (age(S) < 22 ? 0.15 : age(S) < 25 ? 0.4 : 1))) { ask(S, 'wedding', true); }
     else { p.c -= 8; S.mind -= 8; B.push(['닫힌 반지 상자', `${josa(p.name, '은')} 고개를 저었다. "지금은 아니야." 언제인지는 말하지 않았다.`, 1]); }
   }
   if (id === 'baby') S.flags.wantBaby = 2; // 이 턴에 확인
@@ -1124,6 +1118,7 @@ function memorial(S) {
   if (S.rooms.length) things.push(['세놓은 방의 열쇠 꾸러미', `${S.rooms.length}곳`]);
   const from = {}; for (const m of S.mail || []) from[m.who] = (from[m.who] || 0) + 1; const top = Object.entries(from).sort((x, z) => z[1] - x[1])[0];
   if (top && top[1] > 2) things.push(['고무줄로 묶은 편지', `${top[0]}에게서 온 것 ${top[1]}통`]);
+  { const b = S.sc && S.sc.button, q = b && b.ok && S.people.find(p => p.id === b.pid); if (q && (q.wed || q.wasWed) && q.role !== 'ex') obit.push(`${josa(q.name, '과는')} ${Math.floor(b.at / 12)}살의 졸업식에서 단추를 나눈 사이였다.`); }
   things.push(...SC.things(S));
   if (S.origin) things.push([S.origin === 'zaibatsu' ? '그룹 문장이 찍힌 벼루' : '한쪽 눈만 그린 다루마', S.flags.cut ? '집을 나올 때 하나만 가지고 나왔다' : S.flags.fell ? '팔리지 않고 남은 것' : S.job || S.wageSum > 0 ? '아버지도, 그 아버지도 쓰던 것' : '한 번도 쓰지 않았다']);
   if (S.hobbyId) things.push([T.hobbies[S.hobbyId][0], S.hobbyPt > 32 ? '평생 손에서 놓지 않았다' : S.hobbyPt > 8 ? '손때가 묻어 있다' : '먼지가 앉아 있다']);
@@ -1162,7 +1157,15 @@ const SC = (typeof SCHOOLING !== 'undefined' ? SCHOOLING : require('./school.js'
     const was = S.debt, r = go(S, o); if (S.school && S.school.t === 'univ' && S.debt > was && S.tier < 2 && S.study >= SC.RULE.scholar.study) { S.debt = was + (S.debt - was) * 0.25; r.text += ' 성적 장학금을 받게 되었다. 갚지 않아도 되는 쪽이었다.'; } return r;
   };
 }
-const API = { newLife, birthText, stageOf, turnMonths, slots, acts, plans, play, run, fork, choose, memorial, age, ageOf, won, josa, roleName, label, bodyWord, mindWord, bondWord, scene, houseName, onLeave, partnerOf, crushOf, board: SC.board, book: SC.book, season: SC.season, route: SC.route, hope, highborn, estate, wealth, trade, setAuto, buyRoom, sellRoom, living, byC, level, abilities, giftsOf, abil, bigAbil, ready };
+/* ── 연애 ── romance.js를 끼운다 */
+const LV = (typeof ROMANCE !== 'undefined' ? ROMANCE : require('./romance.js')).make({ R, clamp, chance, pick, int, weighted, josa, living, byC, partnerOf, crushes, age, abil, edge, raise, logistic, ask, pair, spark, SC });
+{
+  Object.assign(FORKS, LV.forks); Object.assign(RESOLVE, LV.resolve); Object.assign(STILL, LV.still);
+  const fest = RESOLVE.fest, wed = RESOLVE.wedding;
+  RESOLVE.fest = (S, o) => { const r = fest(S, o); LV.camp(S); return r; };
+  RESOLVE.wedding = (S, o) => { const p = partnerOf(S), b = S.sc && S.sc.button, r = wed(S, o); if (r.text && p && p.wed && b && b.ok && b.pid === p.id) { p.c = Math.min(100, p.c + 10); S.mind += 6; r.text += ' 반지 상자 바닥에는 교복 단추 두 개가 들어 있었다.'; } return r; };
+}
+const API = { newLife, birthText, stageOf, turnMonths, slots, acts, plans, play, run, fork, choose, memorial, age, ageOf, won, josa, roleName, label, bodyWord, mindWord, bondWord, scene, houseName, onLeave, partnerOf, crushOf, hearts: LV.cards, face: LV.face, heartStage: LV.stage, board: SC.board, book: SC.book, season: SC.season, route: SC.route, hope, highborn, estate, wealth, trade, setAuto, buyRoom, sellRoom, living, byC, level, abilities, giftsOf, abil, bigAbil, ready };
 root.SIM = API;
 if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

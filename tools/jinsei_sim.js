@@ -16,11 +16,11 @@ function live(seed, bot) {
     let f; while ((f = SIM.fork(S))) {
       const o = f.options.filter(x => !x.off); if (!o.length) throw new Error('고를 것이 없다: ' + f.id);
       texts.push(f.title, f.text, f.img, ...f.options.flatMap(x => [x.label, x.desc]));
-      const res = SIM.choose(S, (o[Math.floor(r() * o.length)]).id); if (res.text) texts.push(res.text, res.img); if (++forks > 500) throw new Error('갈림길이 끝없이 돈다 ' + f.id);
+      const res = SIM.choose(S, (o[Math.floor(r() * o.length)]).id); if (res.text) texts.push(res.text, res.img); if (++forks > 900) throw new Error('갈림길이 끝없이 돈다 ' + f.id);
     }
     const most = SIM.stageOf(S).glide || R.runMax, sl = SIM.slots(S), acts = SIM.acts(S), al = {}, pl = []; let free = sl.free;
     for (const p of SIM.plans(S)) {
-      const want = { confess: 0.25, propose: 0.5, baby: 0.8, house: 0.04, job: S.job ? 0.01 : 0.8, trip: 0.1, divorce: 0.001, ending: 0.1, silver: 0.05, sellhouse: 0.001, move: 0.003 }[p.id.split(':')[0]];
+      const want = { date: 0.15, confess: 0.25, propose: 0.5, baby: 0.8, house: 0.04, job: S.job ? 0.01 : 0.8, trip: 0.1, divorce: 0.001, ending: 0.1, silver: 0.05, sellhouse: 0.001, move: 0.003 }[p.id.split(':')[0]];
       if (p.slots <= free && r() < want) { pl.push(p.id); free -= p.slots; }
     }
     for (let i = 0; free > 0 && i < 60; i++) {
