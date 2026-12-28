@@ -115,6 +115,13 @@ function newLife(seed, opt) {
   const mA = clamp(31.5 + gauss(S) * 4.5, 20, 43), fA = clamp(mA + 1.5 + gauss(S) * 3, 20, 52);
   add(S, { role: 'mother', name: name(S, 'f'), g: 'f', b: -Math.round(mA * 12), c: 75, job: pick(S, ['간호 조무사', '은행 창구 직원', '파트타임 계산원', '초등학교 교사', '전업주부', '사무직 회사원']) });
   add(S, { role: 'father', name: name(S, 'm'), g: 'm', b: -Math.round(fA * 12), c: 60, job: pick(S, ['회사원', '트럭 운전사', '시청 직원', '요리사', '전기 기사', '영업 사원', '작은 공장 주인']) });
+  // 태생
+  const O = opt.origin || weighted(S, Object.entries(R.origin.p).map(([id, w]) => ({ id, w }))).id;
+  if (O !== 'plain') {
+    S.origin = O; S.tier = 2; const [m, f] = S.people; m.c = 62; f.c = 46; f.b -= int(S, 60, 120);
+    if (O === 'zaibatsu') { if (!chance(S, 0.3)) S.region = S.homeRegion = 'tokyo'; else S.region = S.homeRegion = pick(S, ['osaka', 'kyoto']); f.job = f.b < -45 * 12 ? '그룹 회사 사장' : '그룹 회사 전무'; m.job = pick(S, ['은행 창업자의 셋째 딸', '옛 화족 집안의 장녀', '재단 미술관 이사']); }
+    else { f.job = pick(S, ['중의원 의원', '참의원 의원']); m.job = pick(S, ['지역 건설 회사 사장의 딸', '전직 아나운서', '후원회 부인부 대표']); }
+  }
   if (chance(S, 0.75)) add(S, { role: 'gran', name: name(S, 'f', true), g: 'f', b: -Math.round((mA + range(S, 24, 32)) * 12), c: 55 });
   if (chance(S, 0.4)) { const g = chance(S, 0.5) ? 'm' : 'f'; add(S, { role: 'sib', name: name(S, g), g, b: -int(S, 18, 60), c: 50 }); }
   else if (chance(S, 0.5)) S.flags.sibAt = int(S, 24, 60);
@@ -123,9 +130,9 @@ function newLife(seed, opt) {
 function birthText(S) {
   const r = R.regions[S.region], m = S.people[0], f = S.people[1], sib = S.people.find(p => p.role === 'sib');
   return { img: `산부인과 창가. 이름표에 "${S.sur} 아기"`, lines: [
-    `${S.birthYear}년 ${S.birthMonth}월, ${r.name}. ${r.place}에 사는 ${S.sur} 집안에 아이가 태어났다.`,
+    `${S.birthYear}년 ${S.birthMonth}월, ${r.name}. ${S.origin === 'zaibatsu' ? '담이 길게 이어진 언덕 위 저택' : S.origin === 'politic' ? '포스터가 붙은 담장 안쪽 큰 집' : r.place}에 사는 ${S.sur} 집안에 아이가 태어났다.`,
     `${josa('어머니', '은')} ${m.name}, ${Math.floor(-m.b / 12)}살, ${m.job}. ${josa('아버지', '은')} ${f.name}, ${Math.floor(-f.b / 12)}살, ${f.job}.` + (sib ? ` ${Math.floor(-sib.b / 12)}살 많은 ${josa(sib.name, '이')} 있다.` : ''),
-    ['살림은 빠듯하지만 아기 옷만은 새것이다.', '넉넉하지도 모자라지도 않은 집이다.', '방이 하나 남는 집이다. 그 방이 아기 방이 되었다.'][S.tier]
+    S.origin === 'zaibatsu' ? '증조할아버지가 세운 회사의 이름이 성과 같다. 이름은 이미 정해져 있었다. 부모가 정한 것은 아니었다.' : S.origin === 'politic' ? '병원으로 난초 화분 서른 개가 왔다. 보낸 사람의 절반은 부모도 모르는 이름이었다.' : ['살림은 빠듯하지만 아기 옷만은 새것이다.', '넉넉하지도 모자라지도 않은 집이다.', '방이 하나 남는 집이다. 그 방이 아기 방이 되었다.'][S.tier]
   ] };
 }
 
@@ -138,12 +145,68 @@ function turnMonths(S) { // 다음 단계 시작을 넘지 않게 자른다
   const st = stageOf(S), next = R.stages[R.stages.indexOf(st) + 1];
   return next ? Math.min(st.months, starts(S, next) - S.age) : st.months;
 }
+/* ── 태생 ── 이름난 집은 문을 열어 주는 만큼 바라는 것이 있다 */
+const O = R.origin, highborn = S => S.origin && !S.flags.fell, inFamily = S => highborn(S) && !S.flags.cut;
+const kin = (S, x, y) => { for (const p of living(S, 'mother')) p.c = clamp(p.c + (y === undefined ? x : y), 0, 100); for (const p of living(S, 'father')) p.c = clamp(p.c + x, 0, 100); };
+const pupil = S => S.school && /primary|middle|high/.test(S.school.t);
+const tutored = S => highborn(S) && pupil(S) && age(S) >= 8 && !S.flags.eased;
+function barOf(S) { // 집안이나 학교가 바라는 성적
+  if (!pupil(S) || age(S) < 9) return 0;
+  const b = highborn(S) ? (S.flags.eased ? O.bar.eased : O.bar[S.origin]) : S.elite ? O.bar.elite : 0; return b * (1 - Math.exp(-(age(S) - 5) * 0.4));
+}
+const gapOf = S => { const b = barOf(S); return b ? b - S.study : 0; };
+function hope(S) { const g = gapOf(S); return barOf(S) ? (g > 12 ? '크게 못 미친다' : g > 0 ? '조금 못 미친다' : g > -8 ? '겨우 채웠다' : '넘어섰다') : null; }
+function lineage(S, dt, B) {
+  const f = S.flags, a = age(S);
+  if (barOf(S) && S.age - (f.gradeAt || 0) >= 12) { // 한 해에 한 번 성적표가 온다
+    f.gradeAt = S.age; const g = gapOf(S), own = highborn(S);
+    if (g > 0) { f.short = (f.short || 0) + 1; S.mind -= clamp(3 + g * 0.35, 3, 11); if (own) kin(S, -3, -1);
+      const t = own ? fill(S, T.grade.low[(f.lowN = (f.lowN || 0) + 1, f.lowN - 1) % T.grade.low.length]) : f.short === 1 || f.short === 3 ? '성적표에 "이대로는 올라가기 어렵습니다"라고 적혀 있었다. 이 학교에서는 모두가 그 말의 뜻을 안다.' : null;
+      if (t) B.push([own ? '식탁 가운데 놓인 성적표' : '빨간 글씨가 적힌 성적표', t, 1]);
+      if (own && f.short >= 2 && S.mind < 50 && !f.eased && !(S.age - f.toldAt < 24)) { f.toldAt = S.age; ask(S, 'tell'); }
+    } else { if (own && f.short && g < 0) { const t = fill(S, T.grade.high[(f.highN = (f.highN || 0) + 1, f.highN - 1) % T.grade.high.length]); if (t) B.push(['도장이 찍힌 성적표', t, 1]); } if (own) { kin(S, 2, 1); S.mind += 1; } f.short = 0; }
+  }
+  if (!highborn(S)) return;
+  if (!f.trouble && a >= 5 && chance(S, 1 - Math.exp(-O.fall[S.origin][S.mkt.s === 'slump' ? 1 : 0] * dt))) {
+    f.trouble = 1;
+    if (S.origin === 'zaibatsu') {
+      f.fell = 1; S.tier = 1; S.mind -= 14; S.money *= 0.7; const was = S.job && S.job.id === 'heir', out = S.elite && pupil(S); if (out) S.elite = 0;
+      for (const p of living(S, 'friend')) p.c *= p.elite ? 0.55 : 0.95;
+      B.push(['고개 숙인 임원들과 카메라 불빛', '그룹이 무너졌다. 텔레비전에서 아는 어른들이 고개를 숙이고 있었다. 집 앞에 있던 차가 하나씩 없어졌다.' + (out ? ' 다음 달부터 동네 학교에 다니게 되었다.' : ''), 1]);
+      if (was) { S.job = null; f.rej = []; f.rejected = 0; ask(S, 'job'); }
+      S.queue = S.queue.filter(q => q !== 'match' && q !== 'tell'); return;
+    }
+    f.scandal = 1; S.mind -= 10; for (const p of living(S, 'friend')) p.c -= 7;
+    B.push(['현관 앞에 늘어선 기자들', S.job && S.job.id === 'diet' ? '정치 자금 장부에 빈칸이 있었다는 기사가 났다. "비서가 한 일"이라고 말하는 자기 목소리를 텔레비전으로 들었다.' : `${living(S, 'father').length ? josa(label(S, living(S, 'father')[0]), '의') : '집안의'} 정치 자금 문제가 신문에 났다. 현관 앞에 기자가 열두 명 있었다. 일주일 동안 뒷문으로 다녔다.`, 1]);
+  }
+  const p = partnerOf(S);
+  if (inFamily(S) && a >= 25 && a < 41 && !S.school && S.indep && !(p && p.wed) && !f.blessed && living(S, 'mother', 'father').length && !S.queue.includes('match') && S.age - (f.matchAt || 0) >= 20 && chance(S, 1 - Math.exp(-O.match * dt))) {
+    f.matchAt = S.age; const g = S.gender === 'm' ? 'f' : 'm';
+    S.match = { name: name(S, g), g, old: clamp(Math.floor(a) + int(S, -4, 4), 23, 44), pay: int(S, 0, 700), from: pick(S, S.origin === 'zaibatsu' ? ['거래 은행 행장의 자녀', '제약 회사 창업자의 손주', '유력 의원의 자녀'] : ['건설 회사 회장의 자녀', '파벌 원로의 손주', '지역 신문사 사장의 자녀']) }; ask(S, 'match');
+  }
+  if (S.job && S.job.id === 'aide' && a >= O.run.minAge && a < 66 && S.age - S.job.start * 12 >= 36 && !S.queue.includes('run') && !(S.age - f.runAt < O.run.wait)) { f.runAt = S.age; ask(S, 'run'); }
+  if (S.job && S.job.id === 'diet' && S.age - S.termAt >= O.run.term) vote(S, B);
+  if (S.job && S.job.id === 'diet' && S.perf > 46 && a > 48 && !S.seen.minister) { S.seen.minister = 1; S.mind += 5; B.push(['계단에 나란히 선 연미복들', '장관이 되었다. 계단에서 사진을 찍었다. 맨 뒷줄이었고, 임기는 열한 달이었다.', 1]); }
+  if (S.job && S.job.id === 'heir') for (const [y, k, img, t] of [[33, 'board', '이름이 새겨진 이사실 문패', '이사가 되었다. 축하 화분이 복도 끝까지 늘어섰다. 동기들은 아직 대리였다.'], [47, 'chief', '맨 위층의 긴 책상', '사장이 되었다. 증조할아버지의 사진 옆에 걸 사진을 찍었다. 사진사가 조금만 웃어 달라고 했다.']])
+    if (a >= y && S.perf > (k === 'chief' ? 34 : 22) && !S.seen[k]) { S.seen[k] = 1; B.push([img, t, 1]); }
+}
+const kinC = S => { const L = living(S, 'mother', 'father'); return L.reduce((n, p) => n + p.c, 0) / Math.max(1, L.length); };
+const voteP = S => logistic(O.run.base + edge(S, 'vote') + (S.perf - 35) / 40 - (S.flags.scandal ? 0.9 : 0));
+function vote(S, B) {
+  S.termAt = S.age;
+  if (chance(S, voteP(S))) { S.mind += 2; S.seen.vote = (S.seen.vote || 0) + 1; B.push(['두 눈을 다 그린 다루마', ['다시 당선되었다. 다루마의 남은 눈을 그렸다. 목이 쉬어서 만세를 못 했다.', '또 이겼다. 악수를 너무 많이 해서 젓가락을 쥐기 어려웠다.', '당선 확실이 뜬 것은 새벽 한 시였다. 상대 후보도 아는 얼굴이었다.'][(S.seen.vote - 1) % 3], 1]); return; }
+  S.job = null; S.mind -= 14; S.flags.rej = []; S.flags.rejected = 0; S.flags.runAt = S.age; ask(S, 'job');
+  B.push(['불 꺼진 선거 사무소', '선거에서 떨어졌다. "원숭이는 나무에서 떨어져도 원숭이지만 의원은 선거에서 떨어지면 그냥 사람"이라는 말이 있다. 다음 날 전화가 울리지 않았다.', 1]);
+}
+function castOut(S) { S.flags.cut = 1; kin(S, -14, -4); const was = S.job && (S.job.id === 'heir' || S.job.id === 'aide'); if (was) { S.job = null; S.flags.rej = []; S.flags.rejected = 0; ask(S, 'job'); } return ' 그해 겨울, 집안 모임의 연락이 오지 않았다. 유언장이 새로 쓰였다고 들었다.' + (was ? ' 회사의 책상도 비워져 있었다.' : ''); }
+
 function fixed(S) {
   const F = R.fixed, out = [], a = age(S);
   if (S.school) {
     if (S.school.t === 'univ') out.push(['대학 수업', F.univ, '배움']);
     else if (S.school.t === 'senmon') out.push(['전문학교', F.senmon, '배움']);
     else out.push(['학교', F.school, '배움']);
+    if (tutored(S)) out.push(['집안의 수업', S.flags.short ? 2 : 1, '배움']);
     if (S.club && S.club !== 'none' && (S.school.t === 'middle' || S.school.t === 'high')) out.push([T.clubs[S.club][0], F.club, '좋아하는 것']);
   }
   if (S.job && !onLeave(S)) {
@@ -315,6 +378,7 @@ function growAbility(S, n, dt) {
   for (const id in n) add(AB.acts[id], Math.sqrt(n[id]));
   if (n.hobby) add(AB.hobby[S.hobbyId], Math.sqrt(n.hobby));
   if (S.school) { add(AB.school[S.school.t], 1); if (S.club && /middle|high/.test(S.school.t)) add(AB.club[S.club], 1); }
+  if (S.elite && S.school) add(AB.elite, 1); if (tutored(S)) add(AB.tutor, 1);
   if (S.job && !onLeave(S)) add(AB.job[S.job.id], S.job.part ? 0.5 : 1);
   if (kidsHome(S).some(k => ageOf(S, k) < 12)) add(AB.childcare, 1);
   if (living(S, 'mother', 'father').some(p => p.care === 'home')) add(AB.nursing, 1);
@@ -347,6 +411,7 @@ function gross(S, noSwing) {
   const j = R.jobs[S.job.id], a = age(S);
   if (S.job.id === 'freeter') return R.hourly * R.slotHours * (S.job.part ? 3 : j.slots + 1) * j.mult * 1.25;
   // 늦게 들어온 회사에서는 나이만큼 다 쳐주지 않는다
+  if (j.payAt) { const L = j.payAt; let i = 0; while (i < L.length - 2 && a > L[i + 1][0]) i++; const [x0, y0] = L[i], [x1, y1] = L[i + 1]; return (y0 + (y1 - y0) * clamp((a - x0) / (x1 - x0), 0, 1)) * (0.88 + S.perf / 250) * (S.job.part ? 0.6 : 1); }
   const eff = Math.min(a, (S.job.start || a) + (a - (S.job.start || a)) * 1 );
   const late = clamp((S.job.start || a) - 28, 0, 25) * 0.008;
   let g = wageAt(S.edu, eff) / 10 * j.months * j.mult * R.regions[S.region].pay * (0.88 + S.perf / 250) * (1 - late);
@@ -380,7 +445,7 @@ function economy(S, n, dt, B) {
   purse(S); if (age(S) >= 18) market(S, dt, B);
   if (n.arbeit) inc += R.hourly * R.slotHours * n.arbeit * 0.95;
   if (S.debt > 0 && S.indep && S.job) { const d = Math.min(S.debt, 20 * dt); S.debt -= d; out += d / dt; }
-  if (!S.indep) { S.money += (inc * 0.55 + (age(S) >= 6 ? 1.5 : 0)) * dt; return; } // 부모 집: 번 돈의 일부만 남는다
+  if (!S.indep) { S.money += (inc * 0.55 + (age(S) >= 6 ? 1.5 : 0) + (inFamily(S) && age(S) >= 12 ? 14 : 0)) * dt; return; } // 부모 집: 번 돈의 일부만 남는다
   const g = onLeave(S) ? gross(S, true) * R.leavePay : gross(S);
   if (S.job) { S.wageSum += g * dt; S.jobYears += dt; }
   inc += onLeave(S) ? g * 0.95 : net(g);
@@ -406,6 +471,7 @@ function economy(S, n, dt, B) {
   if (S.home) S.home.value = Math.max(S.home.base * S.home.low, S.home.value * Math.pow(1 - S.home.fade, dt));
   for (const k of KINDS) { const x = (S.auto[k] || 0) * dt * 12; if (x > 0 && S.money - x > out * IV.keep) buy(S, k, x); }
   if (S.money < 0) raiseCash(S, 30);
+  if (S.money < -60 && inFamily(S) && living(S, 'mother', 'father').length && !(S.age - S.flags.bail < 36)) { S.flags.bail = S.age; S.money = 60; S.mind -= 5; kin(S, -5); B.push(['봉투를 들고 온 비서', '집에서 사람이 와서 카드값을 갚았다. 봉투 안에 돈과 함께 "연말에는 얼굴을 보이도록"이라고 적힌 종이가 있었다.', 1]); }
   if (S.money < -100 && S.rooms.length) { const nm = S.rooms[0].name; sellRoom(S, 0); B.push(['부동산 창가의 매물 종이', `생활비가 모자라 ${josa(nm, '을')} 팔았다.`]); }
   if (Math.floor(S.age / 12) !== Math.floor((S.age - dt * 12) / 12) || !S.worthLog.length) S.worthLog.push([Math.floor(S.age / 12), Math.round(worth(S))]);
   if (S.money < -350 && S.home) { const left = S.home.value * 0.85 - S.home.loan; S.money += left; S.home = null; S.mind -= 12; S.flags.lostHome = 1; B.push(['현관에 붙은 매각 공고', `빚을 감당하지 못해 집을 팔았다. 남은 것은 ${won(Math.max(0, S.money))}이었다.`, 1]); }
@@ -416,17 +482,27 @@ function economy(S, n, dt, B) {
 const logistic = x => 1 / (1 + Math.exp(-x));
 const examP = (S, need) => logistic((S.study + edge(S, 'exam') - need) / R.exam.spread);
 const FORKS = {
+  juken: S => ({ img: '남색 정장을 입은 여섯 살과 부모', title: '소학교', text: S.origin ? `${S.sur} 집안은 대대로 같은 소학교에 다녔다. 시험을 보는 것은 아이지만 불리는 것은 성이다.` : '유치원 엄마들 사이에서 이름난 사립 소학교 이야기가 나왔다. 집안 사정으로 못 보낼 것은 없다고 부모님이 말했다.',
+    options: [{ id: 'elite', label: '명문 사립 소학교 시험', desc: S.origin ? '대학까지 이어진 학교. 모두가 붙을 거라고 생각한다.' : '대학까지 이어진 학교. 열 명에 한 명쯤 붙는다. 붙으면 이름난 집 아이들과 자란다.' }, { id: 'public', label: '동네 소학교', desc: S.origin ? '골목 아이들과 걸어서 다닌다. 집에서는 좋아하지 않는다.' : '골목 아이들과 걸어서 다닌다.' }] }),
+  tell: S => ({ img: '불 꺼진 방의 문. 문 아래로 들어오는 복도 불빛', title: '방문 앞', text: fill(S, '아침에 교복 단추를 끝까지 채우지 못했다. 배가 아프다고 했지만 배가 아픈 것은 아니었다. 문밖에 {ma|이} 서 있다.') || '아침에 교복 단추를 끝까지 채우지 못했다. 배가 아프다고 했지만 배가 아픈 것은 아니었다. 문밖에 누가 서 있다.',
+    options: [{ id: 'tell', label: '힘들다고 말한다', desc: '집안의 수업이 없어진다. 기대도 조금 접힌다.' }, { id: 'hold', label: '괜찮다고 말한다', desc: '단추를 마저 채운다. 아무것도 달라지지 않는다.' }] }),
+  match: S => { const m = S.match, p = partnerOf(S); return { img: '두꺼운 종이에 끼운 맞선 사진', title: '혼담', text: `부모님이 사진 한 장을 내밀었다. ${m.name}, ${m.old}살. ${m.from}. "만나 보기만 해라"라고 했지만 식장 이야기가 이미 나와 있었다.`,
+    options: [{ id: 'meet', label: `${josa(m.name, '과')} 결혼한다`, desc: '집안과 집안의 약속이다. 서로를 거의 모르는 채로 시작한다.' + (p ? ` ${josa(p.name, '과는')} 헤어진다.` : '') }, ...(p ? [{ id: 'bring', label: `${josa(p.name, '을')} 집에 데려간다`, desc: '이 사람이라고 말한다. 부모님이 받아들일지는 모른다.' }] : []), { id: 'no', label: '사진을 돌려준다', desc: S.flags.refused ? '지난번보다 방 안이 더 조용하다.' : '집안의 뜻을 거스른다.' }] }; },
+  run: S => ({ img: '이름이 빈 선거 포스터 시안', title: '출마', text: '후원회 어른들이 모였다. "이제 때가 되지 않았나." 지역구와 이름과 자금은 이미 있다. 없는 것은 대답뿐이었다.',
+    options: [{ id: 'yes', label: '선거에 나간다', desc: `모은 돈에서 ${O.run.cost}만 엔쯤 든다. 떨어질 수도 있다.` }, { id: 'no', label: '아직 아니라고 한다', desc: '비서로 남는다. 몇 해 뒤에 다시 물을 것이다.' }] }),
   hobby: S => ({ img: '생일 선물 가게의 진열장', title: '무엇이 좋아?', text: '입학 선물로 하나만 고를 수 있다고 했다.',
     options: Object.entries(T.hobbies).map(([id, h]) => ({ id, label: h[0], desc: h[1] })) }),
   club: S => ({ img: '신입 부원 모집 포스터가 붙은 복도', title: '부 활동', text: '중학교 복도에 신입 부원을 찾는 목소리가 가득하다. 들어가면 고등학교까지 매달 두 칸을 쓴다.',
     options: Object.entries(T.clubs).map(([id, h]) => ({ id, label: h[0], desc: h[1] })) }),
   high: S => ({ img: '고등학교 원서와 증명사진', title: '어느 고등학교에 갈까', text: '중학교를 떠나는 봄. 담임이 원서를 내밀었다.',
     options: [
+      ...(S.elite ? [{ id: 'inner', label: '그대로 올라간다', desc: '계열 고등학교. 성적이 모자라면 나가야 한다.' }] : []),
       { id: 'shingaku', label: '진학교', desc: '거의 모두가 대학에 가는 학교. 시험이 어렵다.' },
       { id: 'normal', label: '집 근처 보통 고등학교', desc: '자전거로 십오 분.' },
       { id: 'technical', label: '공업·상업 고등학교', desc: '졸업하면 바로 일할 수 있는 기술을 배운다.' }] }),
   path: S => ({ img: '진로 희망 조사서. 빈칸 세 개', title: S.flags.failed ? '다시, 봄' : '고등학교를 나서며', text: S.flags.failed ? '합격자 명단에 번호가 없었다. 이제 어떻게 할까.' : '진로 희망 조사서의 빈칸 앞에서 펜이 멈췄다.',
     options: [
+      ...(S.elite ? [{ id: 'inner', label: '계열 대학에 올라간다', desc: '시험 대신 고등학교 성적으로 정한다. 사립대학 학비가 든다.', off: S.flags.tried_inner }] : []),
       { id: 'national', label: '국립대학 시험', desc: '학비가 싸고 시험은 어렵다.', off: S.flags.tried_national },
       { id: 'private', label: '사립대학 시험', desc: ['학비는 학자금 대출로 낸다.', '학비 절반은 대출로 낸다.', '학비는 부모님이 내 준다.'][S.tier], off: S.flags.tried_private },
       { id: 'nurse', label: '간호 전문학교', desc: '3년. 실습이 많고, 졸업하면 자격이 생긴다.' },
@@ -440,8 +516,8 @@ const FORKS = {
   job: S => {
     const a = age(S), first = !S.flags.hadJob;
     return { img: first ? '검은 정장과 이력서 사진' : '구인 게시판과 번호표', title: first ? '무슨 일을 할까' : '새 일자리', text: S.flags.rejected ? '"귀하의 앞날을 기원합니다." 불합격 메일은 늘 그렇게 끝났다. 다른 곳을 찾는다.' : first ? '모두 같은 봄에 일을 시작한다.' : '이력서의 빈칸을 다시 채운다.',
-      options: Object.entries(R.jobs).filter(([id, j]) => (!j.edu || j.edu.includes(S.edu)) && (!j.lic || S.license === j.lic) && !(S.job && S.job.id === id)).map(([id, j]) => ({
-        id, label: j.name, desc: j.desc + ` (${j.slots}칸)`, off: (S.flags.rej || []).includes(id) || (j.capital && S.money + liquid(S) < j.capital) || (id === 'public' && a > 40) || (id === 'big' && a > 45) || (a > 62 && !j.own && id !== 'freeter' && id !== 'care') }))
+      options: Object.entries(R.jobs).filter(([id, j]) => !j.vote && (!j.origin || (j.origin === S.origin && inFamily(S) && a <= j.until)) && (!j.edu || j.edu.includes(S.edu)) && (!j.lic || S.license === j.lic) && !(S.job && S.job.id === id)).map(([id, j]) => ({
+        id, label: j.name, desc: j.desc + (id === 'big' && S.elite ? ' 학교 선배가 인사부에 있다.' : '') + ` (${j.slots}칸)`, off: (S.flags.rej || []).includes(id) || (j.capital && S.money + liquid(S) < j.capital) || (id === 'public' && a > 40) || (id === 'big' && a > 45) || (a > 62 && !j.own && id !== 'freeter' && id !== 'care') }))
         .concat([{ id: 'none', label: S.job ? '지금 자리에 남는다' : '당분간 쉰다', desc: S.job ? '아무 일도 없던 것처럼 출근한다.' : '일하지 않는다. 모아 둔 돈으로 산다.' }]) };
   },
   asked: S => { const q = asker(S), o = crushes(S).filter(x => x !== q).map(x => x.name).join(', '); return { img: age(S) < 18 ? '신발장에 들어 있던 편지 한 통' : '막차가 떠난 승강장의 두 사람', title: '고백', text: `${josa(q.name, '이')} 좋아한다고 말했다. 휴대폰에는 아직 답하지 않은 다른 메시지가 있었다. ${o}.`,
@@ -472,7 +548,7 @@ const FORKS = {
     options: [{ id: 'sell', label: '판다', desc: '기둥의 키 재던 자국까지 함께 넘긴다.' }, { id: 'keep', label: '그대로 둔다', desc: '해마다 세금과 풀 뽑기가 남는다.' }, ...(S.job && S.region !== S.homeRegion ? [] : [{ id: 'live', label: '들어가 산다', desc: '다시 그 천장 아래에서 잔다.' }])] }),
   sixty: S => ({ img: '꽃다발과 송별회 현수막', title: '예순', text: '정년이 되었다. 회사는 원하면 예순다섯까지 있어도 된다고 했다. 급여는 줄어든다.',
     options: [{ id: 'stay', label: '더 다닌다', desc: '어제까지 부하였던 사람이 상사가 된다.' }, { id: 'quit', label: '그만둔다', desc: '내일 아침 일곱 시에 일어날 이유가 없다.' }] }),
-  sixtyfive: S => ({ img: '비워진 책상과 상자 하나', title: '예순다섯', text: S.job && R.jobs[S.job.id].own ? '손님이 물었다. "언제까지 하실 거예요?"' : '출입증을 반납하는 날이다.',
+  sixtyfive: S => ({ img: '비워진 책상과 상자 하나', title: '예순다섯', text: S.job && S.job.id === 'diet' ? '당의 젊은 사람이 물었다. "다음에도 나오실 겁니까?"' : S.job && S.job.id === 'heir' ? '회장실로 옮기는 것이 어떠냐고 했다. 창문은 더 크고 전화는 더 적은 방이다.' : S.job && R.jobs[S.job.id].own ? '손님이 물었다. "언제까지 하실 거예요?"' : '출입증을 반납하는 날이다.',
     options: [{ id: 'part', label: '조금 줄여서 계속 일한다', desc: '매달 묶이는 칸이 줄어든다.' }, { id: 'quit', label: '일을 마친다', desc: '긴 휴일이 시작된다.' }] }),
   where: S => ({ img: '일본 지도와 이삿짐 상자', title: '어디로 갈까', text: '이 나라의 어디든 갈 수 있다고 생각하니 오히려 막막했다.',
     options: Object.entries(R.regions).filter(([id]) => id !== S.region).map(([id, r]) => ({ id, label: r.name + (id === S.homeRegion ? ' (고향)' : ''), desc: r.place })).concat([{ id: 'no', label: '그대로 산다', desc: '상자를 다시 접는다.' }]) })
@@ -480,7 +556,7 @@ const FORKS = {
 
 // 앞선 선택으로 뜻이 없어진 갈림길은 지운다
 const asker = S => crushes(S).find(q => q.id === S.askedBy);
-const STILL = { asked: S => asker(S) && crushes(S).length > 1, wedding: S => partnerOf(S) && !partnerOf(S).wed, leave: S => kidsHome(S).length, sixty: S => S.job, sixtyfive: S => S.job, house: S => !S.home,
+const STILL = { tell: S => pupil(S), match: S => S.match && !(partnerOf(S) && partnerOf(S).wed), run: S => S.job && S.job.id === 'aide', asked: S => asker(S) && crushes(S).length > 1, wedding: S => partnerOf(S) && !partnerOf(S).wed, leave: S => kidsHome(S).length, sixty: S => S.job, sixtyfive: S => S.job, house: S => !S.home,
   care: S => { const p = S.people.find(x => x.id === S.flags.carePerson); return p && p.alive; } };
 function fork(S) { ready(S); S.queue = S.queue.filter(q => !STILL[q] || STILL[q](S)); return S.queue.length ? Object.assign({ id: S.queue[0] }, FORKS[S.queue[0]](S)) : null; }
 const ask = (S, id, front) => { if (!S.queue.includes(id)) front ? S.queue.unshift(id) : S.queue.push(id); };
@@ -501,15 +577,53 @@ function startJob(S, id) {
   S.job = { id, start: age(S) }; S.indep = true; S.flags.rej = []; S.flags.rejected = 0;
   if (j.capital) { raiseCash(S, j.capital); S.money -= j.capital; }
   const again = S.flags.hadJob; S.flags.hadJob = 1;
-  const im = { big: '고층 빌딩 로비와 입사식', small: '작은 건물 2층의 사무실', public: '시청 창구와 번호표 기계', nurse: '하얀 신발과 야간 병동 복도', tech: '안전모와 기계 소리', craft: '산더미 같은 설거지', care: '요양원 식당의 긴 테이블', creator: '마감 날짜에 동그라미 친 달력', shop: '셔터를 처음 올리는 아침', freeter: '이름표가 두 개 든 가방' }[id];
+  const im = { big: '고층 빌딩 로비와 입사식', small: '작은 건물 2층의 사무실', public: '시청 창구와 번호표 기계', nurse: '하얀 신발과 야간 병동 복도', tech: '안전모와 기계 소리', craft: '산더미 같은 설거지', care: '요양원 식당의 긴 테이블', creator: '마감 날짜에 동그라미 친 달력', shop: '셔터를 처음 올리는 아침', heir: '성과 이름이 같은 빌딩의 로비', aide: '아버지의 포스터가 붙은 사무실', diet: '국회의사당 정면 계단', freeter: '이름표가 두 개 든 가방' }[id];
+  if (id === 'heir' || id === 'aide' || id === 'diet') return { img: im, text: { heir: '그룹 회사에 들어갔다. 신입 사원 배지를 달았지만 부장이 먼저 고개를 숙였다.', aide: '의원 비서가 되었다. 첫 일은 {x} 이름으로 온 연하장 사천 장을 정리하는 것이었다.'.replace('{x} ', living(S, 'father').length ? '아버지 ' : '집안 '), diet: '당선되었다. 배지는 생각보다 가벼웠다.' }[id] };
   return { img: im, text: again ? many(S, 'rejob', { x: j.name }) : `${josa(j.name, '이')} 되었다. 첫날, 명함을 두 손으로 받는 연습을 했다.`.replace(/되었다\. 첫날, 명함.*/, id === 'freeter' ? '되었다. 다음 달 일정표를 채우는 것부터 시작했다.' : id === 'nurse' || id === 'craft' || id === 'care' || id === 'tech' ? '되었다. 첫날, 새 신발에 뒤꿈치가 까졌다.' : id === 'shop' || id === 'creator' ? '되었다. 누구도 출근하라고 하지 않았다.' : '되었다. 첫날, 명함을 두 손으로 건네는 연습을 했다.') };
 }
 function toWork(S) { S.school = null; S.ronin = false; S.indep = true; S.flags.rej = []; S.flags.rejected = 0; ask(S, 'leaveTown'); ask(S, 'job'); }
 
 const RESOLVE = {
+  juken: (S, o) => {
+    if (o === 'public') { if (S.origin) kin(S, -7, -2); return { img: '동네 소학교의 낮은 철봉', text: '동네 소학교에 가기로 했다. ' + (S.origin ? '친척들은 "사정이 있나 보다"라고 말했다.' : '유치원 친구 셋이 같은 학교였다.') }; }
+    if (!chance(S, clamp(O.juken[S.origin || 'plain'] + (S.talent - 0.5) * 0.5 + (S.study - 12) * 0.008, 0.05, 0.98))) { S.mind -= 5; if (S.origin) kin(S, -8, -3); return { failed: true, img: '번호가 없는 게시판과 남색 정장', text: '번호가 없었다. ' + (S.origin ? '집안에서 처음 있는 일이라고 했다. {x|은} 돌아오는 차 안에서 아무 말도 하지 않았다.'.replace('{x|은}', living(S, 'father').length ? '아빠는' : '어른들은') : '{n}은 게시판보다 아빠의 표정을 먼저 보았다.'.replace('{n}은', josa(S.name, '은'))) }; }
+    S.elite = 1; return { img: '교문 앞의 벚나무와 작은 모자', text: '명문 사립 소학교에 붙었다. ' + (S.origin ? '모두 당연하다는 얼굴로 축하했다.' : '엄마가 전화를 끊고 부엌에서 한참 나오지 않았다. 입학금을 계산하고 있었다.') };
+  },
+  tell: (S, o) => {
+    if (o === 'tell') { S.flags.eased = 1; S.flags.short = 0; S.mind += 13; kin(S, -6, 8); return { img: '식탁에 놓인 우유 한 잔', text: '힘들다고 말했다. 말하고 나니 짧았다. 가정 교사가 그만두었고 일요일이 돌아왔다. 한동안 저녁 식탁은 조용했지만 아무도 성적을 묻지 않았다.' }; }
+    S.mind -= 5; kin(S, 1, -2); return { img: '끝까지 채운 교복 단추', text: '괜찮다고 말했다. 단추를 끝까지 채우고 나갔다. 역에서 전철을 두 대 그냥 보냈다.' };
+  },
+  match: (S, o) => {
+    const m = S.match, p = partnerOf(S), f = S.flags; S.match = null;
+    if (o === 'meet') {
+      const hurt = p ? ` ${josa(p.name, '에게는')} 전화로 말했다. 끊고 나서 한참 화면을 보고 있었다.` : ''; if (p) { p.role = 'ex'; S.mind -= 13; }
+      for (const q of crushes(S)) { q.alive = false; q.lost = true; }
+      const q = add(S, { role: 'partner', name: m.name, g: m.g, b: S.age - m.old * 12 - int(S, 0, 11), c: 33, met: S.age, since: S.age, wed: true, wedAt: S.age, arranged: 1, pay: m.pay }); S.money += O.gift; kin(S, 9, 5); f.blessed = 1; S.friendPt += 0.5;
+      return { img: '하객 육백 명의 피로연장', text: `${josa(q.name, '과')} 결혼했다. 하객 육백 명 가운데 아는 얼굴은 서른쯤이었다. 신랑 신부가 서로에게 한 말은 "잘 부탁합니다"였다.` + hurt };
+    }
+    if (o === 'bring') {
+      if (chance(S, logistic((p.c - 58) / 9 + (S.study - 45) / 30 + (kinC(S) - 45) / 25))) { f.blessed = 1; kin(S, -2, 3); p.c = Math.min(100, p.c + 12); S.mind += 7; return { img: '응접실에 놓인 찻잔 네 개', text: `${josa(p.name, '을')} 집에 데려갔다. 두 시간 뒤 어른 하나가 "고집은 우리 집안이네"라고 말했다. 돌아오는 길에 둘 다 다리가 풀렸다.` }; }
+      f.refused = (f.refused || 0) + 1; kin(S, -9, -3); p.c = Math.max(0, p.c - 6); S.mind -= 6; const tail = f.refused >= O.cut ? castOut(S) : '';
+      return { img: '손대지 않은 찻잔', text: `${josa(p.name, '을')} 집에 데려갔다. 찻잔이 식을 때까지 집안과 직업 이야기만 나왔다. "좋은 사람인 건 알겠다"는 말은 거절이라는 뜻이었다.` + tail };
+    }
+    f.refused = (f.refused || 0) + 1; kin(S, -8, -3); S.mind -= 2; const tail = f.refused >= O.cut ? castOut(S) : '';
+    return { img: '돌려보낸 맞선 사진', text: ['사진을 돌려주었다. "네가 정할 일이 아니다"라는 말이 등 뒤에서 들렸다.', '사진을 또 돌려주었다. 이번에는 아무도 붙잡지 않았다.', '사진을 펴 보지도 않고 돌려주었다.'][Math.min(2, f.refused - 1)] + tail };
+  },
+  run: (S, o) => {
+    if (o === 'no') { kin(S, -3); return { img: '접어 둔 포스터 시안', text: '아직 아니라고 했다. 어른들은 웃었지만 다음 술은 따르지 않았다.', big: false }; }
+    raiseCash(S, O.run.cost); S.money -= O.run.cost;
+    if (chance(S, voteP(S))) { S.termAt = S.age; S.mind += 6; kin(S, 8, 4); const r = startJob(S, 'diet'); return { img: '만세를 부르는 선거 사무소', text: '이름을 만 번쯤 말했다. ' + r.text + ' 만세를 부르는 사람들 가운데 {x} 처음으로 우는 것을 보았다.'.replace('{x}', living(S, 'father').length ? '아버지가' : '후원회장이') }; }
+    S.mind -= 12; kin(S, -5); return { failed: true, img: '한쪽 눈만 그린 다루마', text: '떨어졌다. 천이백 표 차이였다. "면목 없습니다"라고 말하며 고개를 숙였는데, 언제 들어야 할지 몰랐다.' };
+  },
   hobby: (S, o) => { S.hobbyId = o; return { img: T.hobbies[o][1], text: `그날부터 ${josa(T.hobbies[o][0], '이')} 좋았다. 이유는 끝내 설명하지 못했다.` }; },
   club: (S, o) => { S.club = o; return { img: T.clubs[o][1], text: o === 'none' ? '아무 부에도 들지 않았다. 오후 세 시 반의 거리는 넓었다.' : `${T.clubs[o][0]}에 들어갔다. 첫 한 달은 인사하는 법만 배웠다.` }; },
   high: (S, o) => {
+    if (o === 'inner') {
+      if (chance(S, examP(S, O.inner[0]))) { S.school = { t: 'high', id: 'inner' }; return { img: '똑같은 교문, 새 교표', text: '계열 고등학교로 올라갔다. 교실의 얼굴은 절반이 여섯 살 때부터 본 얼굴이었다.' }; }
+      S.elite = 0; S.mind -= 14; if (highborn(S)) kin(S, -8, -3); S.school = { t: 'high', id: 'fallback' };
+      return { failed: true, img: '담임의 책상 위에 놓인 봉투', text: '성적이 모자라 올라가지 못했다. 담임은 "다른 환경이 더 맞을 수도 있다"고 말했다. 아홉 해를 다닌 학교의 교문을 뒤로 걸어 나왔다.' };
+    }
+    if (S.elite) S.elite = 0.5; // 나온 뒤에도 동창은 동창이다
     if (!chance(S, examP(S, R.exam[o]))) {
       S.mind -= 10; S.school = { t: 'high', id: 'fallback' };
       return { failed: true, img: '번호가 없는 합격자 명단', text: '합격자 명단에 번호가 없었다. 미끄럼 방지로 넣어 둔 사립 고등학교에 다니게 되었다. 교복이 생각보다 어울렸다.' };
@@ -520,17 +634,18 @@ const RESOLVE = {
   path: (S, o) => {
     if (o === 'work') { S.edu = 'hs'; toWork(S); return { img: '졸업장과 통장 하나', text: '교실에서 먼저 나왔다. 열여덟의 봄에 일을 시작하기로 했다.' }; }
     if (o === 'ronin') { S.ronin = true; S.school = null; S.flags.ronin = 1; S.flags.roninUntil = S.age + 12; S.flags.failed = 0; S.flags.tried_national = S.flags.tried_private = 0; S.mind -= 6; return { img: '재수 학원 등록증', text: '1년을 더 공부하기로 했다. 달력을 한 장도 넘기지 않은 것 같은 봄이었다.' }; }
-    const need = { national: R.exam.national, private: R.exam.private, nurse: R.exam.senmon, senmon: 0 }[o];
+    if (S.origin && highborn(S) && !['national', 'private', 'inner'].includes(o)) kin(S, -10, -2);
+    const need = { inner: O.inner[1], national: R.exam.national, private: R.exam.private, nurse: R.exam.senmon, senmon: 0 }[o];
     if (need && !chance(S, examP(S, need))) {
       S.flags['tried_' + o] = 1; S.flags.failed = 1; S.mind -= 9; ask(S, 'path', true);
-      return { failed: true, img: '새로 고침을 거듭하는 합격 조회 화면', text: { national: '국립대학에 떨어졌다.', private: '사립대학에 떨어졌다.', nurse: '간호 전문학교에 떨어졌다.' }[o] + ' 화면을 몇 번이나 새로 고쳤다.' };
+      return { failed: true, img: '새로 고침을 거듭하는 합격 조회 화면', text: { inner: '계열 대학의 추천이 나오지 않았다.', national: '국립대학에 떨어졌다.', private: '사립대학에 떨어졌다.', nurse: '간호 전문학교에 떨어졌다.' }[o] + ' 화면을 몇 번이나 새로 고쳤다.' };
     }
     S.ronin = false; S.flags.failed = 0;
-    const uni = o === 'national' || o === 'private', years = uni ? 4 : o === 'nurse' ? 3 : 2, t = R.tuition[uni ? o : 'senmon'];
+    const uni = o === 'national' || o === 'private' || o === 'inner', years = uni ? 4 : o === 'nurse' ? 3 : 2, t = R.tuition[o === 'inner' ? 'private' : uni ? o : 'senmon'];
     S.school = { t: uni ? 'univ' : 'senmon', id: o, until: S.age + years * 12 };
     S.debt += (t.enter + t.year * years) * [1, 0.5, 0][S.tier];
     if (uni) ask(S, 'leaveTown');
-    return { img: uni ? '벚꽃 아래 입학식 간판' : '실습복과 새 도구 가방', text: { national: '국립대학에 붙었다. 어머니가 동네 사람 세 명에게 전화를 걸었다.', private: '사립대학에 붙었다. 캠퍼스가 넓어서 첫 주에 두 번 길을 잃었다.', nurse: '간호 전문학교에 들어갔다. 첫 실습에서 손이 떨렸다.', senmon: '전문학교에 들어갔다. 손으로 하는 일을 배우기 시작했다.' }[o] };
+    return { img: uni ? '벚꽃 아래 입학식 간판' : '실습복과 새 도구 가방', text: { inner: '계열 대학으로 올라갔다. 입학식에서 옆자리 사람이 "너는 어디서부터?"라고 물었다. 소학교라고 답하자 잠깐 조용해졌다.', national: '국립대학에 붙었다. 어머니가 동네 사람 세 명에게 전화를 걸었다.', private: '사립대학에 붙었다. 캠퍼스가 넓어서 첫 주에 두 번 길을 잃었다.', nurse: '간호 전문학교에 들어갔다. 첫 실습에서 손이 떨렸다.', senmon: '전문학교에 들어갔다. 손으로 하는 일을 배우기 시작했다.' }[o] };
   },
   leaveTown: (S, o) => { if (o === 'stay') return { img: '늘 타던 버스 정류장', text: `${R.regions[S.region].name}에 남기로 했다. 승강장에서 친구들을 배웅했다.` };
     S.region = o; for (const p of living(S, 'friend', 'crush')) p.c *= 0.75; S.friendPt += 0.4;
@@ -538,12 +653,13 @@ const RESOLVE = {
   job: (S, o) => {
     if (o === 'none') { S.flags.rej = []; S.flags.rejected = 0; if (!S.job) S.indep = true; return S.job ? { img: '늘 앉던 자리', text: '아무 일도 없던 것처럼 출근했다.', big: false } : { img: '평일 오후의 공원', text: '당분간 일하지 않기로 했다. 평일 오후의 공원에는 의외로 사람이 많았다.' }; }
     const j = R.jobs[o], a = age(S);
-    const score = j.hobby ? Math.min(100, S.hobbyPt * 2.2 + S.skill * 0.3) : S.study * 0.55 + S.skill * 0.3 + Math.min(20, S.friendPt * 3) + S.perf * (S.flags.hadJob ? 0.25 : 0);
+    const score = j.hobby ? Math.min(100, S.hobbyPt * 2.2 + S.skill * 0.3) : S.study * 0.55 + S.skill * 0.3 + Math.min(20, S.friendPt * 3) + S.perf * (S.flags.hadJob ? 0.25 : 0) + (S.elite && o === 'big' ? O.alum : 0);
     if (j.need && !chance(S, clamp(logistic((score + jobEdge(S, 'hire', o) - j.need) / 8), 0.03, 0.97))) {
       (S.flags.rej = S.flags.rej || []).push(o); S.flags.rejected = 1; S.mind -= 4; ask(S, 'job', true);
       return { failed: true, img: '불합격 통지 메일', text: `${j.name}에 떨어졌다. 메일은 정중했다.`, big: false };
     }
-    return startJob(S, o);
+    const stray = !S.flags.hadJob && inFamily(S) && j.origin !== S.origin, r = startJob(S, o); if (j.origin) kin(S, 5, 2);
+    if (stray) { kin(S, -9, -1); r.text += S.origin === 'zaibatsu' ? ' 집에서는 "몇 년만이다"라고 했다.' : ' 후원회에서는 "젊을 때 고생은 표가 된다"고 했다.'; } return r;
   },
   asked: (S, o) => {
     const q = asker(S), B = [];
@@ -578,7 +694,7 @@ const RESOLVE = {
     if (o === 'home') { p.c = Math.min(100, p.c + 12); return { img: '현관에 놓인 휠체어', text: `${josa(w, '을')} 직접 돌보기로 했다. 예전에 받던 것을 거꾸로 하게 되었다.` }; }
     if (o === 'facility') { p.c -= 6; S.mind -= 5; return { img: '요양원 복도의 손잡이', text: `${josa(w, '을')} 요양 시설에 모셨다. 돌아오는 길에 차를 한 번 세웠다.` }; }
     const s = living(S, 'sib')[0]; if (s) s.c -= 15; return { img: '길어진 통화 시간', text: `${josa(w, '을')} ${s ? josa(s.name, '이') : '형제가'} 돌보기로 했다. "알았어"라는 대답이 짧았다.` }; },
-  inherit: (S, o) => { S.flags.inherited = 1; const v = Math.round([250, 700, 1600][S.tier] * R.regions[S.homeRegion].price);
+  inherit: (S, o) => { S.flags.inherited = 1; const v = Math.round([250, 700, 1600][S.tier] * (inFamily(S) ? O.house[S.origin] : 1) * R.regions[S.homeRegion].price);
     if (o === 'sell') { S.money += v; return { img: '중장비 앞의 감나무', text: `본가를 팔았다. ${josa(won(v), '이')} 들어왔다. 기둥은 사진으로 찍어 두었다.` }; }
     if (o === 'keep') { S.emptyHouse = v; return { img: '풀이 자란 마당', text: '본가를 그대로 두었다. 일 년에 두 번 풀을 뽑으러 간다.' }; }
     if (S.home) { S.money += S.home.value - S.home.loan; }
@@ -641,7 +757,7 @@ function play(S, alloc, planIds) {
   others(S, dt, B);
   chanceEvents(S, dt, B);
   S.health = clamp(S.health, 1, 100); S.mind = clamp(S.mind, 1, 100); S.study = clamp(S.study, 0, 100); S.perf = clamp(S.perf, 0, 100);
-  transitions(S, B);
+  transitions(S, B); if (!S.dead) lineage(S, dt, B);
   for (const p of S.people) p.c = clamp(p.c, 0, 100);
   crew(S); regrade(S);
   notes(S, B);
@@ -695,9 +811,10 @@ function drift(S, n, sl, dt) {
   const alone = !partnerOf(S) && !kidsHome(S).length && !(n.friend || n.family || n.love || n.town) && a >= 18;
   const mT = m.base + (near - 45) * m.bond * 3 / 2 + m.rest * (q('rest') + q('nap')) + m.play * q('play') + m.hobby * q('hobby') + m.friend * q('friend') + m.move * q('move') + m.town * q('town') + m.love * q('love')
     + 5 * q('partner') + 5 * q('kid') + 6 * q('grand') + 3 * q('family') + m.over * q('over') + m.work * Math.max(0, work - 4) - Math.max(0, load - 9) * 3 + m.study * (q('study') + q('juku'))
-    + (S.indep && S.money < 0 ? m.debt : 0) + (alone ? m.lonely : 0) + (S.pet ? 4 : 0) + (S.health - 60) * 0.12;
+    + (S.indep && S.money < 0 ? m.debt : 0) + (alone ? m.lonely : 0) + (S.pet ? 4 : 0) + (S.health - 60) * 0.12
+    - clamp(gapOf(S) * O.strain, 0, O.strainMax) - (S.job && (S.job.id === 'heir' || S.job.id === 'diet') ? O.heavy : 0);
   S.mind = pull(S.mind, clamp(mT, 3, 98), m.pull);
-  if (S.school || S.ronin) { const s = R.study; S.study = pull(S.study, clamp(s.base + S.talent * s.talent + (s.study * q('study') * 0.75 + s.juku * q('juku') * 0.8) * gain(S, 'study') + (S.school && S.school.id === 'shingaku' ? 5 : 0) + (S.mind - 50) * 0.06, 5, 98), s.pull); }
+  if (S.school || S.ronin) { const s = R.study; S.study = pull(S.study, clamp(s.base + S.talent * s.talent + (s.study * q('study') * 0.75 + s.juku * (q('juku') * 0.8 + (tutored(S) ? (S.flags.short ? 0.55 : 0.4) : 0))) * gain(S, 'study') + (S.school && S.school.id === 'shingaku' ? 5 : 0) + (S.mind - 50) * 0.06, 5, 98), s.pull); }
   else if (a < 6) S.study += 2.2 * q('book') * dt;
   // 일솜씨: 따로 배우거나 일하면서 는다. 높을수록 덜 는다
   const K = R.skillUp, up = K.learn * q('skill') * (a < 50 ? 1 : 0.6) + K.arbeit * q('arbeit') + K.over * q('over') + (S.job && !onLeave(S) ? K.job : 0) + (S.school && S.school.t === 'senmon' ? K.senmon : 0);
@@ -722,6 +839,7 @@ function bonds(S, n, dt, B) {
     let t = g.floor[p.role] + (got.get(p.id) || 0);
     if (homeOf(p)) t += g.home * (p.role === 'child' ? 0.75 : 0.7);
     if (kid && ['mother', 'father', 'gran', 'sib'].includes(p.role)) t += age(S) < 12 ? 32 : 18;
+    if (p.arranged) t -= O.cold * Math.exp(-(S.age - p.wedAt) / 120); // 모르는 사람과 시작한 결혼은 처음 몇 해가 멀다
     if (p.care === 'home') t += 30;
     if (p.role === 'mother' || p.role === 'father') { if (S.region !== S.homeRegion) t -= 4; else if (atParents(S)) t += 14; }
     if (S.leave && S.leave.who === 'me' && onLeave(S) && p.role === 'child') t += 20;
@@ -734,7 +852,7 @@ function friends(S, n, dt, B) {
   const cur = living(S, 'friend'), want = Math.min(4, 0.6 + S.friendPt * (age(S) < 24 ? 0.55 : 0.28));
   if (age(S) >= 4 && cur.length < Math.floor(want) && (n.friend || n.town || S.school) && chance(S, 1 - Math.pow(0.1, dt * Math.exp(edge(S, 'friend'))))) {
     const g = chance(S, 0.65) ? S.gender : (S.gender === 'm' ? 'f' : 'm');
-    const p = add(S, { role: 'friend', name: name(S, g, age(S) > 60), g, b: S.age < 24 * 12 ? int(S, -6, 6) : int(S, -60, 60), c: 38, met: S.age });
+    const p = add(S, { role: 'friend', name: name(S, g, age(S) > 60), g, b: S.age < 24 * 12 ? int(S, -6, 6) : int(S, -60, 60), c: 38, met: S.age }); if (S.elite === 1 && S.school) p.elite = 1;
     const ph = phase(S);
     B.push([['모래밭에 선 아이', '옆자리에 앉은 아이', '같은 만화를 읽고 있는 아이', '강의실 뒷줄 또는 휴게실의 한 사람', '아이 마중 길, 혹은 동네 술집의 한 사람', '공민관 강좌의 옆자리'][ph], `${josa(p.name, '과')} 친구가 되었다. ` + ['모래를 한 줌 나눠 주었기 때문이다.', '지우개를 반으로 잘라 준 것이 시작이었다.', '같은 노래의 같은 부분을 좋아했다.', '첫 만남에서 막차를 놓쳤다.', '이 나이에 새 친구가 생길 줄은 몰랐다.', '둘 다 귀가 어두워서 같은 말을 두 번씩 했다.'][ph]]);
   }
@@ -797,6 +915,7 @@ function divorce(S, p, B, theirs) {
   if (S.home && S.home.loan > S.home.value * 0.5) { S.money += (S.home.value - S.home.loan) * 0.5; S.home = null; }
   const ks = kidsHome(S), stay = ks.length && living(S, 'child').reduce((k, c) => k + c.c, 0) / living(S, 'child').length < 55;
   if (stay) ks.forEach(k => { k.home = false; k.away = true; k.c -= 12; });
+  if (p.arranged && inFamily(S)) kin(S, -12, -4);
   B.push(['초록색 이혼 신고서', (theirs ? `${josa(p.name, '이')} 이혼 신고서를 식탁에 놓았다. 자기 이름은 이미 쓰여 있었다.` : `${josa(p.name, '과')} 이혼했다. 도장을 찍는 데는 십 초가 걸렸다.`) + (stay ? ' 아이들은 그쪽에서 살기로 했다.' : ks.length ? ' 아이들은 이쪽에 남았다.' : ''), 1]);
 }
 function runPlan(S, id, dt, B) {
@@ -887,12 +1006,15 @@ function grief(S, q, B) {
   if (q.role === 'partner' && q.wed) { q.wasWed = true; S.money -= R.funeral * 0.6; }
   if (['mother', 'father'].includes(q.role) && !living(S, 'mother', 'father').length) {
     if (!S.indep) S.flags.orphan = 1;
-    else if (!S.flags.inherited) { const v = Math.round([40, 300, 1100][S.tier] / (1 + living(S, 'sib').length)); S.money += v - R.funeral * 0.5; if (chance(S, 0.75) || S.tier === 2) ask(S, 'inherit'); }
+    else if (!S.flags.inherited) { const big = highborn(S), sb = living(S, 'sib'), v = Math.round((big ? O.will[S.origin] * (S.flags.cut ? O.cutWill : 1) : [40, 300, 1100][S.tier]) / (1 + sb.length)); if (big) { sb.forEach(p => { p.c = Math.max(0, p.c - 22); }); B.push(['변호사가 읽는 유언장', `상속세를 내고 ${josa(won(v), '이')} 남았다.` + (S.flags.cut ? ' 유언장에 이름은 없었다. 법으로 정해진 몫만 받았다.' : '') + (sb.length ? ` ${josa(sb[0].name, '과는')} 변호사를 통해서만 이야기했다.` : ''), 1]); } S.money += v - R.funeral * 0.5; if (chance(S, 0.75) || S.tier === 2) ask(S, 'inherit'); }
   }
 }
 
 /* 우연한 일 */
 const COND = {
+  zai: S => S.origin === 'zaibatsu' && inFamily(S), pol: S => S.origin === 'politic' && inFamily(S), highborn: S => inFamily(S), shamed: S => highborn(S) && gapOf(S) > 0, cut: S => S.origin && (S.flags.cut || S.flags.fell) && S.indep,
+  elite: S => S.elite === 1 && pupil(S), outsider: S => S.elite === 1 && !S.origin && pupil(S), alum: S => S.elite && !S.school, heir: S => S.job && S.job.id === 'heir', aide: S => S.job && S.job.id === 'aide', diet: S => S.job && S.job.id === 'diet',
+  arranged: S => partnerOf(S) && partnerOf(S).arranged, arrangednokid: S => partnerOf(S) && partnerOf(S).arranged && !living(S, 'child').length,
   away: S => S.indep && !atParents(S), solo: S => COND.alone(S) && !atParents(S), single: S => COND.alone(S) && !partnerOf(S) && !atParents(S),
   club: S => S.club && S.club !== 'none' && S.school && /middle|high/.test(S.school.t), crush: S => crushOf(S), partner: S => partnerOf(S), lover: S => partnerOf(S) && !partnerOf(S).wed, wed: S => partnerOf(S) && partnerOf(S).wed, home: S => S.home, infantkid: S => kidsHome(S).some(k => ageOf(S, k) < 2),
   parents: S => living(S, 'mother').length && living(S, 'father').length, univ: S => S.school && S.school.t === 'univ', job: S => S.job && !S.job.part, big: S => S.job && (S.job.id === 'big' || S.job.id === 'public'),
@@ -923,7 +1045,8 @@ function happen(S, e, B) {
 /* 나이가 되면 오는 일 */
 function transitions(S, B) {
   const a = S.age / 12, f = S.flags, once = k => !f[k] && (f[k] = 1);
-  if (S.age >= april(S, 6) && once('s6')) { S.school = { t: 'primary' }; B.push(['등보다 큰 란도셀을 멘 아이', '소학교에 들어갔다. 란도셀이 무거워서 뒤로 넘어질 뻔했다.', 1]); ask(S, 'hobby'); }
+  if ((S.origin || S.tier === 2) && S.age >= april(S, 6) - 5 && S.age < april(S, 6) && !f.fell && once('s5')) ask(S, 'juken');
+  if (S.age >= april(S, 6) && once('s6')) { S.school = { t: 'primary' }; B.push(['등보다 큰 란도셀을 멘 아이', S.elite ? '명문 소학교에 들어갔다. 란도셀은 학교에서 정한 것이었다. 첫날부터 인사하는 각도를 배웠다.' : '소학교에 들어갔다. 란도셀이 무거워서 뒤로 넘어질 뻔했다.', 1]); ask(S, 'hobby'); }
   if (S.age >= april(S, 12) && once('s12')) { S.school = { t: 'middle' }; B.push(['소매가 긴 새 교복', '중학교에 들어갔다. 교복 소매가 손등을 덮었다. 금방 클 거라고 했다.', 1]); ask(S, 'club'); }
   if (S.age >= april(S, 15) && once('s15')) ask(S, 'high');
   if (S.age >= april(S, 18) && once('s18')) { B.push(['칠판 가득한 졸업 낙서', '고등학교를 졸업했다. 교복 두 번째 단추를 누가 달라고 할지 조금 기대했다.', 1]); S.school = null; ask(S, 'path'); }
@@ -996,6 +1119,7 @@ function memorial(S) {
   if (S.rooms.length) things.push(['세놓은 방의 열쇠 꾸러미', `${S.rooms.length}곳`]);
   const from = {}; for (const m of S.mail || []) from[m.who] = (from[m.who] || 0) + 1; const top = Object.entries(from).sort((x, z) => z[1] - x[1])[0];
   if (top && top[1] > 2) things.push(['고무줄로 묶은 편지', `${top[0]}에게서 온 것 ${top[1]}통`]);
+  if (S.origin) things.push([S.origin === 'zaibatsu' ? '그룹 문장이 찍힌 벼루' : '한쪽 눈만 그린 다루마', S.flags.cut ? '집을 나올 때 하나만 가지고 나왔다' : S.flags.fell ? '팔리지 않고 남은 것' : S.job || S.wageSum > 0 ? '아버지도, 그 아버지도 쓰던 것' : '한 번도 쓰지 않았다']);
   if (S.hobbyId) things.push([T.hobbies[S.hobbyId][0], S.hobbyPt > 32 ? '평생 손에서 놓지 않았다' : S.hobbyPt > 8 ? '손때가 묻어 있다' : '먼지가 앉아 있다']);
   if (S.flags.ending) things.push(['봉하지 않은 편지', '"읽고 나서 불태워도 좋다"로 시작한다']);
   if (S.pet) things.push(['고양이', '현관을 보고 앉아 있다']);
@@ -1021,7 +1145,7 @@ function scene(S) {
   if (p && p.wed) return `${home}. ${S.name}${(S.name.charCodeAt(S.name.length - 1) - 0xAC00) % 28 ? '과' : '와'} ${p.name}`; return `${r}, ${home}. 창가의 ${S.name}`;
 }
 
-const API = { newLife, birthText, stageOf, turnMonths, slots, acts, plans, play, run, fork, choose, memorial, age, ageOf, won, josa, roleName, label, bodyWord, mindWord, bondWord, scene, houseName, onLeave, partnerOf, crushOf, estate, wealth, trade, setAuto, buyRoom, sellRoom, living, byC, level, abilities, giftsOf, abil, bigAbil, ready };
+const API = { newLife, birthText, stageOf, turnMonths, slots, acts, plans, play, run, fork, choose, memorial, age, ageOf, won, josa, roleName, label, bodyWord, mindWord, bondWord, scene, houseName, onLeave, partnerOf, crushOf, hope, highborn, estate, wealth, trade, setAuto, buyRoom, sellRoom, living, byC, level, abilities, giftsOf, abil, bigAbil, ready };
 root.SIM = API;
 if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

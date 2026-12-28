@@ -182,3 +182,4 @@ main > .desk { display: none; } .desk h3 { font-size: 18px; margin: 24px 0 8px; 
 .paper { background: #fff; color: #000; border: 1.5px solid #000; padding: 26px 24px; margin: 14px 0 10px; font: 400 18px/1.9 var(--serif); } .paper p + p { margin-top: 8px; } .paper .from { text-align: right; } .mailbox { list-style: none; padding: 0; }
 @media (max-width: 860px) { main > .desk { display: block; } main > .desk:empty { display: none; } main > .desk h3 { margin: 14px 0 6px; font-size: 16px; } main > .desk .note .pic { height: 70px; } }
 @media (prefers-reduced-motion: reduce) { .note:hover .pic { transform: none; } }
+.title h2.house { margin-top: 26px; font-size: 18px; } .seg.wrap4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 10px 0; } .seg.wrap4 button + button { border-left: 1.5px solid var(--ink); } @media (max-width: 480px) { .seg.wrap4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

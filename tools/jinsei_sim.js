@@ -1,15 +1,15 @@
 'use strict';
 /* 어느 인생 — 자동으로 여러 번 살아 보며 규칙을 점검한다.
-   node tools/jinsei_sim.js [몇 번=1000] [bot]   bot: random | work | love | self
+   node tools/jinsei_sim.js [몇 번=1000] [bot] [집]   bot: random | work | love | self   집: any | plain | zaibatsu | politic
    멈추는 오류, 넘치는 칸, 채워지지 않은 글({..}, undefined)을 찾고 통계를 낸다. */
 const SIM = require('../jinsei/js/sim.js'), R = require('../jinsei/js/rules.js');
-const N = +process.argv[2] || 1000, only = process.argv[3];
+const N = +process.argv[2] || 1000, only = process.argv[3], HOUSE = process.argv[4];
 const PREF = {
   random: {}, work: { study: 6, juku: 3, over: 6, skill: 4, arbeit: 2 },
   love: { partner: 6, kid: 6, family: 4, friend: 4, love: 5, grand: 5, study: 2 }, self: { hobby: 7, move: 4, rest: 4, friend: 2, study: 2 }
 };
 function live(seed, bot) {
-  const S = SIM.newLife(seed); let q = seed * 7 + 1; const r = () => (q = (q * 16807) % 2147483647) / 2147483647;
+  const S = SIM.newLife(seed, HOUSE && HOUSE !== 'any' ? { origin: HOUSE } : {}); let q = seed * 7 + 1; const r = () => (q = (q * 16807) % 2147483647) / 2147483647;
   const texts = SIM.birthText(S).lines.slice(); let turns = 0, forks = 0, months = 0;
   while (!S.dead) {
     if (++turns > 1600) throw new Error('끝나지 않는 인생 ' + seed);

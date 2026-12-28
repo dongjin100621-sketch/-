@@ -68,6 +68,16 @@ const RULES = {
   },
   exam: { shingaku: 58, normal: 34, technical: 24, national: 66, private: 46, senmon: 22, spread: 7 }, // [가정]
 
+  /* 태생 [전부 가정]. p = 태어날 확률(%). bar = 집안이 바라는 성적(크면서 올라간다), strain = 못 미친 만큼 마음에 얹히는 무게, strainMax = 그 한도, heavy = 집안의 일을 할 때 마음에 얹히는 무게
+     juken = 명문 소학교에 붙을 확률, inner = 그 학교에서 그대로 올라가는 데 필요한 성적 [고등학교, 대학], alum = 동창 덕에 대기업에 뽑힐 때 더하는 점수
+     cold = 정략결혼 초기에 두 사람 사이가 먼 정도(10년에 걸쳐 옅어진다). match = 1년에 혼담이 오는 정도, cut = 몇 번 거절하면 집에서 밀려나는가, fall = 1년에 집안이 무너지거나 추문이 터질 확률 [평소, 불황], will = 물려주는 재산, cutWill = 밀려난 뒤에 남는 몫 */
+  origin: {
+    p: { plain: 92, zaibatsu: 4, politic: 4 }, bar: { zaibatsu: 58, politic: 55, eased: 40, elite: 44 }, strain: 0.5, strainMax: 11, heavy: 6,
+    juken: { zaibatsu: 0.88, politic: 0.8, plain: 0.3 }, inner: [38, 46], alum: 12,
+    match: 0.55, cut: 3, gift: 600, cold: 26, fall: { zaibatsu: [0.004, 0.02], politic: [0.01, 0.01] }, will: { zaibatsu: 9000, politic: 2800 }, house: { zaibatsu: 3.5, politic: 1.8 }, cutWill: 0.3,
+    run: { base: 0.15, cost: 250, term: 42, minAge: 30, wait: 48 }   // 선거: 첫 유리함, 드는 돈, 임기(달), 나갈 수 있는 나이, 다시 나가기까지(달)
+  },
+
   /* 6. 월급표: 학력과 나이별 소정내 급여, 천 엔 [통계: 2024년 임금구조기본통계조사 남녀계] */
   wage: {
     ages: [18, 22, 27, 32, 37, 42, 47, 52, 57, 62, 67],
@@ -87,6 +97,10 @@ const RULES = {
     care:    { name: '요양보호사',         mult: 0.95, months: 14,   slots: 6, risk: 0.008, swing: 0,    need: 8,  retire: 400, desc: '늘 사람이 모자란 일터. 노인들의 하루를 돕는다.' },
     creator: { name: '프리랜서 작가',      mult: 0.70, months: 12,   slots: 5, risk: 0.03,  swing: 0.45, need: 60, retire: 0, own: true, hobby: true, desc: '좋아하는 것으로 먹고살아 본다. 수입은 들쭉날쭉하다.' },
     shop:    { name: '작은 가게 주인',     mult: 1.05, months: 12,   slots: 7, risk: 0.04,  swing: 0.30, need: 0,  retire: 0, own: true, capital: 500, desc: '모은 돈 500만 엔이 든다. 문을 여는 날도 닫는 날도 내가 정한다.' },
+    /* 집안의 일: origin = 그 집에서 태어나야 고를 수 있다. payAt = [나이, 1년 수입] [가정]. 의원 수입은 세비와 기말수당을 더한 어림값 */
+    heir:    { name: '그룹 회사 후계자',   payAt: [[22, 520], [30, 900], [40, 1900], [50, 3200], [60, 4000]], slots: 7, risk: 0, swing: 0, need: 0, retire: 0, own: true, origin: 'zaibatsu', until: 45, desc: '사원에서 시작하지만 모두가 누구인지 안다. 마음이 무거운 일이다.' },
+    aide:    { name: '의원 비서',          mult: 1.12, months: 15.5, slots: 7, risk: 0.008, swing: 0, need: 0, retire: 700, origin: 'politic', until: 55, desc: '아버지의 사무실에서 배운다. 언젠가 선거에 나갈 사람의 자리다.' },
+    diet:    { name: '국회의원',           payAt: [[25, 2100], [75, 2300]], slots: 7, risk: 0, swing: 0, need: 0, retire: 0, own: true, vote: true, desc: '선거에서 이긴 동안만 하는 일.' },
     freeter: { name: '아르바이트',         mult: 0.80, months: 12,   slots: 4, risk: 0.03,  swing: 0.05, need: 0,  retire: 0, desc: '편의점, 이자카야, 창고. 시간은 남고 월급은 오르지 않는다.' }
   },
   hourly: 0.11,          // 아르바이트 시급, 만 엔 [가정: 전국 평균 최저임금 근처]
@@ -144,6 +158,7 @@ const RULES = {
      일을 그만두면 stay보다 가까운 사람만 친구로 남는다. help = 동료와의 가까움이 승진에 미치는 크기 */
   crew: {
     stay: 50, help: 0.12, gain: 1,
+    heir: [['비서실장', 180, 300, 0], ['같은 층 이사', 60, 180, 0], ['현장 출신 부장', 100, 220, 30]], aide: [['선임 비서', 120, 260, 0], ['지역 사무실 직원', -24, 120, 0]], diet: [['정책 비서', -120, 60, 0], ['같은 당 의원', -20, 180, 0]],
     big: [['상사', 120, 240, 0], ['입사 동기', -10, 10, 0], ['후배', -70, -30, 36]], small: [['사장', 180, 330, 0], ['선배', 24, 90, 0], ['후배', -70, -30, 36]], public: [['계장', 120, 220, 0], ['입사 동기', -10, 10, 0], ['후배', -70, -30, 36]],
     nurse: [['수간호사', 140, 240, 0], ['같은 병동 동료', -24, 36, 0], ['후배', -70, -30, 36]], tech: [['반장', 140, 260, 0], ['같은 조 동료', -24, 48, 0], ['후배', -70, -30, 36]], craft: [['주방장', 140, 260, 0], ['주방 동료', -24, 48, 0], ['수습생', -100, -40, 48]],
     care: [['선배', 60, 200, 0], ['같은 층 동료', -48, 60, 0]], creator: [['담당 편집자', -24, 96, 0]], shop: [['거래처 사람', 0, 150, 0], ['단골손님', 60, 240, 6]], freeter: [['점장', 24, 160, 0], ['같은 시간대 동료', -40, 40, 0]]
@@ -226,11 +241,15 @@ const RULES = {
     school: { primary: { talk: 1.5, culture: 2, focus: 1.5, trust: 1, power: 1, reflex: 1 }, middle: { culture: 1.8, focus: 1.8, talk: 1, power: 1 }, high: { culture: 1.8, focus: 1.8, talk: 1 }, univ: { culture: 4.5, talk: 1.5, network: 2 }, senmon: { focus: 2, trust: 1.5, care: 1 } },
     job: {
       big: { network: 2.6, trust: 1.4, talk: 1.2, money: 1.2 }, small: { trust: 2.4, talk: 1.6, network: 1.2, money: 1.2 }, public: { trust: 3, culture: 1.4, empathy: 0.8 }, nurse: { care: 3.6, empathy: 2.4, trust: 1.6 },
-      tech: { focus: 2.8, power: 1.6, trust: 1.2 }, craft: { create: 2.2, focus: 2, power: 1, care: 1 }, care: { care: 4, empathy: 2.8 }, creator: { create: 3.8, express: 3.6 }, shop: { money: 3.8, talk: 2.6, network: 1.6 }, freeter: { talk: 1.6, money: 1 }
+      tech: { focus: 2.8, power: 1.6, trust: 1.2 }, craft: { create: 2.2, focus: 2, power: 1, care: 1 }, care: { care: 4, empathy: 2.8 }, creator: { create: 3.8, express: 3.6 }, shop: { money: 3.8, talk: 2.6, network: 1.6 }, freeter: { talk: 1.6, money: 1 },
+      heir: { network: 3.4, money: 3, talk: 1.4 }, aide: { network: 3.4, trust: 1.8, talk: 1.6 }, diet: { network: 3, talk: 2.6, express: 2 }
     },
+    elite: { network: 2.4, culture: 1.2 }, tutor: { culture: 1.4, focus: 1 },   // 명문 학교에 다닐 때, 집안의 수업을 받을 때
     childcare: { care: 3, empathy: 1 }, nursing: { care: 3, empathy: 1.5 }, investing: { money: 1.5 }, alone: { money: 0.8, habit: 0.5, care: 0.5 },   // 아이를 키울 때, 부모를 돌볼 때, 투자할 때, 제 살림을 꾸릴 때
     /* 고르면 오른다: 한 번에 오르는 것. '갈림길.선택지' 또는 '계획.이름' */
     once: {
+      'juken.elite': { culture: 3, network: 3 }, 'juken.public': { empathy: 2 }, 'high.inner': { network: 3 }, 'path.inner': { network: 3 }, 'tell.tell': { express: 4, empathy: 2 }, 'tell.hold': { habit: 2 },
+      'match.meet': { network: 5 }, 'match.bring': { express: 3, trust: 3 }, 'match.no': { express: 2 }, 'run.yes': { talk: 3, network: 3 },
       'high.shingaku': { focus: 4 }, 'high.technical': { create: 2, focus: 2 }, 'path.work': { money: 3, trust: 2 }, 'path.ronin': { focus: 5 },
       'leaveTown.tokyo': { talk: 3, network: 2 }, 'leaveTown.osaka': { talk: 4 }, 'leaveTown.fukuoka': { talk: 3, culture: 2 }, 'leaveTown.stay': { trust: 2 },
       'wedding.party': { network: 3, express: 2 }, 'wedding.paper': { money: 2 }, 'leave.me': { care: 7, empathy: 3 }, 'leave.partner': { trust: 1 }, 'leave.nursery': { focus: 1 },
@@ -252,11 +271,12 @@ const RULES = {
       friend:  { w: { talk: 2, empathy: 1 }, ref: 35, power: 0.9 },
       invest:  { w: { money: 3, culture: 1 }, ref: 40, power: 0.02 },   // 1년 평균 수익률에 더한다
       health:  { w: { habit: 2, power: 2, reflex: 1 }, ref: 40, power: 8 },  // 몸 상태가 향하는 값에 더한다
+      vote:    { w: { talk: 2, network: 2, trust: 1 }, ref: 48, power: 1.6 },  // 선거
       raise:   { w: { care: 2, empathy: 1 }, ref: 40, power: 0.4 }      // 아이와 가까워지는 정도
     },
     jobNeed: {
       big: { talk: 2, culture: 1, network: 1 }, small: { talk: 1, trust: 2 }, public: { culture: 2, trust: 2, focus: 1 }, nurse: { care: 2, empathy: 2, power: 1 }, tech: { focus: 2, power: 1 },
-      craft: { create: 1, focus: 1, power: 1 }, care: { care: 2, empathy: 2 }, creator: { create: 2, express: 2 }, shop: { money: 2, talk: 1, network: 1 }, freeter: { talk: 1, power: 1 }
+      craft: { create: 1, focus: 1, power: 1 }, care: { care: 2, empathy: 2 }, creator: { create: 2, express: 2 }, shop: { money: 2, talk: 1, network: 1 }, freeter: { talk: 1, power: 1 }, heir: { money: 2, network: 2, trust: 1 }, aide: { network: 2, trust: 2, talk: 1 }, diet: { talk: 2, network: 2 }
     }
   },
 

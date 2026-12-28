@@ -29,6 +29,7 @@ function title() {
   return `<main class="wrap narrow title">${pic('봄날의 일본 주택가. 전봇대 줄 아래 유모차 하나와 지팡이 짚은 사람 하나', 'wide')}
     <h1>어느 인생</h1><p>일본의 어딘가에서 태어나 죽을 때까지 산다. 할 수 있는 일은 하나, 하루의 시간을 나누는 것.</p>
     <div class="btns">${now && now.S && !now.S.dead ? `<button class="go" data-a="resume">${esc(now.S.name)}의 인생 이어 살기, ${ageText(now.S)}</button><button class="quiet" data-a="new">새로 태어나기</button>` : '<button class="go" data-a="new">태어나기</button>'}</div>
+    <h2 class="house" id="hs">태어날 집</h2><div class="seg wrap4" role="group" aria-labelledby="hs">${Object.entries(HOUSE).map(([id, n]) => `<button data-a="wish" data-id="${id}" aria-pressed="${id === wish}">${n}</button>`).join('')}</div><p class="soft">맡기면 스물다섯 번에 두 번쯤 이름난 집에서 태어난다.</p>
     ${past.length ? `<section><h2>지난 인생들</h2>${past.map((p, i) => `<button class="row plan" data-a="past" data-i="${i}"><span><b>${esc(p.name)}</b><small>${p.from}년~${p.to}년, ${p.age}세</small></span><span class="mark">돌아보기</span></button>`).join('')}</section>` : ''}</main>`;
 }
 function birth() {
@@ -36,7 +37,7 @@ function birth() {
   return `<main class="wrap narrow">${pic(b.img, 'wide')}<div class="prose">${b.lines.map(l => `<p>${esc(l)}</p>`).join('')}</div>
     <h2>아이의 이름</h2><label class="f"><span>성은 ${esc(S.sur)}</span><input id="nm" maxlength="8" value="${esc(S.name)}" autocomplete="off"></label>
     <div class="seg" role="group" aria-label="성별"><button data-a="sex" data-g="f" aria-pressed="${S.gender === 'f'}">여자아이</button><button data-a="sex" data-g="m" aria-pressed="${S.gender === 'm'}">남자아이</button></div>
-    <p style="margin-top:18px;color:var(--soft)">태어날 집과 고장은 고를 수 없다.</p>
+    <p style="margin-top:18px;color:var(--soft)">형제와 고장은 고를 수 없다.</p>
     <div class="bar"><div><button class="quiet" data-a="title">나가기</button><button class="go" data-a="begin">이 아이로 산다</button></div></div></main>`;
 }
 
@@ -49,11 +50,11 @@ function fit() { // 지난번 배분을 이번 칸에 맞춘다
   if (S.flags.wantBaby && SIM.plans(S).some(p => p.id === 'baby')) P.push('baby');
 }
 const SCHOOL = { primary: '소학생', middle: '중학생', high: '고등학생', univ: '대학생', senmon: '전문학교 학생' };
-const doing = () => { const j = S.job && RULES.jobs[S.job.id]; return j ? j.name + (S.job.part ? ', 반나절' : '') + (SIM.onLeave(S) ? ', 휴직 중' : '') : S.school ? SCHOOL[S.school.t] : S.ronin ? '재수생' : S.age < 84 ? '크는 일' : '없음'; };
+const doing = () => { const j = S.job && RULES.jobs[S.job.id]; return j ? j.name + (S.job.part ? ', 반나절' : '') + (SIM.onLeave(S) ? ', 휴직 중' : '') : S.school ? (S.elite === 1 && S.school.t !== 'univ' ? '명문 사립 ' : '') + SCHOOL[S.school.t] : S.ronin ? '재수생' : S.age < 84 ? '크는 일' : '없음'; };
 const dl = L => `<dl class="state">${L.filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 const yen = v => { const n = Math.round(v * 100) * 100; return n >= 10000 ? (n / 10000).toLocaleString('en-US', { maximumFractionDigits: 1 }) + '만 엔' : n.toLocaleString('en-US') + '엔'; };
 function side() {
-  return `<h3>지금</h3>${dl([['몸', SIM.bodyWord(S)], ['마음', SIM.mindWord(S)], ['하는 일', doing()], S.age >= 72 && ['가진 돈', SIM.won(S.money)]])}
+  return `<h3>지금</h3>${dl([['몸', SIM.bodyWord(S)], ['마음', SIM.mindWord(S)], ['하는 일', doing()], SIM.hope(S) && [S.origin ? '집안의 기대' : '학교의 기대', SIM.hope(S)], S.age >= 72 && ['가진 돈', SIM.won(S.money)]])}
     <button class="quiet all" data-a="status">상태창</button><button class="quiet all" data-a="people">인물</button><button class="quiet all" data-a="assets">재산</button><section class="desk">${desk()}</section>`;
 }
 
@@ -63,7 +64,8 @@ const WIN = {
   assets: { name: '재산', tabs: { sum: '한눈에', trade: '금융', rooms: '부동산' } },
   people: { name: '인물', tabs: { all: '전체', family: '가족', love: '연인', friend: '친구', work: '동료', gone: '옛 인연' } }
 };
-let win = 'status', tab = 'me';
+let win = 'status', tab = 'me', wish = 'any';
+const HOUSE = { any: '하늘에 맡긴다', zaibatsu: '재벌가', politic: '정치인 집안', plain: '보통 집' };
 const gauge = (name, x, word) => `<div class="gauge"><span>${name}</span><i aria-hidden="true">${[1, 2, 3, 4, 5].map(n => `<u class="${n <= SIM.level(x) ? 'on' : ''}"></u>`).join('')}</i><b>${word}</b></div>`;
 const PANEL = {
   me() {
@@ -71,7 +73,7 @@ const PANEL = {
     const day = sl.fixed.map(f => [f.name, f.n]).concat(Object.keys(use).filter(id => av[id]).map(id => [av[id], use[id]]));
     return `<div class="who">${pic(`${S.name}의 얼굴. ${ageText(S)}`, 'face big')}<div><h3>${esc(S.sur)} ${esc(S.name)}</h3><p>${ageText(S)}, ${SIM.stageOf(S).name}<br>${calendar(S)}</p></div></div>
       ${gauge('몸', S.health, SIM.bodyWord(S))}${gauge('마음', S.mind, SIM.mindWord(S))}
-      ${dl([['하는 일', doing()], S.edu && ['학력', { uni: '대학 졸업', sen: '전문학교 졸업', hs: '고등학교 졸업' }[S.edu]], S.license === 'nurse' && ['자격', '간호사'], S.hobbyId && ['좋아하는 것', TEXT.hobbies[S.hobbyId][0]],
+      ${dl([S.origin && ['태어난 집', { zaibatsu: '재벌가', politic: '정치인 집안' }[S.origin] + (S.flags.fell ? ', 지금은 무너졌다' : S.flags.cut ? ', 지금은 연락이 없다' : '')], ['하는 일', doing()], SIM.hope(S) && [S.origin ? '집안의 기대' : '학교의 기대', SIM.hope(S)], S.elite && !(S.school && S.school.t !== 'univ') && ['동창', '명문 사립 소학교부터'], S.edu && ['학력', { uni: '대학 졸업', sen: '전문학교 졸업', hs: '고등학교 졸업' }[S.edu]], S.license === 'nurse' && ['자격', '간호사'], S.hobbyId && ['좋아하는 것', TEXT.hobbies[S.hobbyId][0]],
         S.school && S.club && S.club !== 'none' && /middle|high/.test(S.school.t) && ['부 활동', TEXT.clubs[S.club][0]], ['사는 곳', `${RULES.regions[S.region].name}, ${SIM.houseName(S)}`], S.pet && ['함께 사는 동물', '고양이']])}
       <h3>요즘의 하루</h3>${day.length ? dl(day.map(([k, n]) => [esc(k), n + '칸'])) : '<p>아직 정한 것이 없다.</p>'}`;
   },
@@ -151,7 +153,7 @@ const past = x => x.role === 'ex' || (!x.alive && (!x.lost || x.role === 'friend
 function node(x, brief) {
   const off = past(x), st = off ? (x.role === 'ex' ? SIM.roleName(S, x) : x.lost ? '연락이 끊긴 친구' : SIM.roleName(S, x)) : SIM.roleName(S, x);
   const more = off ? (x.role === 'ex' ? '헤어졌다' : x.lost ? '' : `${Math.floor((x.died - x.b) / 12)}살에 떠났다`) : `${SIM.ageOf(S, x)}살, ${SIM.bondWord(x)}`;
-  return `<li class="node${off ? ' off' : ''}" data-w="${off ? 1 : SIM.level(x.c)}" data-k="${off ? 'off' : x.role === 'crush' ? 'some' : ''}">${pic(x.name, 'face')}<div><b>${esc(x.name)}</b><small>${st}</small>${more && brief !== true ? `<small>${more}</small>` : ''}${x.care && x.alive ? `<small>${{ home: '집에서 돌보는 중', facility: '요양 시설에 있다' }[x.care] || ''}</small>` : ''}</div></li>`;
+  return `<li class="node${off ? ' off' : ''}" data-w="${off ? 1 : SIM.level(x.c)}" data-k="${off ? 'off' : x.role === 'crush' ? 'some' : ''}">${pic(x.name, 'face')}<div><b>${esc(x.name)}</b><small>${st}</small>${more && brief !== true ? `<small>${more}</small>` : ''}${x.elite && x.role === 'friend' && x.alive ? '<small>명문 학교 동창</small>' : ''}${x.arranged && x.alive && x.role === 'partner' ? '<small>집안이 정한 결혼</small>' : ''}${x.care && x.alive ? `<small>${{ home: '집에서 돌보는 중', facility: '요양 시설에 있다' }[x.care] || ''}</small>` : ''}</div></li>`;
 }
 function cluster(L, name) { return `<div class="cluster">${name ? `<h4>${name}</h4>` : ''}<ul>${L.map(x => node(x, !!name)).join('')}</ul></div>`; }
 function mapHtml(id) {
@@ -276,7 +278,8 @@ function closeSheet() { sheet.hidden = true; const re = dirty && view === 'plan'
 const ACT = {
   resume() { const n = load(KEY); S = n.S; A = n.A || {}; P = n.P || []; last = n.last; go(n.view === 'title' ? 'plan' : n.view); },
   new() { const n = load(KEY); if (n && n.S && !n.S.dead && view === 'title' && draft !== 'sure') { draft = 'sure'; return openSheet('새로 태어나기', `<p>${esc(n.S.name)}의 인생은 여기서 사라진다. 새로 태어날까?</p><div class="opts"><button class="go" data-a="new">새로 태어난다</button></div>`); }
-    draft = null; closeSheet(); S = SIM.newLife((Date.now() ^ Math.floor(Math.random() * 1e9)) | 0); view = 'birth'; draw(); window.scrollTo(0, 0); },
+    draft = null; closeSheet(); S = SIM.newLife((Date.now() ^ Math.floor(Math.random() * 1e9)) | 0, wish === 'any' ? {} : { origin: wish }); view = 'birth'; draw(); window.scrollTo(0, 0); },
+  wish(b) { wish = b.dataset.id; draw(); document.querySelector(`[data-a="wish"][data-id="${wish}"]`).focus(); },
   sex(b) { S.name = $('#nm').value.trim() || S.name; const was = S.gender; S.gender = b.dataset.g; if (was !== S.gender && TEXT[was].includes(S.name)) { const l = TEXT[S.gender]; S.name = l[Math.floor(Math.random() * l.length)]; } draw(); },
   begin() { S.name = $('#nm').value.replace(/[{}|<>]/g, '').trim() || S.name; const b = SIM.birthText(S); S.chron.push({ a: 0, img: b.img, t: b.lines[0] }); fit(); go('plan'); },
   title() { if (view !== 'birth' && S && !S.dead) store(); S = view === 'birth' ? null : S; view = 'title'; draft = null; closeSheet(); draw(); window.scrollTo(0, 0); },
