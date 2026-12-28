@@ -20,11 +20,11 @@ function live(seed, bot) {
     }
     const sl = SIM.slots(S), acts = SIM.acts(S), al = {}, pl = []; let free = sl.free;
     for (const p of SIM.plans(S)) {
-      const want = { confess: 0.25, propose: 0.5, baby: 0.8, house: 0.04, job: S.job ? 0.01 : 0.8, trip: 0.1, invest: S.investing ? 0.005 : 0.03, divorce: 0.001, ending: 0.1, silver: 0.05, sellhouse: 0.001, move: 0.003 }[p.id];
+      const want = { confess: 0.25, propose: 0.5, baby: 0.8, house: 0.04, job: S.job ? 0.01 : 0.8, trip: 0.1, invest: S.investing ? 0.005 : 0.03, divorce: 0.001, ending: 0.1, silver: 0.05, sellhouse: 0.001, move: 0.003 }[p.id.split(':')[0]];
       if (p.slots <= free && r() < want) { pl.push(p.id); free -= p.slots; }
     }
     for (let i = 0; free > 0 && i < 60; i++) {
-      const w = acts.map(a => (PREF[bot][a.id] || 1)), t = w.reduce((a, b) => a + b, 0); let x = r() * t, k = 0; while ((x -= w[k]) > 0 && k < w.length - 1) k++;
+      const w = acts.map(a => (PREF[bot][a.id.split(':')[0]] || 1)), t = w.reduce((a, b) => a + b, 0); let x = r() * t, k = 0; while ((x -= w[k]) > 0 && k < w.length - 1) k++;
       const a = acts[k]; if ((al[a.id] || 0) < a.max) { al[a.id] = (al[a.id] || 0) + 1; free--; }
     }
     texts.push(SIM.scene(S), ...acts.flatMap(a => [a.name, a.desc]));

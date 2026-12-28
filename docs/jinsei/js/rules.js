@@ -128,9 +128,11 @@ const RULES = {
   },
 
   /* 10. 사랑과 아이 [가정]. 임신 확률은 1년 기준, 여성 쪽 나이로 본다 */
+  // max = 동시에 썸을 탈 수 있는 사람 수, crowd = 이미 있는 썸 한 명마다 새 썸이 생길 확률에 곱하는 값.
+  // 썸이 둘 이상일 때 고백받으면 고를 수 있다. 미루면 wait만큼 멀어진다.
   // meet·crushTeen = 1년에 썸이 생기는 정도. 썸은 고백(confessMid에서 반반)하거나 고백받아야(asked) 연인이 되고,
   // 가까움이 fadeBelow 아래면 흐지부지된다(1년에 fadeP). 거절당해도 toFriend만큼은 친구로 남는다
-  some: { start: 36, confessMid: 40, asked: 1.2, askedMid: 44, fadeBelow: 23, fadeP: 1.5, toFriend: 0.4 },
+  some: { max: 3, crowd: 2, wait: 7, start: 36, confessMid: 40, asked: 1.2, askedMid: 44, fadeBelow: 23, fadeP: 1.5, toFriend: 0.4 },
   love: { meet: 1.2, crushTeen: 0.8, breakBelow: 27, divorceBelow: 20, breakP: 0.5, divorceP: 0.18, proposeMid: 48 },
   conceive: [[20, 0.60], [30, 0.55], [35, 0.38], [40, 0.14], [45, 0]],
 
@@ -239,9 +241,12 @@ const RULES = {
   /* 14. 타고난 재능 [전부 가정]. 태어날 때 무작위로 정해지고 평생 바뀌지 않는다.
          count = 몇 개를 타고나는가(개수: 비중), w = 나올 비중(없으면 3).
          grow = 그 능력치가 오르는 속도의 배수. all은 모든 능력치, [나이, 전, 후]면 그 나이 전과 후의 배수.
+         grade = 재능의 등급. [이름, 나올 비중, 세기]. 아래 list의 값이 C등급이고, 배수에서 1을 넘는 만큼과 odds에 세기를 곱한다.
+                 예) grow 1.6인 재능이 S등급이면 1 + 0.6 × 3.5 = 3.1배. 1보다 작은 배수(대기만성의 젊은 때)는 등급과 상관없이 그대로다.
          odds = 13번 use의 확률 보정에 더하는 값. 1이면 능력치가 50 높은 것과 같다. all은 모든 확률 */
   gifts: {
     count: { 1: 5, 2: 4, 3: 1 },
+    grade: [['C', 45, 1], ['B', 30, 1.6], ['A', 18, 2.4], ['S', 7, 3.5]],
     list: {
       strong:   { name: '튼튼한 몸',        desc: '체력이 빨리 붙고, 잘 앓지 않는다', grow: { power: 1.6 }, odds: { health: 0.3 } },
       nimble:   { name: '날랜 몸놀림',      desc: '운동 신경이 빨리 는다', grow: { reflex: 1.8, power: 1.2 } },
