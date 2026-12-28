@@ -148,7 +148,7 @@ function dayBar() {
   for (const id in A) seg(av[id].name, A[id], 'use');
   for (let i = sl.free - used() + Math.max(0, sl.cap - sl.free - sl.fixed.reduce((n, f) => n + f.n, 0)); i > 0; i--) seg('', 1, '');
   const left = sl.free - used();
-  return `<div class="head"><span>이번 달의 하루</span><span class="left" aria-live="polite">${left ? `${left}칸 남음` : '가득 찼다'}</span></div><div class="cells" style="--cap:${sl.cap}">${cells.join('')}</div>`;
+  return `<div class="head"><span>${SIM.stageOf(S).glide ? '이 무렵의 하루' : '이번 달의 하루'}</span><span class="left" aria-live="polite">${left ? `${left}칸 남음` : '가득 찼다'}</span></div><div class="cells" style="--cap:${sl.cap}">${cells.join('')}</div>`;
 }
 function rows() {
   const free = SIM.slots(S).free - used(), acts = SIM.acts(S), pl = SIM.plans(S);
@@ -159,7 +159,7 @@ function rows() {
 }
 function plan() {
   return `<div class="wrap">${top(menu)}<div class="two"><main>${pic(SIM.scene(S), 'wide low')}<div class="day" id="day">${dayBar()}</div><div id="rows">${rows()}</div></main><aside>${side()}</aside></div>
-    <div class="bar"><div><span class="msg" id="msg">${msg()}</span><button class="quiet" data-a="live">한 달 살기</button><button class="go" data-a="run">일이 생길 때까지</button></div></div></div>`;
+    <div class="bar"><div><span class="msg" id="msg">${msg()}</span>${SIM.stageOf(S).glide ? '<button class="go" data-a="run">자란다</button>' : '<button class="quiet" data-a="live">한 달 살기</button><button class="go" data-a="run">일이 생길 때까지</button>'}</div></div></div>`;
 }
 let quiet = '';
 const msg = () => { if (quiet) return quiet; const n = SIM.slots(S).free - used(); return n > 0 ? `${n}칸을 비워 둔 채로도 살 수 있다.` : '무엇이 달라질지는 살아 본 뒤에 안다.'; };
@@ -201,9 +201,9 @@ function remember(M, name, from) {
 
 /* ── 움직임 ── */
 function live(max) { // 조용히 지나간 달은 화면을 바꾸지 않고 달력만 넘긴다
-  last = SIM.run(S, A, P, max);
+  const glide = SIM.stageOf(S).glide; last = SIM.run(S, A, P, max);
   const n = last.to - last.from;
-  if (last.dead || last.blocks.length || last.feel.length) return go('report');
+  if (glide || last.dead || last.blocks.length || last.feel.length) return go('report');
   if (SIM.fork(S)) return go('fork');
   const by = document.activeElement && document.activeElement.dataset.a, y = window.scrollY; fit();
   quiet = `${n > 1 ? span(n) + '이' : '한 달이'} 조용히 지났다.` + (last.changed ? ' 쓸 수 있는 시간이 달라졌다.' : '');

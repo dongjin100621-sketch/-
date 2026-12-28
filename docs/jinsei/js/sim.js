@@ -78,6 +78,8 @@ function fill(S, s, ctx) {
       case 'gr': p = one('gran'); break;
       case 'sib': p = one('sib'); break;
       case 'fr': p = one('friend'); break;
+      case 'cr': p = byC(crushes(S))[0]; break;
+      case 'bo': p = byC(living(S, 'colleague'))[0]; break;
       case 'p': p = partnerOf(S); break;
       case 'c': p = kidsHome(S).sort((a, b) => b.b - a.b)[0] || one('child'); break;
       case 'gc': p = one('grandchild'); break;
@@ -832,6 +834,8 @@ function grief(S, q, B) {
 
 /* 우연한 일 */
 const COND = {
+  away: S => S.indep && !atParents(S), solo: S => COND.alone(S) && !atParents(S), single: S => COND.alone(S) && !partnerOf(S) && !atParents(S),
+  club: S => S.club && S.club !== 'none' && S.school && /middle|high/.test(S.school.t), crush: S => crushOf(S), partner: S => partnerOf(S), lover: S => partnerOf(S) && !partnerOf(S).wed, wed: S => partnerOf(S) && partnerOf(S).wed, home: S => S.home, infantkid: S => kidsHome(S).some(k => ageOf(S, k) < 2),
   parents: S => living(S, 'mother').length && living(S, 'father').length, univ: S => S.school && S.school.t === 'univ', job: S => S.job && !S.job.part, big: S => S.job && (S.job.id === 'big' || S.job.id === 'public'),
   alone: S => S.indep && !(partnerOf(S) && partnerOf(S).wed) && !kidsHome(S).length, oldpet: S => S.pet && S.age - S.pet > 14 * 12, yaku: S => (S.gender === 'm' ? 42 : 33) === Math.floor(age(S)) || (S.gender === 'm' ? 42 : 33) === Math.floor(age(S)) - 1,
   smallkid: S => kidsHome(S).some(k => ageOf(S, k) >= 1 && ageOf(S, k) < 8), pupil: S => kidsHome(S).some(k => ageOf(S, k) >= 6 && ageOf(S, k) < 15), teenkid: S => kidsHome(S).some(k => ageOf(S, k) >= 13 && ageOf(S, k) < 19)
@@ -851,9 +855,10 @@ function happen(S, e, B) {
   if (f.pet) S.pet = S.age; if (f.petgone) S.pet = null;
   const up = (list, v) => list.forEach(p => { p.c = clamp(p.c + v, 0, 100); });
   if (e.bondFriend) up(living(S, 'friend').slice(0, 2), e.bondFriend); if (e.bondParent) up(living(S, 'mother', 'father'), e.bondParent);
+  if (e.bondLove) up(partnerOf(S) ? [partnerOf(S)] : byC(crushes(S)).slice(0, 1), e.bondLove); if (e.bondCrew) up(byC(living(S, 'colleague')).slice(0, 1), e.bondCrew);
   if (e.bondKid) up(kidsHome(S), e.bondKid); if (e.bondHome) up(S.people.filter(p => p.alive && homeOf(p)), e.bondHome);
   if (e.bondAll) up(S.people.filter(p => p.alive), e.bondAll); if (e.bondClose) up(byC(S.people.filter(p => p.alive)).slice(0, 3), e.bondClose);
-  B.push([img, t, 1]);
+  B.push([img, t, e.s ? 0 : 1]);
 }
 
 /* 나이가 되면 오는 일 */
@@ -892,6 +897,13 @@ function notes(S, B) {
    계획은 첫 달에만 하고, 아이를 바라는 것만 이어진다. */
 function run(S, alloc, planIds, max) {
   const sign = () => JSON.stringify([slots(S), acts(S).map(a => a.id)]), was = sign(), from = S.age; let r, ids = planIds || [], k = 0;
+  // 유아기는 멈추지 않고 넘기며 그동안의 일을 모은다
+  const st = stageOf(S);
+  if (st.glide && max > 1) {
+    const blocks = [], feel = [];
+    do { r = play(S, alloc, ids); blocks.push(...r.blocks); feel.splice(0, 9, ...(r.feel.length ? r.feel : feel)); k++; } while (k < st.glide && !r.dead && !S.queue.length && stageOf(S) === st && sign() === was);
+    return Object.assign(r, { from, blocks, feel, changed: false });
+  }
   do { r = play(S, alloc, ids); ids = ids.filter(id => id === 'baby' && plans(S).some(p => p.id === id)); k++; }
   while (k < max && !r.dead && !r.blocks.length && !r.feel.length && !S.queue.length && sign() === was);
   return Object.assign(r, { from, changed: !r.dead && sign() !== was });

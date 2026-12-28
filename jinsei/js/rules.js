@@ -6,14 +6,15 @@
 const RULES = {
   /* 1. 인생 단계. 한 턴은 어느 나이에나 한 달. cap = 하루의 칸 수,
         scene·event = 1년에 평상시 장면과 우연한 일이 몇 번쯤 나오는가. [가정]
+        glide = 일이 생겨도 멈추지 않고 이만큼(달)을 한 번에 넘기고, 그동안의 일을 모아서 보여 준다.
         소학생, 십대, 청년은 생일이 아니라 그 나이가 된 뒤의 4월(입학·졸업)에 바뀐다. */
   stages: [
-    { id: 'baby',   name: '젖먹이',       from: 0,  months: 1, cap: 3,  scene: 0.7, event: 0.35 },
-    { id: 'infant', name: '유아',         from: 3,  months: 1, cap: 4,  scene: 0.7, event: 0.35 },
+    { id: 'baby',   name: '젖먹이',       from: 0,  months: 1, cap: 3,  glide: 36, scene: 0.7, event: 0.35 },
+    { id: 'infant', name: '유아',         from: 3,  months: 1, cap: 4,  glide: 24, scene: 0.7, event: 0.35 },
     { id: 'child',  name: '소학생',       from: 6,  months: 1, cap: 10, scene: 2,   event: 0.9, april: true },
-    { id: 'teen',   name: '십대',         from: 12, months: 1, cap: 12, scene: 3,   event: 1.2, april: true },
-    { id: 'youth',  name: '청년',         from: 18, months: 1, cap: 12, scene: 3,   event: 1.2, april: true },
-    { id: 'adult',  name: '장년',         from: 30, months: 1, cap: 12, scene: 2,   event: 0.9 },
+    { id: 'teen',   name: '십대',         from: 12, months: 1, cap: 12, scene: 3.4, event: 4, april: true },
+    { id: 'youth',  name: '청년',         from: 18, months: 1, cap: 12, scene: 3.2, event: 3.2, april: true },
+    { id: 'adult',  name: '장년',         from: 30, months: 1, cap: 12, scene: 2.2, event: 2.6 },
     { id: 'middle', name: '중년',         from: 45, months: 1, cap: 12, scene: 1,   event: 0.7 },
     { id: 'old',    name: '노년',         from: 65, months: 1, cap: 12, scene: 1,   event: 0.7 },
     { id: 'late',   name: '만년',         from: 80, months: 1, cap: 10, scene: 1,   event: 0.7 }

@@ -1,6 +1,6 @@
 'use strict';
 /* 오프라인에서도 열리도록 앱 파일을 보관한다. tools/build_pwa.py jinsei 가 VERSION과 목록을 갱신한다. */
-const VERSION = 'jinsei-daac7b61';
+const VERSION = 'jinsei-d8767eb6';
 const SHELL = ["./", "index.html", "manifest.webmanifest", "css/style.css", "js/rules.js", "js/sim.js", "js/text.js", "js/ui.js", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png"];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

@@ -18,7 +18,7 @@ function live(seed, bot) {
       texts.push(f.title, f.text, f.img, ...f.options.flatMap(x => [x.label, x.desc]));
       const res = SIM.choose(S, (o[Math.floor(r() * o.length)]).id); if (res.text) texts.push(res.text, res.img); if (++forks > 200) throw new Error('갈림길이 끝없이 돈다 ' + f.id);
     }
-    const sl = SIM.slots(S), acts = SIM.acts(S), al = {}, pl = []; let free = sl.free;
+    const most = SIM.stageOf(S).glide || R.runMax, sl = SIM.slots(S), acts = SIM.acts(S), al = {}, pl = []; let free = sl.free;
     for (const p of SIM.plans(S)) {
       const want = { confess: 0.25, propose: 0.5, baby: 0.8, house: 0.04, job: S.job ? 0.01 : 0.8, trip: 0.1, invest: S.investing ? 0.005 : 0.03, divorce: 0.001, ending: 0.1, silver: 0.05, sellhouse: 0.001, move: 0.003 }[p.id.split(':')[0]];
       if (p.slots <= free && r() < want) { pl.push(p.id); free -= p.slots; }
@@ -28,7 +28,7 @@ function live(seed, bot) {
       const a = acts[k]; if ((al[a.id] || 0) < a.max) { al[a.id] = (al[a.id] || 0) + 1; free--; }
     }
     texts.push(SIM.scene(S), ...acts.flatMap(a => [a.name, a.desc]));
-    const rep = SIM.run(S, al, pl, R.runMax); if (rep.to <= rep.from || rep.to - rep.from > R.runMax) throw new Error('달 계산이 틀렸다 ' + seed); months += rep.to - rep.from; rep.blocks.forEach(b => texts.push(b.text, b.img || ''));
+    const rep = SIM.run(S, al, pl, R.runMax); if (rep.to <= rep.from || rep.to - rep.from > most) throw new Error('달 계산이 틀렸다 ' + seed); months += rep.to - rep.from; rep.blocks.forEach(b => texts.push(b.text, b.img || ''));
     for (const k of ['health', 'mind', 'money', 'invest', 'study', 'perf', 'wageSum']) if (!Number.isFinite(S[k])) throw new Error(k + ' 값이 깨졌다 ' + seed);
     if (S.invest < -0.01) throw new Error('투자금이 음수 ' + seed);
     JSON.parse(JSON.stringify(S));
