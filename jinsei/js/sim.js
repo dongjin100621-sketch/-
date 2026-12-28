@@ -213,16 +213,23 @@ function plans(S) {
 /* ── 능력치 ── 규칙은 rules.js의 ability */
 const AB = R.ability, OWN = Object.keys(AB.sub).filter(id => !AB.sub[id].from);
 function ready(S) { // 능력치가 없던 때의 저장 파일이면 나이에 어울리는 값에서 시작한다
+  if (!S.gifts) { // 타고난 재능
+    const W = Object.entries(R.gifts.count).map(([id, w]) => ({ id, w })), L = Object.entries(R.gifts.list).map(([id, g]) => ({ id, w: g.w || 3 }));
+    S.gifts = []; for (let k = +weighted(S, W).id; k > 0; k--) { const g = weighted(S, L); S.gifts.push(g.id); L.splice(L.indexOf(g), 1); }
+  }
   if (S.ab) return S;
-  S.ab = {}; S.apt = {}; S.gr = {};
-  for (const b in AB.big) S.apt[b] = clamp(1 + gauss(S) * 0.15, 0.7, 1.35); // 타고난 소질
+  S.ab = {}; S.gr = {};
   for (const id of OWN) S.ab[id] = Math.min(45, age(S) * 1.6);
   regrade(S); S.grAt = {}; return S;
 }
-const bigOf = id => Object.keys(AB.big).find(b => AB.big[b].subs.includes(id));
+const giftsOf = S => (S.gifts || []).map(id => R.gifts.list[id]).filter(Boolean);
+function gain(S, id) { // 재능이 붙이는 성장 배수
+  let k = 1; for (const { grow } of giftsOf(S)) if (grow) { k *= grow[id] || 1; const a = grow.all; if (a) k *= Array.isArray(a) ? (age(S) < a[0] ? a[1] : a[2]) : a; } return k;
+}
+const giftOdds = (S, key) => giftsOf(S).reduce((k, g) => k + (g.odds ? (g.odds[key] || 0) + (g.odds.all || 0) : 0), 0);
 const abil = (S, id) => AB.sub[id].from ? S[AB.sub[id].from] : S.ab[id];
 const bigAbil = (S, b) => AB.big[b].subs.reduce((k, id) => k + abil(S, id), 0) / AB.big[b].subs.length;
-function raise(S, id, x) { if (AB.sub[id].from) return; const v = S.ab[id]; S.ab[id] = clamp(v + (x > 0 ? x * (1 - v / 100) * S.apt[bigOf(id)] : x), 0, 100); }
+function raise(S, id, x) { if (AB.sub[id].from) return; const v = S.ab[id]; S.ab[id] = clamp(v + (x > 0 ? x * (1 - v / 100) * gain(S, id) : x), 0, 100); }
 const bump = (S, key) => { const g = AB.once[key]; if (g) for (const id in g) raise(S, id, g[id]); };
 function growAbility(S, n, dt) {
   const add = (g, k) => { if (g) for (const id in g) raise(S, id, g[id] * k * dt); };
@@ -243,7 +250,7 @@ function regrade(S) { // 등급은 저장해 두고, 바뀐 때와 방향을 적
   for (const id in AB.sub) one(id, abil(S, id)); for (const b in AB.big) one('big_' + b, bigAbil(S, b));
 }
 // 보통 사람보다 얼마나 나은가 × 그 일에서의 크기
-function edge(S, key, need) { const u = AB.use[key], w = need || u.w; let k = 0, t = 0; for (const id in w) { k += w[id] * abil(S, id); t += w[id]; } return clamp((k / t - u.ref) / 50, -1, 1.2) * u.power; }
+function edge(S, key, need) { const u = AB.use[key], w = need || u.w; let k = 0, t = 0; for (const id in w) { k += w[id] * abil(S, id); t += w[id]; } return (clamp((k / t - u.ref) / 50, -1, 1.2) + giftOdds(S, key)) * u.power; }
 const jobEdge = (S, key, id) => edge(S, key, AB.jobNeed[id]);
 /* 상태창용. 숫자는 내보내지 않는다 */
 function abilities(S) {
@@ -601,11 +608,11 @@ function drift(S, n, sl, dt) {
     + 5 * q('partner') + 5 * q('kid') + 6 * q('grand') + 3 * q('family') + m.over * q('over') + m.work * Math.max(0, work - 4) - Math.max(0, load - 9) * 3 + m.study * (q('study') + q('juku'))
     + (S.indep && S.money < 0 ? m.debt : 0) + (alone ? m.lonely : 0) + (S.pet ? 4 : 0) + (S.health - 60) * 0.12;
   S.mind = pull(S.mind, clamp(mT, 3, 98), m.pull);
-  if (S.school || S.ronin) { const s = R.study; S.study = pull(S.study, clamp(s.base + S.talent * s.talent + s.study * q('study') * 0.75 + s.juku * q('juku') * 0.8 + (S.school && S.school.id === 'shingaku' ? 5 : 0) + (S.mind - 50) * 0.06, 5, 98), s.pull); }
+  if (S.school || S.ronin) { const s = R.study; S.study = pull(S.study, clamp(s.base + S.talent * s.talent + (s.study * q('study') * 0.75 + s.juku * q('juku') * 0.8) * gain(S, 'study') + (S.school && S.school.id === 'shingaku' ? 5 : 0) + (S.mind - 50) * 0.06, 5, 98), s.pull); }
   else if (a < 6) S.study += 2.2 * q('book') * dt;
   // 일솜씨: 따로 배우거나 일하면서 는다. 높을수록 덜 는다
   const K = R.skillUp, up = K.learn * q('skill') * (a < 50 ? 1 : 0.6) + K.arbeit * q('arbeit') + K.over * q('over') + (S.job && !onLeave(S) ? K.job : 0) + (S.school && S.school.t === 'senmon' ? K.senmon : 0);
-  S.skill = clamp(S.skill + up * dt * (1 - S.skill / 100), 0, 100);
+  S.skill = clamp(S.skill + up * gain(S, 'skill') * dt * (1 - S.skill / 100), 0, 100);
 }
 // 고향에서 혼자 벌며 사는 동안은 본가 방에서 지낸다
 const atParents = S => S.indep && !S.home && S.region === S.homeRegion && !(partnerOf(S) && partnerOf(S).wed) && !kidsHome(S).length && living(S, 'mother', 'father').length > 0;
@@ -872,7 +879,7 @@ function scene(S) {
   if (p && p.wed) return `${home}. ${S.name}${(S.name.charCodeAt(S.name.length - 1) - 0xAC00) % 28 ? '과' : '와'} ${p.name}`; return `${r}, ${home}. 창가의 ${S.name}`;
 }
 
-const API = { newLife, birthText, stageOf, turnMonths, slots, acts, plans, play, run, fork, choose, memorial, age, ageOf, won, josa, roleName, label, bodyWord, mindWord, bondWord, scene, houseName, onLeave, partnerOf, living, byC, level, abilities, abil, bigAbil, ready };
+const API = { newLife, birthText, stageOf, turnMonths, slots, acts, plans, play, run, fork, choose, memorial, age, ageOf, won, josa, roleName, label, bodyWord, mindWord, bondWord, scene, houseName, onLeave, partnerOf, living, byC, level, abilities, giftsOf, abil, bigAbil, ready };
 root.SIM = API;
 if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

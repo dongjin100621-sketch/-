@@ -77,7 +77,8 @@ const PANEL = {
   },
   ability() {
     const mark = r => r.moved ? `<small class="${r.moved}">${r.moved === 'up' ? '▲ 올랐다' : '▼ 내렸다'}</small>` : '';
-    return `<p class="soft">F, E, D, C, B, A, S 순으로 높다. 화살표는 최근 1년 사이에 바뀐 등급이다.</p>` + SIM.abilities(S).map(b => `<section class="abil"><header><h3>${b.name}</h3>${mark(b)}<b class="grade g${b.grade}" aria-label="${b.name} ${b.grade} 등급">${b.grade}</b></header>
+    return `<h3>타고난 재능</h3>${SIM.giftsOf(S).map(g => `<div class="gift"><b>${g.name}</b><small>${g.desc}</small></div>`).join('')}
+      <h3>능력치</h3><p class="soft">F, E, D, C, B, A, S 순으로 높다. 화살표는 최근 1년 사이에 바뀐 등급이다.</p>` + SIM.abilities(S).map(b => `<section class="abil"><header><h3>${b.name}</h3>${mark(b)}<b class="grade g${b.grade}" aria-label="${b.name} ${b.grade} 등급">${b.grade}</b></header>
       ${b.subs.map(r => `<div class="sub"><span><b>${r.name}</b>${mark(r)}<small>${r.desc}</small></span><i aria-hidden="true">${Array.from({ length: r.of }, (_, k) => `<u class="${k < r.step ? 'on' : ''}"></u>`).join('')}</i><b class="grade g${r.grade}" aria-label="${r.grade} 등급">${r.grade}</b></div>`).join('')}</section>`).join('');
   },
   money() {

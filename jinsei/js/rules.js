@@ -220,6 +220,34 @@ const RULES = {
       big: { talk: 2, culture: 1, network: 1 }, small: { talk: 1, trust: 2 }, public: { culture: 2, trust: 2, focus: 1 }, nurse: { care: 2, empathy: 2, power: 1 }, tech: { focus: 2, power: 1 },
       craft: { create: 1, focus: 1, power: 1 }, care: { care: 2, empathy: 2 }, creator: { create: 2, express: 2 }, shop: { money: 2, talk: 1, network: 1 }, freeter: { talk: 1, power: 1 }
     }
+  },
+
+  /* 14. 타고난 재능 [전부 가정]. 태어날 때 무작위로 정해지고 평생 바뀌지 않는다.
+         count = 몇 개를 타고나는가(개수: 비중), w = 나올 비중(없으면 3).
+         grow = 그 능력치가 오르는 속도의 배수. all은 모든 능력치, [나이, 전, 후]면 그 나이 전과 후의 배수.
+         odds = 13번 use의 확률 보정에 더하는 값. 1이면 능력치가 50 높은 것과 같다. all은 모든 확률 */
+  gifts: {
+    count: { 1: 5, 2: 4, 3: 1 },
+    list: {
+      strong:   { name: '튼튼한 몸',        desc: '체력이 빨리 붙고, 잘 앓지 않는다', grow: { power: 1.6 }, odds: { health: 0.3 } },
+      nimble:   { name: '날랜 몸놀림',      desc: '운동 신경이 빨리 는다', grow: { reflex: 1.8, power: 1.2 } },
+      steady:   { name: '흐트러지지 않는 하루', desc: '좋은 버릇이 쉽게 들고, 몸이 오래간다', grow: { habit: 1.7 }, odds: { health: 0.25 } },
+      memory:   { name: '밝은 기억력',      desc: '공부가 빨리 늘고, 시험에 강하다', grow: { study: 1.35, culture: 1.2 }, odds: { exam: 0.4 } },
+      sit:      { name: '엉덩이 힘',        desc: '집중력이 빨리 늘고, 시험에 강하다', grow: { focus: 1.7 }, odds: { exam: 0.3 } },
+      curious:  { name: '끝없는 호기심',    desc: '교양과 창의력이 빨리 는다', grow: { culture: 1.7, create: 1.2 } },
+      dream:    { name: '딴생각의 명수',    desc: '창의력이 아주 빨리 는다', grow: { create: 1.9 } },
+      stage:    { name: '무대 체질',        desc: '표현력이 빨리 늘고, 면접과 첫 만남에 강하다', grow: { express: 1.7 }, odds: { hire: 0.2, meet: 0.25 } },
+      listen:   { name: '귀 기울이는 귀',   desc: '공감이 빨리 늘고, 사랑이 쉽게 깨지지 않는다', grow: { empathy: 1.6 }, odds: { propose: 0.25, breakup: 0.35 } },
+      tongue:   { name: '타고난 넉살',      desc: '말솜씨가 빨리 늘고, 면접과 친구 사귀기에 강하다', grow: { talk: 1.7 }, odds: { hire: 0.3, friend: 0.3 } },
+      loyal:    { name: '굳은 의리',        desc: '신뢰가 빨리 쌓이고, 일자리를 잘 잃지 않는다', grow: { trust: 1.7 }, odds: { keepjob: 0.4, propose: 0.2 } },
+      wide:     { name: '마당발',           desc: '인맥이 빨리 늘고, 승진에 강하다', grow: { network: 1.8 }, odds: { promote: 0.25, friend: 0.25 } },
+      hands:    { name: '야무진 손끝',      desc: '일솜씨가 빨리 늘고, 승진에 강하다', grow: { skill: 1.5 }, odds: { promote: 0.3 } },
+      count:    { name: '밝은 셈속',        desc: '돈 감각이 빨리 늘고, 투자에 강하다', grow: { money: 1.8 }, odds: { invest: 0.5 } },
+      warm:     { name: '돌보는 손',        desc: '돌봄이 빨리 늘고, 아이와 쉽게 가까워진다', grow: { care: 1.7 }, odds: { raise: 0.4 } },
+      late:     { name: '대기만성',         desc: '서른 전에는 더디지만, 그 뒤로는 무엇이든 빨리 는다', w: 2, grow: { all: [30, 0.85, 1.5] } },
+      lucky:    { name: '운 좋은 별',       desc: '무슨 일이든 조금 더 잘 풀린다', w: 1, odds: { all: 0.2 } },
+      allround: { name: '무엇이든 곧잘',    desc: '모든 능력치가 조금 더 빨리 는다', w: 1, grow: { all: 1.2 } }
+    }
   }
 };
 if (typeof module !== 'undefined') module.exports = RULES;

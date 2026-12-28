@@ -118,6 +118,7 @@ label.f { display: grid; gap: 6px; margin-top: 16px; } label.f input { backgroun
 .gauge { display: grid; grid-template-columns: 3em minmax(0, 1fr) 6.5em; gap: 14px; align-items: center; padding: 7px 0; }
 .gauge i { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; } .gauge u { height: 16px; background: var(--cell); border: 1.5px solid var(--line); } .gauge u.on { background: var(--ink); border-color: var(--ink); }
 .gauge b { font-weight: 500; text-align: right; }
+.gift { padding: 9px 0; border-top: 1px solid var(--line); line-height: 1.45; } .gift:last-of-type { border-bottom: 1px solid var(--line); } .gift b { font: 700 18px/1.4 var(--serif); } .gift small { display: block; color: var(--soft); font-size: 14px; }
 .abil { margin-top: 26px; } .abil header { display: flex; align-items: center; gap: 10px; border-bottom: 1.5px solid var(--ink); padding-bottom: 8px; } #panel .abil h3 { font-size: 22px; margin: 0; } .abil header .grade { margin-left: auto; }
 .grade { display: grid; place-items: center; width: 34px; height: 34px; font: 700 18px/1 var(--serif); border: 1.5px solid var(--line); background: var(--cell); flex: none; }
 .abil header .grade { width: 46px; height: 46px; font-size: 27px; border-color: var(--ink); }
