@@ -57,7 +57,7 @@ const RULES = {
   bond:  { gain: 26, pull: 0.42, home: 30,
            floor: { mother: 24, father: 18, gran: 20, sib: 14, friend: 4, partner: 8, child: 22, grandchild: 12, crush: 19, colleague: 24 },
            crushPull: 2.2 },   // 썸은 다른 관계보다 빨리 달아오르고 빨리 식는다
-  skillUp: { learn: 5, arbeit: 2, over: 0.8, job: 1.6, senmon: 5 },   // 1년에 느는 일솜씨
+  skillUp: { learn: 5, arbeit: 2, over: 1.8, job: 3.6, senmon: 5 },   // 1년에 느는 일솜씨
   study: { base: 22, study: 17, juku: 13, book: 12, talent: 24, pull: 0.45 },
 
   /* 5. 학교 [통계: 국립대 표준액 / 사립대 2023년도 평균] */
@@ -97,7 +97,28 @@ const RULES = {
   living: { single: 120, nest: 95, partner: 80, ease: 25, spend: 0.78, rich: 2000, richSpend: 0.06, thrift: 0.25,   // ease를 넘는 여윳돈의 spend만큼은 더 쓰고, 모자라면 thrift까지 줄인다. rich를 넘는 재산은 해마다 richSpend만큼 쓴다
              child: 45, high: 30, univ: 115, childAllowance: 12, facility: 130, houseTax: 18 },
   wedding: 340, funeral: 110, trip: 14,
-  invest: { mean: 0.035, sd: 0.16 },
+  /* 재산 [가정: 실제 수익률을 예측하는 값이 아니다]. mean = 1년 수익률, sd = 1년 흔들림, mk = 시장 전체와 함께 움직이는 정도, eye = 돈 감각과 재능(use.invest)이 먹히는 정도,
+     boom·slump = 경기가 좋을 때와 나쁠 때 1년 수익률에 더하는 값. tax = 판 이익에 붙는 세금 [통계: 20.315%를 반올림],
+     nisa = 비과세 계좌(NISA)에 넣을 수 있는 원금 한도 [통계: 2024년부터 평생 1,800만 엔]. keep = 자동으로 넣기 전에 남겨 두는 생활비(년) */
+  invest: {
+    deposit: 0.002, tax: 0.2, nisa: 1800, keep: 0.5, autoStep: 1, autoMax: 20,
+    turn: { boom: 0.25, slump: 0.12, boomEnd: 0.4, slumpEnd: 0.8 },   // 1년에 경기가 바뀌는 정도
+    kinds: {
+      bond:  { name: '국채',             risk: '거의 흔들리지 않는다', desc: '나라에 빌려주고 이자를 받는다', mean: 0.012, sd: 0.02, mk: 0,    eye: 0,   boom: -0.004, slump: 0.01 },
+      fund:  { name: '세계 주식 펀드',   risk: '흔들린다',             desc: '온 세상 회사를 조금씩 산다. 비과세 계좌라 이익에 세금이 없다', mean: 0.04, sd: 0.15, mk: 0.95, eye: 0.5, boom: 0.06, slump: -0.18, free: 1 },
+      stock: { name: '개별 주식',        risk: '크게 흔들린다',        desc: '고른 회사 몇 곳에 건다. 돈 감각이 중요하다', mean: 0.035, sd: 0.3, mk: 0.6, eye: 1, boom: 0.09, slump: -0.26 },
+      gold:  { name: '금',               risk: '흔들린다',             desc: '이자는 없다. 세상이 불안할 때 오르는 편이다', mean: 0.02, sd: 0.15, mk: -0.15, eye: 0, boom: -0.02, slump: 0.09 }
+    },
+    /* 세를 놓는 부동산. price = 만 엔(고장의 집값 배수를 곱함), rent = 1년 집세 비율, keep = 1년 관리비 비율, empty = 1년에 방이 빌 확률 */
+    rooms: {
+      studio: { name: '역 근처 원룸',   price: 900,  rent: 0.066, keep: 0.016, fade: 0.010, sd: 0.04, empty: 0.22, desc: '학생과 사회 초년생이 들고 난다.' },
+      flat:   { name: '교외 아파트 한 채', price: 1900, rent: 0.060, keep: 0.014, fade: 0.012, sd: 0.05, empty: 0.12, desc: '가족이 들어오면 오래 산다.' },
+      shop:   { name: '상점가의 점포',   price: 3200, rent: 0.080, keep: 0.018, fade: 0.008, sd: 0.08, empty: 0.25, slump: 2.5, desc: '집세가 높다. 불황에는 셔터가 내려간다.' }
+    },
+    roomMax: 5, roomFee: 0.05, roomBoom: 0.02, roomSlump: -0.04
+  },
+  /* 편지와 선물 [가정]. lover·wed = 1년에 오는 정도, gift = 그중 선물의 비율, near = 거리 단계의 경계(친밀도), feel·bond = 단계별로 마음과 친밀도에 더하는 값 */
+  mail: { lover: 1.8, wed: 0.7, gift: 0.35, near: [72, 52, 32], feel: [4, 3, 0, -2], bond: [1, 1.5, 1, 0], again: 180 },
 
   /* 8. 집 [통계: 플랫35 이용자 조사 2025년도 전국 평균 구입가] */
   homes: {

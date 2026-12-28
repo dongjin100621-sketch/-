@@ -101,7 +101,7 @@ function many(S, key, ctx) { const L = T.many[key], i = S.seen['many_' + key] ||
 function newLife(seed, opt) {
   opt = opt || {};
   const S = { v: 1, rs: seed | 0, seed, pid: 0, age: 0, turn: 0, people: [], ledger: {}, chron: [], seen: {}, vigSeen: {}, queue: [], health: 80, mind: 70, study: 6,
-    talent: 0, skill: 10, perf: 30, friendPt: 0, hobbyPt: 0, money: 0, invest: 0, investing: false, debt: 0, home: null, job: null, jobYears: 0, wageSum: 0, edu: null,
+    talent: 0, skill: 10, perf: 30, friendPt: 0, hobbyPt: 0, money: 0, debt: 0, home: null, job: null, jobYears: 0, wageSum: 0, edu: null,
     school: null, indep: false, care: {}, flags: {}, last: {}, lastTotals: null, dead: null };
   S.gender = opt.gender || (chance(S, 0.5) ? 'm' : 'f');
   const regs = Object.entries(R.regions).map(([id, r]) => ({ id, w: r.w }));
@@ -212,7 +212,6 @@ function plans(S) {
   if (S.home && S.indep) P('sellhouse', 2, '집 팔기', `지금 팔면 ${won(S.home.value - S.home.loan)}쯤 남는다`);
   if (S.indep && !S.job && a >= 65 && a < 78) P('silver', 1, '노인 일자리 신청', '공원 청소, 자전거 정리 같은 일을 받는다');
   if (S.indep && rested('trip')) P('trip', 1, '여행 가기', `${R.trip}만 엔쯤 든다`);
-  if (S.indep && a < 80) P('invest', 0, S.investing ? '투자 그만두기' : '남는 돈 투자하기', S.investing ? '전부 예금으로 돌린다' : '생활비 반년 치를 남기고 넘는 돈은 펀드에 넣는다');
   if (S.indep && a < 80 && !(S.job && R.jobs[S.job.id].own && S.job.id === 'shop')) P('move', 2, S.region === S.homeRegion ? '다른 고장으로 이사' : '이사하기', '일도 새로 구해야 한다');
   if (a >= 65 && !S.flags.ending) P('ending', 2, '떠날 준비', '사진을 고르고, 물건을 줄이고, 편지를 쓴다');
   return out;
@@ -220,7 +219,71 @@ function plans(S) {
 
 /* ── 능력치 ── 규칙은 rules.js의 ability */
 const AB = R.ability, OWN = Object.keys(AB.sub).filter(id => !AB.sub[id].from);
+/* ── 재산 ── 예금은 S.money, 나머지는 S.assets[종류] = { v: 지금 값, b: 넣은 원금 }, 세놓는 부동산은 S.rooms */
+const IV = R.invest, KINDS = Object.keys(IV.kinds), SELL = ['bond', 'gold', 'fund', 'stock'];
+function purse(S) {
+  if (S.assets) return S;
+  S.assets = Object.fromEntries(KINDS.map(k => [k, { v: 0, b: 0 }])); S.auto = {}; S.rooms = []; S.worthLog = []; S.mkt = { s: 'calm', at: S.age, hist: Object.fromEntries(KINDS.map(k => [k, []])) };
+  if (S.invest > 0) S.assets.fund = { v: S.invest, b: Math.min(S.invest, IV.nisa) }; if (S.investing) S.auto.fund = 3; // 예전 저장 파일의 투자금
+  delete S.invest; delete S.investing; return S;
+}
+const taxOf = (S, k, x) => { const a = S.assets[k]; return IV.kinds[k].free || a.v <= 0 ? 0 : Math.max(0, x * (1 - a.b / a.v)) * IV.tax; };
+const liquid = S => KINDS.reduce((n, k) => n + S.assets[k].v - taxOf(S, k, S.assets[k].v), 0);          // 팔면 손에 쥐는 돈
+const roomsNet = S => S.rooms.reduce((n, r) => n + r.value * (1 - IV.roomFee), 0);
+const wealth = S => { purse(S); return S.money + KINDS.reduce((n, k) => n + S.assets[k].v, 0) + S.rooms.reduce((n, r) => n + r.value, 0); };
+const worth = S => wealth(S) + (S.home ? S.home.value - S.home.loan : 0);
+const holds = S => S.rooms.length > 0 || KINDS.some(k => S.assets[k].v > 1);
+function sell(S, k, x) { const a = S.assets[k]; x = Math.min(x, a.v); if (x <= 0) return 0; const t = taxOf(S, k, x); a.b *= 1 - x / a.v; a.v -= x; if (a.v < 0.01) a.v = a.b = 0; S.money += x - t; return x - t; }
+function buy(S, k, x) { const a = S.assets[k]; x = Math.min(x, S.money, IV.kinds[k].free ? Math.max(0, IV.nisa - a.b) : Infinity); if (x <= 0) return 0; a.v += x; a.b += x; S.money -= x; return x; }
+function raiseCash(S, want) { // 예금이 want가 될 때까지 덜 아까운 것부터 판다
+  for (const k of SELL) { const a = S.assets[k], need = want - S.money; if (need <= 0) return; if (a.v > 0) sell(S, k, need * a.v / (a.v - taxOf(S, k, a.v))); }
+}
+function trade(S, k, x) { purse(S); if (!S.indep || !IV.kinds[k]) return 0; return x > 0 ? buy(S, k, x) : sell(S, k, -x); }
+function setAuto(S, k, x) { purse(S); if (S.indep && IV.kinds[k]) S.auto[k] = clamp(x, 0, IV.autoMax); }
+const roomPrice = (S, k) => Math.round(IV.rooms[k].price * R.regions[S.region].price);
+function buyRoom(S, k) { purse(S); const p = roomPrice(S, k); if (!S.indep || S.rooms.length >= IV.roomMax || S.money + liquid(S) < p) return false; raiseCash(S, p); S.money -= p; S.rooms.push({ k, name: IV.rooms[k].name, region: S.region, price: p, value: p, at: S.age, empty: 0 }); return true; }
+function sellRoom(S, i) { const r = S.rooms[i]; if (!r) return 0; const got = r.value * (1 - IV.roomFee) - Math.max(0, r.value * (1 - IV.roomFee) - r.price) * IV.tax; S.money += got; S.rooms.splice(i, 1); return got; }
+function market(S, dt, B) { // 경기가 바뀌고, 값이 함께 또 따로 움직인다
+  const M = S.mkt, T0 = IV.turn, was = M.s, hit = p => chance(S, 1 - Math.exp(-p * dt));
+  if (M.s === 'calm') { if (hit(T0.slump)) M.s = 'slump'; else if (hit(T0.boom)) M.s = 'boom'; } else if (hit(M.s === 'boom' ? T0.boomEnd : T0.slumpEnd)) M.s = M.s === 'boom' && chance(S, 0.35) ? 'slump' : 'calm';
+  if (M.s !== was) { M.at = S.age; if (M.s === 'slump' && holds(S)) B.push(['신문 1면의 큰 글자. "주가 급락"', '불황이 왔다고 신문이 썼다. 전철 안의 사람들이 모두 같은 화면을 보고 있었다.']); }
+  const z = gauss(S), eye = edge(S, 'invest'); let a0 = 0, a1 = 0;
+  for (const k of KINDS) {
+    const K = IV.kinds[k], r = Math.exp((K.mean + (K[M.s] || 0) + eye * K.eye) * dt + K.sd * Math.sqrt(dt) * (K.mk * z + Math.sqrt(1 - K.mk * K.mk) * gauss(S))), a = S.assets[k];
+    a0 += a.v; a.v *= r; a1 += a.v; const H = M.hist[k]; H.push(+r.toFixed(4)); if (H.length > 12) H.shift();
+  }
+  // 오르내림은 1년 단위로 돌아본다
+  if (a0 > 0) { const Y = S.year || (S.year = { r: 1, m: 0 }); Y.r *= a1 / a0; Y.m += dt * 12; const y = Y.r;
+    if (Y.m >= 12 || y < 0.78) S.year = null;
+    if (a0 > 200 && y < 0.78) { S.mind -= 5; B.push(['새빨간 숫자의 증권 화면', '가진 것의 값이 크게 떨어졌다. 앱을 지웠다가 다시 깔았다.']); }
+    else if (Y.m >= 12 && a0 > 200 && y > 1.3) B.push(['초록 숫자의 증권 화면', '사 둔 것이 많이 올랐다. 아무것도 하지 않은 것이 잘한 일이었다.']); }
+  for (const q of S.rooms) { const K = IV.rooms[q.k]; q.value = Math.max(q.price * 0.35, q.value * Math.exp((-K.fade + (M.s === 'boom' ? IV.roomBoom : M.s === 'slump' ? IV.roomSlump : 0)) * dt + K.sd * Math.sqrt(dt) * gauss(S)));
+    if (q.empty > 0) q.empty = Math.max(0, q.empty - Math.round(dt * 12)); else if (hit(K.empty * (M.s === 'slump' ? K.slump || 1.3 : 1))) { q.empty = int(S, 2, 8);
+      if (S.seen.vacant === undefined || S.age - S.seen.vacant > 36) { S.seen.vacant = S.age; B.push(['빈방의 창문에 붙은 "입주자 모집"', `${q.name}의 세입자가 나갔다. 벽에 달력이 걸려 있던 자리만 하얬다.`]); } } }
+}
+const roomFlow = S => S.rooms.reduce((n, q) => n + q.price * ((q.empty > 0 ? 0 : IV.rooms[q.k].rent) - IV.rooms[q.k].keep), 0);
+/* 화면용 */
+function estate(S) {
+  purse(S); const M = S.mkt, f = S.indep;
+  return { can: !!f, money: S.money, total: worth(S), mood: { calm: '경기는 그저 그렇다', boom: '경기가 좋다', slump: '불황이다' }[M.s], rent: roomFlow(S) / 12, full: S.rooms.length >= IV.roomMax,
+    kinds: KINDS.map(k => { const a = S.assets[k], K = IV.kinds[k], H = M.hist[k]; return { id: k, name: K.name, desc: K.desc, risk: K.risk, v: a.v, b: a.b, auto: S.auto[k] || 0, year: H.length > 11 ? H.reduce((x, y) => x * y, 1) - 1 : null, room: K.free ? Math.max(0, IV.nisa - a.b) : Infinity }; }),
+    rooms: S.rooms.map((q, i) => ({ i, name: q.name, place: R.regions[q.region].name, value: q.value, price: q.price, empty: q.empty > 0, rent: q.price * IV.rooms[q.k].rent / 12 })),
+    shop: Object.keys(IV.rooms).map(k => ({ id: k, name: IV.rooms[k].name, desc: IV.rooms[k].desc, price: roomPrice(S, k), rent: roomPrice(S, k) * IV.rooms[k].rent / 12, ok: f && S.rooms.length < IV.roomMax && S.money + liquid(S) >= roomPrice(S, k) })), log: S.worthLog };
+}
+
+/* ── 편지와 선물 ── 사이의 거리에 따라 온다 */
+function post(S, dt) {
+  const p = partnerOf(S); if (!p || S.age - (p.since || p.met || 0) < 2) return;
+  const L = R.mail, who = p.wed ? 'w' : age(S) < 18 ? 't' : 'l'; if (!chance(S, 1 - Math.exp(-(p.wed ? L.wed : L.lover) * dt))) return;
+  let d = L.near.findIndex(x => p.c >= x); if (d < 0) d = 3;
+  S.mail = S.mail || []; const sent = S.mailSeen = S.mailSeen || {}, ok = T.mail.filter(m => m.s === who && m.d.includes(d) && (sent[m.id] === undefined || S.age - sent[m.id] >= L.again));
+  const kind = chance(S, L.gift) ? 'g' : 'l', M = ok.filter(m => m.k === kind), m = (M.length || ok.length) && pick(S, M.length ? M : ok); if (!m) return;
+  sent[m.id] = S.age; S.mind += L.feel[d]; p.c += L.bond[d];
+  S.mail.push({ k: m.k, pid: p.id, who: p.name, at: S.age, img: m.img, t: m.t });
+}
+
 function ready(S) { // 능력치가 없던 때의 저장 파일이면 나이에 어울리는 값에서 시작한다
+  purse(S);
   if (!S.gifts) { // 타고난 재능
     const W = Object.entries(R.gifts.count).map(([id, w]) => ({ id, w })), L = Object.entries(R.gifts.list).map(([id, g]) => ({ id, w: g.w || 3 }));
     S.gifts = []; for (let k = +weighted(S, W).id; k > 0; k--) { const g = weighted(S, L); S.gifts.push(g.id); L.splice(L.indexOf(g), 1); }
@@ -255,7 +318,7 @@ function growAbility(S, n, dt) {
   if (S.job && !onLeave(S)) add(AB.job[S.job.id], S.job.part ? 0.5 : 1);
   if (kidsHome(S).some(k => ageOf(S, k) < 12)) add(AB.childcare, 1);
   if (living(S, 'mother', 'father').some(p => p.care === 'home')) add(AB.nursing, 1);
-  if (S.investing) add(AB.investing, 1); if (S.indep) add(AB.alone, 1);
+  if (holds(S)) add(AB.investing, 1); if (S.indep) add(AB.alone, 1);
 }
 const G = AB.grades, gradeIx = x => { let i = 0; while (i < G.length - 1 && x >= G[i + 1][1]) i++; return i; };
 function regrade(S) { // 등급은 저장해 두고, 바뀐 때와 방향을 적어 상태창에 보여 준다
@@ -314,13 +377,14 @@ function payment(loan, years) { const r = R.loan.rate; return loan * r / (1 - Ma
 function economy(S, n, dt, B) {
   const L = R.living, reg = R.regions[S.region];
   let inc = 0, out = 0;
+  purse(S); if (age(S) >= 18) market(S, dt, B);
   if (n.arbeit) inc += R.hourly * R.slotHours * n.arbeit * 0.95;
   if (S.debt > 0 && S.indep && S.job) { const d = Math.min(S.debt, 20 * dt); S.debt -= d; out += d / dt; }
   if (!S.indep) { S.money += (inc * 0.55 + (age(S) >= 6 ? 1.5 : 0)) * dt; return; } // 부모 집: 번 돈의 일부만 남는다
   const g = onLeave(S) ? gross(S, true) * R.leavePay : gross(S);
   if (S.job) { S.wageSum += g * dt; S.jobYears += dt; }
   inc += onLeave(S) ? g * 0.95 : net(g);
-  inc += net(partnerGross(S)) + pension(S);
+  inc += net(partnerGross(S)) + pension(S) + roomFlow(S) + Math.max(0, S.money) * IV.deposit;
   const p = partnerOf(S), ks = kidsHome(S);
   const nest = atParents(S);
   out += (nest ? L.nest : L.single) + (p && p.wed ? L.partner : 0);
@@ -334,21 +398,16 @@ function economy(S, n, dt, B) {
   for (const id in n) out += (cost[id] || 0) * n[id];
   // 여유가 있으면 조금 더 쓴다
   const spare = inc - out; if (spare > L.ease) out += (spare - L.ease) * L.spend;
-  out += Math.max(0, S.money + S.invest - L.rich) * L.richSpend;
+  out += Math.max(0, S.money + liquid(S) - L.rich) * L.richSpend;
   // 모자라면 줄여 산다
   if (spare < 0 && S.money < 100) out -= Math.min(-spare, out * L.thrift);
   S.money += (inc - out) * dt; S.flow = { in: inc / 12, out: out / 12 };
-  // 집값과 투자
+  // 집값과 재산
   if (S.home) S.home.value = Math.max(S.home.base * S.home.low, S.home.value * Math.pow(1 - S.home.fade, dt));
-  if (S.invest > 0) { const r = Math.exp((R.invest.mean + edge(S, 'invest')) * dt + gauss(S) * R.invest.sd * Math.sqrt(dt)); S.invest *= r;
-    // 오르내림은 1년 단위로 돌아본다
-    const Y = S.year || (S.year = { r: 1, m: 0 }); Y.r *= r; Y.m += dt * 12; const was = S.invest / Y.r, y = Y.r;
-    if (Y.m >= 12 || y < 0.78) S.year = null;
-    if (was > 200 && y < 0.78) { S.mind -= 5; B.push(['새빨간 숫자의 증권 화면', '주가가 크게 떨어졌다. 앱을 지웠다가 다시 깔았다.']); }
-    else if (Y.m >= 12 && was > 200 && y > 1.35) B.push(['초록 숫자의 증권 화면', '사 둔 펀드가 많이 올랐다. 아무것도 하지 않은 것이 잘한 일이었다.']); }
-  const keep = out * 0.5;
-  if (S.investing && S.money > keep) { const x = (S.money - keep) * 0.7; S.money -= x; S.invest += x; }
-  if (S.money < 0 && S.invest > 0) { const x = Math.min(S.invest, -S.money + 30); S.invest -= x; S.money += x; }
+  for (const k of KINDS) { const x = (S.auto[k] || 0) * dt * 12; if (x > 0 && S.money - x > out * IV.keep) buy(S, k, x); }
+  if (S.money < 0) raiseCash(S, 30);
+  if (S.money < -100 && S.rooms.length) { const nm = S.rooms[0].name; sellRoom(S, 0); B.push(['부동산 창가의 매물 종이', `생활비가 모자라 ${josa(nm, '을')} 팔았다.`]); }
+  if (Math.floor(S.age / 12) !== Math.floor((S.age - dt * 12) / 12) || !S.worthLog.length) S.worthLog.push([Math.floor(S.age / 12), Math.round(worth(S))]);
   if (S.money < -350 && S.home) { const left = S.home.value * 0.85 - S.home.loan; S.money += left; S.home = null; S.mind -= 12; S.flags.lostHome = 1; B.push(['현관에 붙은 매각 공고', `빚을 감당하지 못해 집을 팔았다. 남은 것은 ${won(Math.max(0, S.money))}이었다.`, 1]); }
   if (S.money < -200) { S.money = -200; if (!S.flags.welfare) { S.flags.welfare = 1; B.push(['구청 복지과의 번호표', '통장이 바닥났다. 구청 복지과에서 번호표를 뽑고 오래 기다렸다. 담당자는 천천히 설명해 주었다.', 1]); } }
 }
@@ -382,7 +441,7 @@ const FORKS = {
     const a = age(S), first = !S.flags.hadJob;
     return { img: first ? '검은 정장과 이력서 사진' : '구인 게시판과 번호표', title: first ? '무슨 일을 할까' : '새 일자리', text: S.flags.rejected ? '"귀하의 앞날을 기원합니다." 불합격 메일은 늘 그렇게 끝났다. 다른 곳을 찾는다.' : first ? '모두 같은 봄에 일을 시작한다.' : '이력서의 빈칸을 다시 채운다.',
       options: Object.entries(R.jobs).filter(([id, j]) => (!j.edu || j.edu.includes(S.edu)) && (!j.lic || S.license === j.lic) && !(S.job && S.job.id === id)).map(([id, j]) => ({
-        id, label: j.name, desc: j.desc + ` (${j.slots}칸)`, off: (S.flags.rej || []).includes(id) || (j.capital && S.money + S.invest < j.capital) || (id === 'public' && a > 40) || (id === 'big' && a > 45) || (a > 62 && !j.own && id !== 'freeter' && id !== 'care') }))
+        id, label: j.name, desc: j.desc + ` (${j.slots}칸)`, off: (S.flags.rej || []).includes(id) || (j.capital && S.money + liquid(S) < j.capital) || (id === 'public' && a > 40) || (id === 'big' && a > 45) || (a > 62 && !j.own && id !== 'freeter' && id !== 'care') }))
         .concat([{ id: 'none', label: S.job ? '지금 자리에 남는다' : '당분간 쉰다', desc: S.job ? '아무 일도 없던 것처럼 출근한다.' : '일하지 않는다. 모아 둔 돈으로 산다.' }]) };
   },
   asked: S => { const q = asker(S), o = crushes(S).filter(x => x !== q).map(x => x.name).join(', '); return { img: age(S) < 18 ? '신발장에 들어 있던 편지 한 통' : '막차가 떠난 승강장의 두 사람', title: '고백', text: `${josa(q.name, '이')} 좋아한다고 말했다. 휴대폰에는 아직 답하지 않은 다른 메시지가 있었다. ${o}.`,
@@ -398,7 +457,7 @@ const FORKS = {
     const inc = gross(S, true) + partnerGross(S), yrs = Math.min(R.loan.years, R.loan.until - Math.floor(age(S))), reg = R.regions[S.region];
     return { img: '부동산 창문에 붙은 평면도들', title: '집', text: '평면도 위에 가구를 놓아 보았다.',
       options: Object.entries(R.homes).map(([id, h]) => {
-        const price = Math.round(h.price * reg.price), down = clamp(S.money + S.invest - 60, 0, price), min = Math.min(down, price * R.loan.downMax);
+        const price = Math.round(h.price * reg.price), down = clamp(S.money + liquid(S) - 60, 0, price), min = Math.min(down, price * R.loan.downMax);
         const loanNow = price - Math.max(min, 0), pay = yrs > 4 ? payment(loanNow, yrs) : Infinity;
         const cash = down >= price, ok = cash || pay <= inc * R.loan.maxRatio;
         return { id, label: `${h.name} · ${won(price)}`, desc: h.desc + (cash ? ' 모은 돈으로 살 수 있다.' : ok ? ` 매달 ${(pay / 12).toFixed(1)}만 엔씩 ${yrs}년.` : ' 은행이 고개를 저었다.'), off: !ok };
@@ -440,7 +499,7 @@ function startJob(S, id) {
   const j = R.jobs[id];
   if (S.job) S.perf = clamp(S.perf * 0.6, 10, 100);
   S.job = { id, start: age(S) }; S.indep = true; S.flags.rej = []; S.flags.rejected = 0;
-  if (j.capital) { const need = j.capital; const fromCash = Math.min(Math.max(S.money, 0), need); S.money -= fromCash; S.invest -= need - fromCash; }
+  if (j.capital) { raiseCash(S, j.capital); S.money -= j.capital; }
   const again = S.flags.hadJob; S.flags.hadJob = 1;
   const im = { big: '고층 빌딩 로비와 입사식', small: '작은 건물 2층의 사무실', public: '시청 창구와 번호표 기계', nurse: '하얀 신발과 야간 병동 복도', tech: '안전모와 기계 소리', craft: '산더미 같은 설거지', care: '요양원 식당의 긴 테이블', creator: '마감 날짜에 동그라미 친 달력', shop: '셔터를 처음 올리는 아침', freeter: '이름표가 두 개 든 가방' }[id];
   return { img: im, text: again ? many(S, 'rejob', { x: j.name }) : `${josa(j.name, '이')} 되었다. 첫날, 명함을 두 손으로 받는 연습을 했다.`.replace(/되었다\. 첫날, 명함.*/, id === 'freeter' ? '되었다. 다음 달 일정표를 채우는 것부터 시작했다.' : id === 'nurse' || id === 'craft' || id === 'care' || id === 'tech' ? '되었다. 첫날, 새 신발에 뒤꿈치가 까졌다.' : id === 'shop' || id === 'creator' ? '되었다. 누구도 출근하라고 하지 않았다.' : '되었다. 첫날, 명함을 두 손으로 건네는 연습을 했다.') };
@@ -508,8 +567,8 @@ const RESOLVE = {
   house: (S, o) => {
     if (o === 'no') return { img: '접힌 평면도', text: '집은 사지 않기로 했다.', big: false };
     const h = R.homes[o], price = Math.round(h.price * R.regions[S.region].price), yrs = Math.min(R.loan.years, R.loan.until - Math.floor(age(S)));
-    let have = Math.max(0, S.money + S.invest - 60), down = have >= price ? price : Math.min(have, price * R.loan.downMax);
-    const fromCash = Math.min(Math.max(0, S.money - 60), down); S.money -= fromCash; S.invest -= Math.min(S.invest, down - fromCash);
+    let have = Math.max(0, S.money + liquid(S) - 60), down = have >= price ? price : Math.min(have, price * R.loan.downMax);
+    raiseCash(S, down + 60); S.money -= down;
     const loan = price - down;
     S.home = { id: o, name: h.name, base: price, value: price * 0.93, low: h.low, fade: h.fade, loan, pay: loan > 0 ? payment(loan, yrs) : 0, commute: h.commute, keep: h.keep, at: S.age, region: S.region };
     S.mind += 4;
@@ -574,6 +633,7 @@ function play(S, alloc, planIds) {
   bonds(S, n, dt, B);
   friends(S, n, dt, B);
   if (!dying) romance(S, n, dt, B, hadPartner);
+  if (!dying) post(S, dt);
   economy(S, n, dt, B);
   career(S, n, dt, B);
   S.age += months; S.turn++;
@@ -733,7 +793,7 @@ function crew(S) {
   });
 }
 function divorce(S, p, B, theirs) {
-  p.role = 'ex'; p.wasWed = true; p.wed = false; S.mind -= 14; S.money *= 0.55; S.invest *= 0.55;
+  p.role = 'ex'; p.wasWed = true; p.wed = false; S.mind -= 14; while (S.rooms.length) sellRoom(S, 0); S.money *= 0.55; for (const k of KINDS) { S.assets[k].v *= 0.55; S.assets[k].b *= 0.55; }
   if (S.home && S.home.loan > S.home.value * 0.5) { S.money += (S.home.value - S.home.loan) * 0.5; S.home = null; }
   const ks = kidsHome(S), stay = ks.length && living(S, 'child').reduce((k, c) => k + c.c, 0) / living(S, 'child').length < 55;
   if (stay) ks.forEach(k => { k.home = false; k.away = true; k.c -= 12; });
@@ -744,7 +804,6 @@ function runPlan(S, id, dt, B) {
   if (id === 'job') { S.flags.rej = []; S.flags.rejected = 0; ask(S, 'job'); }
   if (id === 'house') ask(S, 'house');
   if (id === 'move') ask(S, 'where');
-  if (id === 'invest') { S.investing = !S.investing; if (!S.investing) { S.money += S.invest; S.invest = 0; } B.push(S.investing ? ['증권 계좌 개설 서류', '증권 계좌를 만들었다. 서류에 "원금은 보장되지 않습니다"라고 쓰여 있었다.'] : ['해지 확인 화면', '투자한 돈을 전부 예금으로 옮겼다.']); }
   if (id === 'trip') { S.money -= R.trip * (1 + kidsHome(S).length * 0.4 + (p ? 0.6 : 0)); S.mind += 6; const left = T.trips.filter((_, i) => !S.seen['trip' + i]); const t = left.length ? pick(S, left) : pick(S, T.trips); S.seen['trip' + T.trips.indexOf(t)] = 1; if (p) p.c += 5; for (const k of kidsHome(S)) k.c += 5; B.push([t[0], (p ? josa(p.name, '과') + ' ' : '') + t[1], 1]); }
   const q = /^confess:/.test(id) && crushes(S).find(x => 'confess:' + x.id === id);
   if (q) {
@@ -769,7 +828,7 @@ function career(S, n, dt, B) {
   S.perf += (t - S.perf) * (1 - Math.exp(-0.18 * dt));
   if (!j.own && S.job.id !== 'freeter' && !S.job.re && !S.job.part) for (const [k, img, tx] of [[45, '새 직함이 적힌 명함', '승진했다. 새 명함이 백 장 나왔다. 어머니에게 한 장 보냈다.'], [62, '이름이 적힌 방 문', '회사에서 가장 바쁜 사람 중 하나가 되었다. 회의실에서 모두가 이쪽을 보고 대답을 기다렸다.']])
     if (S.perf >= k && !S.seen['rank' + k] && age(S) > 28) { S.seen['rank' + k] = 1; B.push([img, living(S, 'mother').length ? tx : tx.replace(' 어머니에게 한 장 보냈다.', ''), 1]); }
-  if (S.job.id === 'craft' && S.perf > 40 && S.jobYears > 10 && !S.seen.ownshop && S.money + S.invest > 400) { S.seen.ownshop = 1; S.money -= 300; B.push(['카운터 여덟 자리의 작은 식당', '자기 식당을 열었다. 카운터 여덟 자리. 첫 손님에게 계란말이를 서비스로 냈다.', 1]); }
+  if (S.job.id === 'craft' && S.perf > 40 && S.jobYears > 10 && !S.seen.ownshop && S.money + liquid(S) > 400) { S.seen.ownshop = 1; raiseCash(S, 300); S.money -= 300; B.push(['카운터 여덟 자리의 작은 식당', '자기 식당을 열었다. 카운터 여덟 자리. 첫 손님에게 계란말이를 서비스로 냈다.', 1]); }
   if (chance(S, 1 - Math.exp(-j.risk * Math.exp(jobEdge(S, 'keepjob', S.job.id)) * dt)) && age(S) < 65) {
     B.push(j.own ? ['내려진 셔터와 감사 인사 종이', `${S.job.id === 'creator' ? '일이 끊겼다.' : '문을 닫았다.'} "그동안 감사했습니다"라고 쓴 종이를 붙였다.`, 1] : ['회의실에 불려 간 사람들', '회사가 사람을 줄였다. 상자 하나에 십 년이 들어갔다.'.replace('십 년이', S.jobYears < 6 ? '자리가 다' : '지난 세월이'), 1]);
     S.job = null; S.mind -= 10; S.flags.rej = []; S.flags.rejected = 0; ask(S, 'job');
@@ -898,15 +957,15 @@ function notes(S, B) {
 function run(S, alloc, planIds, max) {
   const sign = () => JSON.stringify([slots(S), acts(S).map(a => a.id)]), was = sign(), from = S.age; let r, ids = planIds || [], k = 0;
   // 유아기는 멈추지 않고 넘기며 그동안의 일을 모은다
-  const st = stageOf(S);
+  const st = stageOf(S), mails = (S.mail || []).length;
   if (st.glide && max > 1) {
     const blocks = [], feel = [];
     do { r = play(S, alloc, ids); blocks.push(...r.blocks); feel.splice(0, 9, ...(r.feel.length ? r.feel : feel)); k++; } while (k < st.glide && !r.dead && !S.queue.length && stageOf(S) === st && sign() === was);
     return Object.assign(r, { from, blocks, feel, changed: false });
   }
   do { r = play(S, alloc, ids); ids = ids.filter(id => id === 'baby' && plans(S).some(p => p.id === id)); k++; }
-  while (k < max && !r.dead && !r.blocks.length && !r.feel.length && !S.queue.length && sign() === was);
-  return Object.assign(r, { from, changed: !r.dead && sign() !== was });
+  while (k < max && !r.dead && (S.mail || []).length === mails && !r.blocks.length && !r.feel.length && !S.queue.length && sign() === was);
+  return Object.assign(r, { from, changed: !r.dead && sign() !== was, mail: (S.mail || []).length - mails });
 }
 
 /* ── 끝 ── */
@@ -933,7 +992,10 @@ function memorial(S) {
   const words = byC(left).filter(p => p.role !== 'ex' || p.wasWed).slice(0, 7).map(p => ({ who: p.name, role: roleName(S, p), age: ageOf(S, p), text: p.role === 'child' && ageOf(S, p) < 12 ? '언제 와?' : p.role === 'grandchild' && ageOf(S, p) < 5 ? '(국화를 만지작거리고 있다)' : say(p) }));
   const things = [];
   things.push(S.home ? [S.home.name, S.home.loan > 0 ? `대출이 ${won(S.home.loan)} 남은 집` : '대출이 없는 집'] : ['빌린 방', '집주인에게 돌려줄 열쇠']);
-  things.push(['통장', S.money + S.invest > 0 ? won(S.money + S.invest) : '비어 있다']);
+  const cash = S.money + KINDS.reduce((n, k) => n + S.assets[k].v, 0); things.push(['통장', cash > 0 ? won(cash) : '비어 있다']);
+  if (S.rooms.length) things.push(['세놓은 방의 열쇠 꾸러미', `${S.rooms.length}곳`]);
+  const from = {}; for (const m of S.mail || []) from[m.who] = (from[m.who] || 0) + 1; const top = Object.entries(from).sort((x, z) => z[1] - x[1])[0];
+  if (top && top[1] > 2) things.push(['고무줄로 묶은 편지', `${top[0]}에게서 온 것 ${top[1]}통`]);
   if (S.hobbyId) things.push([T.hobbies[S.hobbyId][0], S.hobbyPt > 32 ? '평생 손에서 놓지 않았다' : S.hobbyPt > 8 ? '손때가 묻어 있다' : '먼지가 앉아 있다']);
   if (S.flags.ending) things.push(['봉하지 않은 편지', '"읽고 나서 불태워도 좋다"로 시작한다']);
   if (S.pet) things.push(['고양이', '현관을 보고 앉아 있다']);
@@ -959,7 +1021,7 @@ function scene(S) {
   if (p && p.wed) return `${home}. ${S.name}${(S.name.charCodeAt(S.name.length - 1) - 0xAC00) % 28 ? '과' : '와'} ${p.name}`; return `${r}, ${home}. 창가의 ${S.name}`;
 }
 
-const API = { newLife, birthText, stageOf, turnMonths, slots, acts, plans, play, run, fork, choose, memorial, age, ageOf, won, josa, roleName, label, bodyWord, mindWord, bondWord, scene, houseName, onLeave, partnerOf, crushOf, living, byC, level, abilities, giftsOf, abil, bigAbil, ready };
+const API = { newLife, birthText, stageOf, turnMonths, slots, acts, plans, play, run, fork, choose, memorial, age, ageOf, won, josa, roleName, label, bodyWord, mindWord, bondWord, scene, houseName, onLeave, partnerOf, crushOf, estate, wealth, trade, setAuto, buyRoom, sellRoom, living, byC, level, abilities, giftsOf, abil, bigAbil, ready };
 root.SIM = API;
 if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

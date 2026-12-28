@@ -54,12 +54,13 @@ const dl = L => `<dl class="state">${L.filter(Boolean).map(([k, v]) => `<dt>${k}
 const yen = v => { const n = Math.round(v * 100) * 100; return n >= 10000 ? (n / 10000).toLocaleString('en-US', { maximumFractionDigits: 1 }) + '만 엔' : n.toLocaleString('en-US') + '엔'; };
 function side() {
   return `<h3>지금</h3>${dl([['몸', SIM.bodyWord(S)], ['마음', SIM.mindWord(S)], ['하는 일', doing()], S.age >= 72 && ['가진 돈', SIM.won(S.money)]])}
-    <button class="quiet all" data-a="status">상태창</button><button class="quiet all" data-a="people">인물</button>`;
+    <button class="quiet all" data-a="status">상태창</button><button class="quiet all" data-a="people">인물</button><button class="quiet all" data-a="assets">재산</button><section class="desk">${desk()}</section>`;
 }
 
 /* ── 상태창 ── 플레이어가 이미 알 수 있는 것만 모아 보여 준다. 숨은 숫자는 여기서도 말로만. */
 const WIN = {
-  status: { name: '상태창', tabs: { me: '나', ability: '능력치', money: '살림', past: '연표' } },
+  status: { name: '상태창', tabs: { me: '나', ability: '능력치', past: '연표' } },
+  assets: { name: '재산', tabs: { sum: '한눈에', trade: '금융', rooms: '부동산' } },
   people: { name: '인물', tabs: { all: '전체', family: '가족', love: '연인', friend: '친구', work: '동료', gone: '옛 인연' } }
 };
 let win = 'status', tab = 'me';
@@ -80,17 +81,64 @@ const PANEL = {
       <h3>능력치</h3><p class="soft">F, E, D, C, B, A, S 순으로 높다. 화살표는 최근 1년 사이에 바뀐 등급이다.</p>` + SIM.abilities(S).map(b => `<section class="abil"><header><h3>${b.name}</h3>${mark(b)}<b class="grade g${b.grade}" aria-label="${b.name} ${b.grade} 등급">${b.grade}</b></header>
       ${b.subs.map(r => `<div class="sub"><span><b>${r.name}</b>${mark(r)}<small>${r.desc}</small></span><i aria-hidden="true">${Array.from({ length: r.of }, (_, k) => `<u class="${k < r.step ? 'on' : ''}"></u>`).join('')}</i><b class="grade g${r.grade}" aria-label="${r.grade} 등급">${r.grade}</b></div>`).join('')}</section>`).join('');
   },
-  money() {
-    if (S.age < 72) return '<p>아직 돈을 모른다.</p>';
-    const f = S.indep && S.flow, h = S.home;
-    return `${dl([['예금', SIM.won(S.money)], (S.invest > 0 || S.investing) && ['투자', SIM.won(S.invest)], S.debt > 1 && ['학자금 대출', SIM.won(S.debt)]])}
-      ${f ? `<h3>지난달 통장</h3>${dl([['들어온 돈', yen(f.in)], ['나간 돈', yen(f.out)]])}` : S.indep ? '' : '<p class="soft">살림은 부모님이 꾸린다.</p>'}
-      <h3>집</h3>${dl([['사는 집', SIM.houseName(S)], h && ['지금 팔면', SIM.won(h.value)], h && ['남은 주택 대출', h.loan > 0 ? SIM.won(h.loan) : '없음'], S.emptyHouse && ['비워 둔 본가', '한 채']])}`;
-  },
   past: () => S.chron.length ? chronHtml(S.chron.slice().reverse(), S) : '<p>아직 아무 일도 없었다.</p>'
 };
-const winHtml = () => `<div class="tabs" role="tablist" aria-label="${WIN[win].name}">${Object.entries(WIN[win].tabs).map(([id, n]) => `<button role="tab" id="t-${id}" data-a="tab" data-id="${id}" aria-selected="${id === tab}" aria-controls="panel" tabindex="${id === tab ? 0 : -1}">${n}</button>`).join('')}</div><div id="panel" role="tabpanel" aria-labelledby="t-${tab}">${win === 'people' ? mapHtml(tab) : PANEL[tab]()}</div>`;
+const winHtml = () => `<div class="tabs" role="tablist" aria-label="${WIN[win].name}">${Object.entries(WIN[win].tabs).map(([id, n]) => `<button role="tab" id="t-${id}" data-a="tab" data-id="${id}" aria-selected="${id === tab}" aria-controls="panel" tabindex="${id === tab ? 0 : -1}">${n}</button>`).join('')}</div><div id="panel" role="tabpanel" aria-labelledby="t-${tab}">${win === 'people' ? mapHtml(tab) : win === 'assets' ? ASSET[tab]() : PANEL[tab]()}</div>`;
 const openWin = (w, t) => { win = w; tab = t; openSheet(WIN[w].name, winHtml()); sheet.firstElementChild.classList.add('win'); sheet.firstElementChild.classList.toggle('map', w === 'people'); wires(); };
+/* ── 재산 창 ── 산 뒤의 값과 지난 1년은 보여 주지만, 앞으로 오를지는 말하지 않는다 */
+const big = v => SIM.won(Math.round(v)), sign = v => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(1) + '%';
+function chart(log) { // 해마다 1월의 재산
+  if (log.length < 3) return '<p class="soft">재산의 흐름은 몇 해 지나면 그려진다.</p>';
+  const W = 600, H = 150, v = log.map(x => x[1]), hi = Math.max(...v, 1), lo = Math.min(...v, 0), a0 = log[0][0], a1 = log[log.length - 1][0];
+  const X = a => (a - a0) / (a1 - a0) * W, Y = n => H - (n - lo) / (hi - lo) * (H - 8) - 4;
+  return `<figure class="flow"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${a0}살 ${big(v[0])}에서 ${a1}살 ${big(v[v.length - 1])}까지, 가장 많을 때 ${big(hi)}"><path class="z" d="M0 ${Y(0)}H${W}"/><path d="M${log.map(([a, n]) => X(a).toFixed(1) + ' ' + Y(n).toFixed(1)).join('L')}"/></svg><figcaption><span>${a0}살</span><span>가장 많을 때 ${big(hi)}</span><span>${a1}살</span></figcaption></figure>`;
+}
+const ASSET = {
+  sum() {
+    if (S.age < 72) return '<p>아직 돈을 모른다.</p>';
+    const E = SIM.estate(S), f = S.indep && S.flow, h = S.home;
+    const parts = [['예금', Math.max(0, S.money)], ...E.kinds.map(k => [k.name, k.v]), ['세놓은 부동산', E.rooms.reduce((n, r) => n + r.value, 0)], ['사는 집', h ? Math.max(0, h.value - h.loan) : 0]].map((p, i) => [...p, i]).filter(p => p[1] >= 1), all = parts.reduce((n, p) => n + p[1], 0);
+    return `<p class="total"><span>모두 더하면</span><b>${big(E.total)}</b></p>${all > 0 ? `<div class="mix" aria-hidden="true">${parts.map(p => `<i class="m${p[2]}" style="flex:${p[1]}"></i>`).join('')}</div>
+      <ul class="legend">${parts.map(p => `<li><i class="m${p[2]}"></i><span>${p[0]}${p[0] === '사는 집' && h.loan > 0 ? ' (대출을 뺀 값)' : ''}</span><b>${big(p[1])}</b><small>${Math.round(p[1] / all * 100)}%</small></li>`).join('')}</ul>` : ''}
+      ${S.indep ? chart(E.log) : ''}
+      ${f ? `<h3>지난달 통장</h3>${dl([['들어온 돈', yen(f.in)], ['나간 돈', yen(f.out)], S.debt > 1 && ['남은 학자금 대출', SIM.won(S.debt)]])}` : S.indep ? '' : '<p class="soft">살림은 부모님이 꾸린다.</p>'}
+      <h3>집</h3>${dl([['사는 집', SIM.houseName(S)], h && ['지금 팔면', SIM.won(h.value)], h && ['남은 주택 대출', h.loan > 0 ? SIM.won(h.loan) : '없음'], S.emptyHouse && ['비워 둔 본가', '한 채']])}`;
+  },
+  trade() {
+    const E = SIM.estate(S); if (!E.can) return '<p>독립해서 살림을 꾸리면 쓸 수 있다.</p>';
+    const b = (k, x, t, off) => `<button data-a="trade" data-id="${k.id}" data-x="${x}" aria-label="${k.name} ${t}" ${off ? 'disabled' : ''}>${t}</button>`;
+    return `<p class="total"><span>예금</span><b>${big(E.money)}</b></p><p class="soft">${E.mood}. 사고파는 데는 시간이 들지 않는다. 이익에는 세금이 20% 붙는다.</p>
+      ${E.kinds.map(k => `<section class="kind"><header><div><h3>${k.name}</h3><small>${k.desc}. ${k.risk}.</small></div><b>${k.v >= 0.5 ? big(k.v) : '없음'}</b></header>
+        <p class="nums">${k.v >= 0.5 && k.b > 0 ? `<span>산 뒤로 <b class="${k.v >= k.b ? 'up' : 'down'}">${sign(k.v / k.b - 1)}</b></span>` : ''}${k.year === null ? '' : `<span>지난 1년 값 ${sign(k.year)}</span>`}${k.room < 1800 ? `<span>더 넣을 수 있는 원금 ${big(k.room)}</span>` : ''}</p>
+        <div class="deal"><span>사기</span>${b(k, 10, '10만', E.money < 10 || k.room < 10)}${b(k, 100, '100만', E.money < 100 || k.room < 100)}${b(k, 'half', '예금 절반', E.money < 10 || k.room < 1)}</div>
+        <div class="deal"><span>팔기</span>${b(k, -10, '10만', k.v < 10)}${b(k, -100, '100만', k.v < 100)}${b(k, 'all', '전부', k.v < 0.5)}</div>
+        <div class="deal"><span>매달</span><button data-a="auto" data-id="${k.id}" data-x="-1" aria-label="${k.name} 매달 넣는 돈 줄이기" ${k.auto > 0 ? '' : 'disabled'}>−</button><output>${k.auto ? k.auto + '만 엔' : '안 함'}</output><button data-a="auto" data-id="${k.id}" data-x="1" aria-label="${k.name} 매달 넣는 돈 늘리기" ${k.auto < RULES.invest.autoMax ? '' : 'disabled'}>+</button></div></section>`).join('')}
+      <p class="soft">매달 넣기는 생활비 반년 치가 남아 있을 때만 나간다.</p>`;
+  },
+  rooms() {
+    const E = SIM.estate(S); if (!E.can) return '<p>독립해서 살림을 꾸리면 쓸 수 있다.</p>';
+    return `<p class="total"><span>한 달 집세에서 관리비를 빼면</span><b>${E.rooms.length ? (E.rent < 0 ? '−' : '') + yen(Math.abs(E.rent)) : '없음'}</b></p>
+      <h3>세놓은 곳</h3>${E.rooms.length ? E.rooms.map(r => `<div class="room">${pic(`${r.name}. ${r.place}`, 'face')}<div><b>${r.name}</b><small>${r.place}. ${r.empty ? '<b class="down">비어 있다</b>' : `한 달 집세 ${yen(r.rent)}`}</small><small>지금 값 ${big(r.value)}, 산 값 ${big(r.price)}</small></div><button class="quiet" data-a="sellroom" data-i="${r.i}" aria-label="${r.name} 팔기">팔기</button></div>`).join('') : '<p class="soft">아직 없다.</p>'}
+      <h3>나온 매물</h3><p class="soft">대출 없이 모은 돈으로만 산다. 예금이 모자라면 다른 자산을 팔아 채운다. 팔 때 5%가 든다. ${E.full ? '다섯 곳까지만 가질 수 있다.' : ''}</p>
+      ${E.shop.map(r => `<div class="room">${pic(`${r.name}의 매물 사진`, 'face')}<div><b>${r.name}</b><small>${r.desc}</small><small>${big(r.price)}, 한 달 집세 ${yen(r.rent)}</small></div><button class="quiet" data-a="buyroom" data-id="${r.id}" aria-label="${r.name} 사기" ${r.ok ? '' : 'disabled'}>사기</button></div>`).join('')}`;
+  }
+};
+let dirty = false;
+function redeal(sel) { // 창의 자리를 그대로 두고 다시 그린다
+  dirty = true; store(); const box = sheet.firstElementChild, y = box.scrollTop; sheet.querySelector('.body').innerHTML = winHtml(); box.scrollTop = y;
+  const b = sel && sheet.querySelector(sel); (b && !b.disabled ? b : sheet.querySelector('#t-' + tab)).focus({ preventScroll: true });
+}
+
+/* ── 책상 위 ── 연인과 배우자에게서 온 편지와 선물 */
+const mailName = m => `${m.who}의 ${m.k === 'g' ? '선물' : '편지'}`;
+function desk() {
+  const L = (S.mail || []).map((m, i) => [m, i]); if (!L.length) return '';
+  const show = L.slice().sort((a, b) => (a[0].read ? 1 : 0) - (b[0].read ? 1 : 0) || b[1] - a[1]).slice(0, 3);
+  return `<h3>책상 위</h3><div class="notes">${show.map(([m, i]) => `<button class="note${m.read ? '' : ' new'}" data-a="mail" data-i="${i}">${pic(m.img, '')}<span>${esc(mailName(m))}${m.read ? '' : '<b>새로 옴</b>'}</span></button>`).join('')}</div>${L.length > 3 ? `<button class="link" data-a="mailbox">모아 둔 것 ${L.length}개 보기</button>` : ''}`;
+}
+const letter = (m, back) => `<div class="letter">${pic(m.img, 'mid')}<div class="paper"><p>${esc(S.name)}에게</p>${m.t.split('\n').map(x => `<p>${esc(x)}</p>`).join('')}<p class="from">${esc(m.who)}</p></div><p class="soft">${ageText({ age: m.at })}, ${calendar(S, m.at)}</p>${back ? '<button class="quiet" data-a="mailbox">다른 편지 보기</button>' : ''}</div>`;
+const box = () => `<ul class="mailbox">${(S.mail || []).map((m, i) => `<li><button class="row plan" data-a="mail" data-i="${i}"><span><b>${esc(mailName(m))}</b><small>${ageText({ age: m.at })}. ${esc(m.img)}</small></span><span class="mark">${m.read ? '다시 읽기' : '열어 보기'}</span></button></li>`).reverse().join('')}</ul>`;
+
 /* ── 인물 창 ── 나를 가운데 두고 선으로 잇는다. 선이 굵을수록 가깝다 */
 const KIN = ['mother', 'father', 'gran', 'sib', 'child', 'grandchild'], ORDER = ['gran', 'mother', 'father', 'sib', 'partner', 'child', 'grandchild'];
 const GROUP = {
@@ -139,7 +187,7 @@ window.addEventListener('resize', () => { if (!sheet.hidden) wires(); });
 function top(right) {
   return `<header class="top"><h1 class="age">${ageText(S)}</h1><span class="when">${calendar(S)}, ${SIM.stageOf(S).name}</span><span class="sp"></span>${right || menu}</header>`;
 }
-const menu = '<button class="link" data-a="status">상태창</button><button class="link" data-a="people">인물</button><button class="link" data-a="title">나가기</button>';
+const menu = '<button class="link" data-a="status">상태창</button><button class="link" data-a="people">인물</button><button class="link" data-a="assets">재산</button><button class="link" data-a="title">나가기</button>';
 function dayBar() {
   const sl = SIM.slots(S), av = Object.fromEntries(SIM.acts(S).map(a => [a.id, a])), cells = [];
   const seg = (name, n, cls) => { if (n > 0) cells.push(`<div class="cell ${cls}${n > 1 ? '' : ' one'}" style="grid-column:span ${n};--n:${n}"><span>${esc(name)}</span></div>`); };
@@ -158,7 +206,7 @@ function rows() {
   return `<div class="group"><h3>시간을 어디에 쓸까</h3>${a}</div>${p ? `<div class="group"><h3>인생의 계획</h3>${p}</div>` : ''}`;
 }
 function plan() {
-  return `<div class="wrap">${top(menu)}<div class="two"><main>${pic(SIM.scene(S), 'wide low')}<div class="day" id="day">${dayBar()}</div><div id="rows">${rows()}</div></main><aside>${side()}</aside></div>
+  return `<div class="wrap">${top(menu)}<div class="two"><main>${pic(SIM.scene(S), 'wide low')}<section class="desk">${desk()}</section><div class="day" id="day">${dayBar()}</div><div id="rows">${rows()}</div></main><aside>${side()}</aside></div>
     <div class="bar"><div><span class="msg" id="msg">${msg()}</span>${SIM.stageOf(S).glide ? '<button class="go" data-a="run">자란다</button>' : '<button class="quiet" data-a="live">한 달 살기</button><button class="go" data-a="run">일이 생길 때까지</button>'}</div></div></div>`;
 }
 let quiet = '';
@@ -205,8 +253,9 @@ function live(max) { // 조용히 지나간 달은 화면을 바꾸지 않고 �
   const n = last.to - last.from;
   if (glide || last.dead || last.blocks.length || last.feel.length) return go('report');
   if (SIM.fork(S)) return go('fork');
+  const come = last.mail && S.mail[S.mail.length - 1];
   const by = document.activeElement && document.activeElement.dataset.a, y = window.scrollY; fit();
-  quiet = `${n > 1 ? span(n) + '이' : '한 달이'} 조용히 지났다.` + (last.changed ? ' 쓸 수 있는 시간이 달라졌다.' : '');
+  quiet = `${n > 1 ? span(n) + '이' : '한 달이'} 조용히 지났다.` + (come ? ` ${come.who}에게서 ${come.k === 'g' ? '선물이' : '편지가'} 왔다.` : '') + (last.changed ? ' 쓸 수 있는 시간이 달라졌다.' : '');
   view = 'plan'; store(); draw(); window.scrollTo(0, y); const b = by && document.querySelector(`.bar [data-a="${by}"]`); if (b) b.focus({ preventScroll: true });
 }
 function showTab() { sheet.querySelector('.body').innerHTML = winHtml(); wires(); sheet.querySelector('#t-' + tab).focus({ preventScroll: true }); sheet.firstElementChild.scrollTop = 0; }
@@ -221,7 +270,8 @@ function next() {
 }
 function openSheet(t, html) { sheet.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${t}"><div class="head"><h2>${t}</h2><button class="quiet" data-a="close">닫기</button></div><div class="body">${html}</div></div>`; back = document.activeElement; sheet.hidden = false; document.body.style.overflow = 'hidden'; sheet.querySelector('button').focus(); }
 let back = null;
-function closeSheet() { sheet.hidden = true; document.body.style.overflow = ''; if (back && back.isConnected) back.focus({ preventScroll: true }); back = null; }
+function closeSheet() { sheet.hidden = true; const re = dirty && view === 'plan', y = window.scrollY, from = re && back && back.dataset ? back.dataset : null; dirty = false;
+  if (re) { draw(); window.scrollTo(0, y); back = from && from.a ? [...document.querySelectorAll(`[data-a="${from.a}"]`)].find(b => b.dataset.i === from.i && b.offsetParent) || document.querySelector('header [data-a="status"]') : null; } document.body.style.overflow = ''; if (back && back.isConnected) back.focus({ preventScroll: true }); back = null; }
 
 const ACT = {
   resume() { const n = load(KEY); S = n.S; A = n.A || {}; P = n.P || []; last = n.last; go(n.view === 'title' ? 'plan' : n.view); },
@@ -235,7 +285,11 @@ const ACT = {
   planp(b) { const id = b.dataset.id; P = P.includes(id) ? P.filter(x => x !== id) : P.concat(id); if (id === 'baby') S.flags.wantBaby = P.includes('baby') ? 1 : 0; redo(`[data-a="planp"][data-id="${id}"]`); },
   live() { live(1); }, run() { live(RULES.runMax); },
   next, choose(b) { last = SIM.choose(S, b.dataset.id); if (!last.text) return next(); go('chose'); },
-  status() { openWin('status', 'me'); }, people() { openWin('people', 'all'); }, tab(b) { tab = b.dataset.id; showTab(); }, close() { draft = null; closeSheet(); },
+  status() { openWin('status', 'me'); }, people() { openWin('people', 'all'); }, assets() { openWin('assets', 'sum'); },
+  trade(b) { const id = b.dataset.id, x = b.dataset.x, k = SIM.estate(S).kinds.find(q => q.id === id); SIM.trade(S, id, x === 'half' ? S.money / 2 : x === 'all' ? -k.v : +x); redeal(`[data-a="trade"][data-id="${id}"][data-x="${x}"]`); },
+  auto(b) { const id = b.dataset.id; SIM.setAuto(S, id, (S.auto[id] || 0) + +b.dataset.x); redeal(`[data-a="auto"][data-id="${id}"][data-x="${b.dataset.x}"]`); },
+  buyroom(b) { SIM.buyRoom(S, b.dataset.id); redeal(`[data-a="buyroom"][data-id="${b.dataset.id}"]`); }, sellroom(b) { SIM.sellRoom(S, +b.dataset.i); redeal(); },
+  mail(b) { const m = S.mail[+b.dataset.i], many = S.mail.length > 1; if (!m.read) { m.read = 1; dirty = true; store(); } openSheet(mailName(m), letter(m, many)); }, mailbox() { openSheet('편지와 선물', box()); }, tab(b) { tab = b.dataset.id; showTab(); }, close() { draft = null; closeSheet(); },
   past(b) { const p = load(PAST, [])[+b.dataset.i]; document.body.dataset.stage = 'end'; app.innerHTML = remember(p.M, p.name, p.from); view = 'title'; draft = 'sure'; window.scrollTo(0, 0); }
 };
 document.addEventListener('click', e => { if (e.target === sheet) return ACT.close(); const b = e.target.closest('[data-a]'); if (b && !b.disabled) ACT[b.dataset.a](b); });
