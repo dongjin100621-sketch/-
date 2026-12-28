@@ -12,7 +12,7 @@ const RULES = {
     { id: 'baby',   name: '젖먹이',       from: 0,  months: 1, cap: 3,  glide: 36, scene: 0.7, event: 0.35 },
     { id: 'infant', name: '유아',         from: 3,  months: 1, cap: 4,  glide: 24, scene: 0.7, event: 0.35 },
     { id: 'child',  name: '소학생',       from: 6,  months: 1, cap: 10, scene: 2,   event: 0.9, april: true },
-    { id: 'teen',   name: '십대',         from: 12, months: 1, cap: 12, scene: 3.4, event: 4, april: true },
+    { id: 'teen',   name: '십대',         from: 12, months: 1, cap: 12, scene: 3, event: 3, april: true },
     { id: 'youth',  name: '청년',         from: 18, months: 1, cap: 12, scene: 3.2, event: 3.2, april: true },
     { id: 'adult',  name: '장년',         from: 30, months: 1, cap: 12, scene: 2.2, event: 2.6 },
     { id: 'middle', name: '중년',         from: 45, months: 1, cap: 12, scene: 1,   event: 0.7 },
@@ -32,6 +32,7 @@ const RULES = {
     nap:     { cat: '쉼',          max: 3, cost: 0 },
     book:    { cat: '배움',        max: 3, cost: 0 },
     study:   { cat: '배움',        max: 5, cost: 0 },
+    club:    { cat: '좋아하는 것', max: 3, cost: 0 },
     juku:    { cat: '배움',        max: 2, cost: 0 },
     arbeit:  { cat: '일',          max: 4, cost: 0 },
     over:    { cat: '일',          max: 4, cost: 0 },
@@ -97,6 +98,21 @@ const RULES = {
     care:    { name: '요양보호사',         mult: 0.95, months: 14,   slots: 6, risk: 0.008, swing: 0,    need: 8,  retire: 400, desc: '늘 사람이 모자란 일터. 노인들의 하루를 돕는다.' },
     creator: { name: '프리랜서 작가',      mult: 0.70, months: 12,   slots: 5, risk: 0.03,  swing: 0.45, need: 60, retire: 0, own: true, hobby: true, desc: '좋아하는 것으로 먹고살아 본다. 수입은 들쭉날쭉하다.' },
     shop:    { name: '작은 가게 주인',     mult: 1.05, months: 12,   slots: 7, risk: 0.04,  swing: 0.30, need: 0,  retire: 0, own: true, capital: 500, desc: '모은 돈 500만 엔이 든다. 문을 여는 날도 닫는 날도 내가 정한다.' },
+    /* 숨은 직업: key = 살아온 길에 따라 나타난다(school.js의 unlocked). quit = 몸이 말리는 나이 [전부 가정] */
+    pro:     { name: '프로 선수',          payAt: [[18, 600], [23, 1500], [30, 3600], [36, 1800]], slots: 8, risk: 0.045, swing: 0.15, need: 118, miss: ['울리지 않은 전화', '지명 회의가 있던 날, 전화기 앞에 정장을 입고 앉아 있었다. 전화는 울리지 않았다.'], retire: 0, own: true, key: 1, quit: 34, img: '이름이 새겨진 등번호', first: '프로 선수가 되었다. 등에 적힌 이름을 거울로 보면 거꾸로였다.', gone: ['전력 외 통보 전화', '구단에서 전화가 왔다. 내년 명단에 이름이 없다고 했다.'], desc: '구단에서 온 전화. 몸으로 버는 동안만 할 수 있는 일이다.' },
+    athlete: { name: '실업팀 선수',        mult: 1.08, months: 16, slots: 7, risk: 0.015, swing: 0, need: 93, miss: ['입단 시험의 번호표', '입단 시험에서 떨어졌다. 등에 붙인 번호표를 떼다가 옷핀에 손가락을 찔렸다.'], retire: 400, key: 1, quit: 32, img: '회사 이름이 적힌 유니폼', first: '실업팀에 들어갔다. 오전에는 사무실, 오후에는 경기장이다.', desc: '회사에 다니며 뛴다. 은퇴하면 다시 일자리를 찾는다.' },
+    coach:   { name: '지도자',             mult: 1.02, months: 15.5, slots: 6, risk: 0.012, swing: 0, need: 14, retire: 900, key: 1, img: '목에 건 호루라기', first: '아이들을 가르치게 되었다. 첫날, 자기를 가르친 사람의 말투가 입에서 나왔다.', desc: '뛰던 사람이 가르치는 사람이 된다.' },
+    musician: { name: '악단 단원',         mult: 1.02, months: 15, slots: 6, risk: 0.012, swing: 0.05, need: 66, retire: 700, key: 1, img: '무대 뒤의 검은 옷들', first: '악단에 들어갔다. 자리가 하나 나는 데 십 년이 걸린다는 자리였다.', desc: '오디션이 있다. 자리는 하나다.' },
+    actor:   { name: '배우',               mult: 0.78, months: 12, slots: 6, risk: 0.035, swing: 0.75, need: 40, retire: 0, own: true, key: 1, img: '작은 극장의 분장실 거울', first: '배우가 되었다. 첫 역은 "지나가는 사람 2"였다. 어디서 왔는지까지 정해 두었다.', gone: ['걸리지 않은 전화', '부르는 곳이 없어졌다. 대본 없이 맞는 아침이 이어졌다.'], desc: '작은 극장에서 시작한다. 수입은 하늘에 달렸다.' },
+    illust:  { name: '일러스트레이터',     mult: 0.92, months: 12, slots: 5, risk: 0.025, swing: 0.4, need: 34, retire: 0, own: true, key: 1, img: '창가의 태블릿과 식은 차', first: '그림으로 먹고살기 시작했다. 첫 의뢰는 두부 가게 간판의 고양이였다.', gone: ['답이 없는 메일함', '의뢰가 끊겼다. 메일함을 새로 고치는 것이 일이 되었다.'], desc: '의뢰를 받아 그린다. 마감이 곧 달력이다.' },
+    designer: { name: '디자이너',          mult: 1.03, months: 15, slots: 6, risk: 0.018, swing: 0, need: 34, retire: 800, key: 1, img: '벽에 붙은 시안 서른 장', first: '디자이너가 되었다. "조금만 더 심플하게"라는 말을 첫 주에 열한 번 들었다.', desc: '남의 생각을 눈에 보이게 만든다.' },
+    dev:     { name: '개발자',             mult: 1.14, months: 15.5, slots: 6, risk: 0.018, swing: 0, need: 38, retire: 900, key: 1, img: '세 개의 화면과 고무 오리', first: '개발자가 되었다. 첫 주에 고친 한 줄이 다음 날 다른 다섯 줄을 부쉈다.', desc: '안 되는 이유를 찾는 일. 되면 그것도 이유를 모른다.' },
+    researcher: { name: '연구원',          mult: 1.12, months: 16, slots: 6, risk: 0.012, swing: 0, need: 54, retire: 1200, key: 1, img: '빼곡한 실험 노트', first: '연구원이 되었다. 답이 있는 문제를 푸는 일은 끝났다.', desc: '모르는 것을 직업으로 삼는다.' },
+    teacher: { name: '교사',               mult: 1.08, months: 16.5, slots: 7, risk: 0.002, swing: 0, need: 38, retire: 1900, key: 1, img: '교탁에서 본 교실', first: '교사가 되었다. 첫 조회에서 이름을 부르다가 한 명을 빼먹었다. 그 아이 이름을 가장 먼저 외웠다.', desc: '이번에는 칠판을 등지고 선다. 방과 후까지 길다.' },
+    doctor:  { name: '의사',               payAt: [[24, 480], [30, 950], [40, 1500], [60, 1700]], slots: 8, risk: 0.002, swing: 0, need: 0, retire: 1500, key: 1, img: '목에 건 청진기', first: '의사가 되었다. 수련의 첫 달에 신발을 두 번 갈았다.', desc: '당직이 있다. 쉬는 날에도 전화가 온다.' },
+    lawyer:  { name: '변호사',             payAt: [[23, 500], [30, 850], [40, 1300], [60, 1400]], slots: 7, risk: 0.008, swing: 0.1, need: 60, retire: 0, key: 1, img: '해바라기 배지', first: '변호사가 되었다. 첫 의뢰인은 옆집과 감나무 가지로 다투고 있었다.', desc: '사법 시험이 있다. 남의 싸움을 대신 정리한다.' },
+    staff:   { name: '정당 직원',          mult: 1.0, months: 15, slots: 7, risk: 0.01, swing: 0, need: 24, retire: 700, key: 1, img: '전화기 여덟 대가 놓인 책상', first: '정당에서 일하게 되었다. 첫 일은 전단지 이만 장을 접는 것이었다.', desc: '학생회장의 다음 책상. 언젠가 선거에 나갈지도 모른다.' },
+    founder: { name: '창업가',             mult: 0.85, months: 12, slots: 8, risk: 0.05, swing: 0.45, need: 0, retire: 0, own: true, capital: 120, key: 1, img: '차고의 접이식 책상', first: '회사를 만들었다. 직원은 한 명, 자기 자신이었다. 명함에 대표라고 적는 데 하루를 고민했다.', gone: ['정리한 사무실의 화분', '회사를 접었다. 화분 하나를 들고 나왔다. 그것만 자라고 있었다.'], desc: '120만 엔이 든다. 대부분 망하고, 가끔 커진다.' },
     /* 집안의 일: origin = 그 집에서 태어나야 고를 수 있다. payAt = [나이, 1년 수입] [가정]. 의원 수입은 세비와 기말수당을 더한 어림값 */
     heir:    { name: '그룹 회사 후계자',   payAt: [[22, 520], [30, 900], [40, 1900], [50, 3200], [60, 4000]], slots: 7, risk: 0, swing: 0, need: 0, retire: 0, own: true, origin: 'zaibatsu', until: 45, desc: '사원에서 시작하지만 모두가 누구인지 안다. 마음이 무거운 일이다.' },
     aide:    { name: '의원 비서',          mult: 1.12, months: 15.5, slots: 7, risk: 0.008, swing: 0, need: 0, retire: 700, origin: 'politic', until: 55, desc: '아버지의 사무실에서 배운다. 언젠가 선거에 나갈 사람의 자리다.' },
@@ -158,6 +174,7 @@ const RULES = {
      일을 그만두면 stay보다 가까운 사람만 친구로 남는다. help = 동료와의 가까움이 승진에 미치는 크기 */
   crew: {
     stay: 50, help: 0.12, gain: 1,
+    coach: [['주장', -240, -120, 0]], dev: [['옆자리 개발자', -24, 60, 0], ['팀장', 60, 160, 0], ['신입', -80, -36, 36]], designer: [['팀장', 60, 200, 0], ['영업 담당', -24, 80, 0]], teacher: [['교감', 200, 320, 0], ['옆 반 담임', -12, 90, 0], ['신규 교사', -100, -36, 48]], doctor: [['지도 의사', 120, 260, 0], ['수간호사', 60, 240, 0], ['수련의', -90, -36, 48]], researcher: [['연구실장', 120, 260, 0], ['같은 조 연구원', -24, 60, 0]], pro: [['감독', 200, 400, 0], ['같은 방 동기', -10, 10, 0]], athlete: [['감독', 160, 320, 0], ['팀 동료', -36, 36, 0]], musician: [['수석 연주자', 100, 260, 0]], lawyer: [['선배 변호사', 80, 240, 0]], staff: [['지역 책임자', 120, 300, 0]], founder: [['첫 직원', -48, 48, 10]], actor: [['연출가', 60, 260, 0]],
     heir: [['비서실장', 180, 300, 0], ['같은 층 이사', 60, 180, 0], ['현장 출신 부장', 100, 220, 30]], aide: [['선임 비서', 120, 260, 0], ['지역 사무실 직원', -24, 120, 0]], diet: [['정책 비서', -120, 60, 0], ['같은 당 의원', -20, 180, 0]],
     big: [['상사', 120, 240, 0], ['입사 동기', -10, 10, 0], ['후배', -70, -30, 36]], small: [['사장', 180, 330, 0], ['선배', 24, 90, 0], ['후배', -70, -30, 36]], public: [['계장', 120, 220, 0], ['입사 동기', -10, 10, 0], ['후배', -70, -30, 36]],
     nurse: [['수간호사', 140, 240, 0], ['같은 병동 동료', -24, 36, 0], ['후배', -70, -30, 36]], tech: [['반장', 140, 260, 0], ['같은 조 동료', -24, 48, 0], ['후배', -70, -30, 36]], craft: [['주방장', 140, 260, 0], ['주방 동료', -24, 48, 0], ['수습생', -100, -40, 48]],
@@ -218,6 +235,7 @@ const RULES = {
       book:    { culture: 3.5, focus: 2.5, create: 2, express: 1.5 },
       study:   { focus: 3, culture: 1.5 },
       juku:    { focus: 3 },
+      club:    { focus: 1.5, trust: 1, habit: 1 },
       arbeit:  { talk: 3, money: 3.5, trust: 1.5 },
       over:    { network: 1.8, focus: 1, habit: -2.5, power: -0.8 },
       skill:   { culture: 2.2, focus: 2 },
@@ -237,11 +255,13 @@ const RULES = {
       baseball: { power: 2.5, reflex: 3.5, trust: 1 }, draw: { create: 3.5, express: 3 }, piano: { express: 3.8, focus: 1.8 }, insect: { culture: 2.5, focus: 2, create: 1 },
       game: { reflex: 2.2, focus: 1.5, create: 1.2 }, story: { create: 3.8, express: 2.8 }, train: { culture: 3.5, network: 1 }, cook: { care: 2.8, create: 2, habit: 1.2 }
     },
-    club: { baseball: { power: 5, reflex: 5, trust: 2 }, brass: { express: 5, focus: 3, trust: 2 }, track: { power: 6, reflex: 4, focus: 1.5 }, art: { create: 6, express: 4 } },
+    club: { baseball: { power: 5, reflex: 5, trust: 2 }, brass: { express: 5, focus: 3, trust: 2 }, track: { power: 6, reflex: 4, focus: 1.5 }, art: { create: 6, express: 4 },
+      soccer: { reflex: 6, power: 4, trust: 2 }, kendo: { focus: 5, habit: 4, reflex: 3 }, drama: { express: 6, talk: 4, empathy: 2 }, science: { focus: 5, create: 4, culture: 3 }, council: { network: 5, trust: 4, talk: 4 }, none: { habit: 0.5, money: 1.5 } },
     school: { primary: { talk: 1.5, culture: 2, focus: 1.5, trust: 1, power: 1, reflex: 1 }, middle: { culture: 1.8, focus: 1.8, talk: 1, power: 1 }, high: { culture: 1.8, focus: 1.8, talk: 1 }, univ: { culture: 4.5, talk: 1.5, network: 2 }, senmon: { focus: 2, trust: 1.5, care: 1 } },
     job: {
       big: { network: 2.6, trust: 1.4, talk: 1.2, money: 1.2 }, small: { trust: 2.4, talk: 1.6, network: 1.2, money: 1.2 }, public: { trust: 3, culture: 1.4, empathy: 0.8 }, nurse: { care: 3.6, empathy: 2.4, trust: 1.6 },
       tech: { focus: 2.8, power: 1.6, trust: 1.2 }, craft: { create: 2.2, focus: 2, power: 1, care: 1 }, care: { care: 4, empathy: 2.8 }, creator: { create: 3.8, express: 3.6 }, shop: { money: 3.8, talk: 2.6, network: 1.6 }, freeter: { talk: 1.6, money: 1 },
+      pro: { power: 3, reflex: 3 }, athlete: { power: 3, trust: 2 }, coach: { trust: 3, talk: 2, empathy: 1.5 }, musician: { express: 4, focus: 2 }, actor: { express: 4.5, empathy: 2 }, illust: { create: 4.5, express: 2 }, designer: { create: 3.5, trust: 1.5 }, dev: { focus: 3.5, create: 2 }, researcher: { focus: 3, culture: 3 }, teacher: { care: 2.6, talk: 2.4, trust: 1.6 }, doctor: { care: 3, focus: 2.4, trust: 1 }, lawyer: { talk: 3, culture: 2, network: 1.4 }, staff: { network: 3.4, talk: 2, trust: 1.4 }, founder: { money: 3.6, network: 2, create: 1.6 },
       heir: { network: 3.4, money: 3, talk: 1.4 }, aide: { network: 3.4, trust: 1.8, talk: 1.6 }, diet: { network: 3, talk: 2.6, express: 2 }
     },
     elite: { network: 2.4, culture: 1.2 }, tutor: { culture: 1.4, focus: 1 },   // 명문 학교에 다닐 때, 집안의 수업을 받을 때
@@ -276,7 +296,8 @@ const RULES = {
     },
     jobNeed: {
       big: { talk: 2, culture: 1, network: 1 }, small: { talk: 1, trust: 2 }, public: { culture: 2, trust: 2, focus: 1 }, nurse: { care: 2, empathy: 2, power: 1 }, tech: { focus: 2, power: 1 },
-      craft: { create: 1, focus: 1, power: 1 }, care: { care: 2, empathy: 2 }, creator: { create: 2, express: 2 }, shop: { money: 2, talk: 1, network: 1 }, freeter: { talk: 1, power: 1 }, heir: { money: 2, network: 2, trust: 1 }, aide: { network: 2, trust: 2, talk: 1 }, diet: { talk: 2, network: 2 }
+      craft: { create: 1, focus: 1, power: 1 }, care: { care: 2, empathy: 2 }, creator: { create: 2, express: 2 }, shop: { money: 2, talk: 1, network: 1 }, freeter: { talk: 1, power: 1 }, heir: { money: 2, network: 2, trust: 1 },
+      pro: { power: 2, reflex: 2, focus: 1 }, athlete: { power: 2, reflex: 1, trust: 1 }, coach: { trust: 2, talk: 1 }, musician: { express: 2, focus: 1 }, actor: { express: 2, talk: 1 }, illust: { create: 2, express: 1 }, designer: { create: 2, trust: 1 }, dev: { focus: 2, create: 1 }, researcher: { focus: 2, culture: 1 }, teacher: { care: 1, talk: 2, trust: 1 }, doctor: { focus: 1, care: 2 }, lawyer: { talk: 2, culture: 2 }, staff: { network: 2, talk: 1 }, founder: { money: 2, network: 1, create: 1 }, aide: { network: 2, trust: 2, talk: 1 }, diet: { talk: 2, network: 2 }
     }
   },
 

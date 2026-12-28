@@ -20,6 +20,7 @@ function go(v) { view = v; if (S) store(); draw(); window.scrollTo(0, 0); const 
 
 function draw() {
   document.body.dataset.stage = view === 'end' ? 'end' : S && view !== 'title' ? SIM.stageOf(S).id : '';
+  document.body.dataset.season = S && S.school && /plan|report|fork|chose/.test(view) && SIM.board(S) ? SIM.season(S) : '';
   app.innerHTML = ({ title, birth, plan, report, fork, chose, end })[view]();
 }
 
@@ -58,9 +59,17 @@ function side() {
     <button class="quiet all" data-a="status">상태창</button><button class="quiet all" data-a="people">인물</button><button class="quiet all" data-a="assets">재산</button><section class="desk">${desk()}</section>`;
 }
 
+/* ── 학교 ── 4월에서 3월까지의 한 해를 칸으로 보여 준다. 무엇이 있는지는 보이고, 어떻게 될지는 안 보인다 */
+function boardHtml() {
+  const b = SIM.board(S); if (!b) return '';
+  return `<section class="year"><p><b>${b.grade}</b><span>${b.season}${b.wear ? ', ' + b.wear : ''}</span></p><ol>${b.cells.map(c => `<li class="${c.s}${c.t ? ' on' : ''}"${c.s === 'now' ? ' aria-current="date"' : ''}><small>${c.m}월</small><b>${c.t}</b></li>`).join('')}</ol></section>`;
+}
+const roomHtml = s => `<div class="class" role="img" aria-label="교실 배치도. 앞에서 ${['첫', '둘', '셋', '넷', '다섯', '여섯'][s.at[1]]}째 줄"><i class="desk0">교탁</i>${Array.from({ length: 36 }, (_, i) => { const me = i % 6 === s.at[0] && Math.floor(i / 6) === s.at[1], by = s.who && i % 6 === (s.at[0] < 5 ? s.at[0] + 1 : 4) && Math.floor(i / 6) === s.at[1]; return `<i class="${me ? 'me' : by ? 'by' : ''}">${me ? '나' : by ? esc(s.who) : ''}</i>`; }).join('')}</div>`;
+const routeHtml = L => `<ol class="route">${L.map(x => `<li>${esc(x)}</li>`).join('')}</ol>`;
+
 /* ── 상태창 ── 플레이어가 이미 알 수 있는 것만 모아 보여 준다. 숨은 숫자는 여기서도 말로만. */
 const WIN = {
-  status: { name: '상태창', tabs: { me: '나', ability: '능력치', past: '연표' } },
+  status: { name: '상태창', tabs: { me: '나', school: '학교', ability: '능력치', past: '연표' } },
   assets: { name: '재산', tabs: { sum: '한눈에', trade: '금융', rooms: '부동산' } },
   people: { name: '인물', tabs: { all: '전체', family: '가족', love: '연인', friend: '친구', work: '동료', gone: '옛 인연' } }
 };
@@ -74,8 +83,21 @@ const PANEL = {
     return `<div class="who">${pic(`${S.name}의 얼굴. ${ageText(S)}`, 'face big')}<div><h3>${esc(S.sur)} ${esc(S.name)}</h3><p>${ageText(S)}, ${SIM.stageOf(S).name}<br>${calendar(S)}</p></div></div>
       ${gauge('몸', S.health, SIM.bodyWord(S))}${gauge('마음', S.mind, SIM.mindWord(S))}
       ${dl([S.origin && ['태어난 집', { zaibatsu: '재벌가', politic: '정치인 집안' }[S.origin] + (S.flags.fell ? ', 지금은 무너졌다' : S.flags.cut ? ', 지금은 연락이 없다' : '')], ['하는 일', doing()], SIM.hope(S) && [S.origin ? '집안의 기대' : '학교의 기대', SIM.hope(S)], S.elite && !(S.school && S.school.t !== 'univ') && ['동창', '명문 사립 소학교부터'], S.edu && ['학력', { uni: '대학 졸업', sen: '전문학교 졸업', hs: '고등학교 졸업' }[S.edu]], S.license === 'nurse' && ['자격', '간호사'], S.hobbyId && ['좋아하는 것', TEXT.hobbies[S.hobbyId][0]],
-        S.school && S.club && S.club !== 'none' && /middle|high/.test(S.school.t) && ['부 활동', TEXT.clubs[S.club][0]], ['사는 곳', `${RULES.regions[S.region].name}, ${SIM.houseName(S)}`], S.pet && ['함께 사는 동물', '고양이']])}
+        S.school && S.club && S.club !== 'none' && /middle|high/.test(S.school.t) && ['부 활동', TEXT.clubs[S.club][0]], S.major && ['배운 것', SIM.book(S) && SIM.book(S).major], ['사는 곳', `${RULES.regions[S.region].name}, ${SIM.houseName(S)}`], S.pet && ['함께 사는 동물', '고양이']])}
       <h3>요즘의 하루</h3>${day.length ? dl(day.map(([k, n]) => [esc(k), n + '칸'])) : '<p>아직 정한 것이 없다.</p>'}`;
+  },
+  school() { // 학생 수첩
+    const b = SIM.book(S); if (!b) return S.age < 72 ? '<p>아직 학교에 다니지 않는다.</p>' : S.school ? '<p>아직 적힌 것이 없다. 중학교부터 채워진다.</p>' : '<p>남아 있는 학창 시절의 기록이 없다.</p>';
+    const c = b.club, list = (L, f) => L.map(f).join('');
+    return `${boardHtml()}${b.seat ? `<h3>내 자리</h3><div class="seatbox">${roomHtml(b.seat)}<p><b>${esc(b.seatName)}</b></p></div>` : ''}
+      ${dl([b.teacher && ['담임', b.teacher + ' 선생님'], b.rank && ['지난 시험', b.rank], S.school && /middle|high/.test(S.school.t) && ['학교에서의 이름', b.fame], b.good && ['컨디션', '아주 좋다'], b.work && ['아르바이트', b.work], b.major && ['전공', b.major], b.circle && ['동아리', b.circle]])}
+      ${c ? `<h3>부 활동</h3>${c.none ? '<p>귀가부. 오후가 전부 자기 것이다.</p>' : `<div class="sub"><span><b>${c.name}${c.cap ? `, ${c.cap}` : ''}</b><small>${c.word}${c.hurt ? '. 다쳐서 쉬는 중' : c.done ? '. 은퇴했다' : ''}</small></span><i aria-hidden="true">${Array.from({ length: 6 }, (_, k) => `<u class="${k <= c.lv ? 'on' : ''}"></u>`).join('')}</i></div>`}` : ''}
+      ${b.medal.length ? `<h3>상장과 메달</h3><div class="shelf">${list(b.medal, m => `${pic(m[0], 'face')}`)}</div>` : ''}
+      ${b.eaten ? `<h3>매점 빵 도감 ${b.eaten}/${b.bread.length}</h3><div class="shelf">${list(b.bread, ([n, k]) => k ? pic(n, 'face') : '<div class="pic face none">?</div>')}</div>` : ''}
+      ${b.souv.length ? `<h3>기념품</h3><div class="shelf">${list(b.souv, x => pic(x, 'face'))}</div>` : ''}
+      ${b.button ? `<h3>두 번째 단추</h3><p>${esc(b.button.name)}, ${Math.floor(b.button.at / 12)}살의 졸업식.</p>` : ''}
+      ${b.black.length ? `<h3>잊고 싶은 날</h3><p>${list(b.black, x => `${x[1]}살, ${x[0]}`).replace(/(\d+살)(?!^)/g, (m, _, i) => (i ? '. ' : '') + m)}.</p>` : ''}
+      ${b.path.length ? `<h3>걸어온 길</h3>${routeHtml(SIM.route(S))}` : ''}`;
   },
   ability() {
     const mark = r => r.moved ? `<small class="${r.moved}">${r.moved === 'up' ? '▲ 올랐다' : '▼ 내렸다'}</small>` : '';
@@ -153,7 +175,7 @@ const past = x => x.role === 'ex' || (!x.alive && (!x.lost || x.role === 'friend
 function node(x, brief) {
   const off = past(x), st = off ? (x.role === 'ex' ? SIM.roleName(S, x) : x.lost ? '연락이 끊긴 친구' : SIM.roleName(S, x)) : SIM.roleName(S, x);
   const more = off ? (x.role === 'ex' ? '헤어졌다' : x.lost ? '' : `${Math.floor((x.died - x.b) / 12)}살에 떠났다`) : `${SIM.ageOf(S, x)}살, ${SIM.bondWord(x)}`;
-  return `<li class="node${off ? ' off' : ''}" data-w="${off ? 1 : SIM.level(x.c)}" data-k="${off ? 'off' : x.role === 'crush' ? 'some' : ''}">${pic(x.name, 'face')}<div><b>${esc(x.name)}</b><small>${st}</small>${more && brief !== true ? `<small>${more}</small>` : ''}${x.elite && x.role === 'friend' && x.alive ? '<small>명문 학교 동창</small>' : ''}${x.arranged && x.alive && x.role === 'partner' ? '<small>집안이 정한 결혼</small>' : ''}${x.care && x.alive ? `<small>${{ home: '집에서 돌보는 중', facility: '요양 시설에 있다' }[x.care] || ''}</small>` : ''}</div></li>`;
+  return `<li class="node${off ? ' off' : ''}" data-w="${off ? 1 : SIM.level(x.c)}" data-k="${off ? 'off' : x.role === 'crush' ? 'some' : ''}">${pic(x.name, 'face')}<div><b>${esc(x.name)}</b><small>${st}${x.tag && x.role === 'friend' && !off ? ', ' + x.tag : ''}</small>${more && brief !== true ? `<small>${more}</small>` : ''}${x.elite && x.role === 'friend' && x.alive ? '<small>명문 학교 동창</small>' : ''}${x.arranged && x.alive && x.role === 'partner' ? '<small>집안이 정한 결혼</small>' : ''}${x.care && x.alive ? `<small>${{ home: '집에서 돌보는 중', facility: '요양 시설에 있다' }[x.care] || ''}</small>` : ''}</div></li>`;
 }
 function cluster(L, name) { return `<div class="cluster">${name ? `<h4>${name}</h4>` : ''}<ul>${L.map(x => node(x, !!name)).join('')}</ul></div>`; }
 function mapHtml(id) {
@@ -208,7 +230,7 @@ function rows() {
   return `<div class="group"><h3>시간을 어디에 쓸까</h3>${a}</div>${p ? `<div class="group"><h3>인생의 계획</h3>${p}</div>` : ''}`;
 }
 function plan() {
-  return `<div class="wrap">${top(menu)}<div class="two"><main>${pic(SIM.scene(S), 'wide low')}<section class="desk">${desk()}</section><div class="day" id="day">${dayBar()}</div><div id="rows">${rows()}</div></main><aside>${side()}</aside></div>
+  return `<div class="wrap">${top(menu)}<div class="two"><main>${pic(SIM.scene(S), 'wide low')}${boardHtml()}<section class="desk">${desk()}</section><div class="day" id="day">${dayBar()}</div><div id="rows">${rows()}</div></main><aside>${side()}</aside></div>
     <div class="bar"><div><span class="msg" id="msg">${msg()}</span>${SIM.stageOf(S).glide ? '<button class="go" data-a="run">자란다</button>' : '<button class="quiet" data-a="live">한 달 살기</button><button class="go" data-a="run">일이 생길 때까지</button>'}</div></div></div>`;
 }
 let quiet = '';
@@ -226,11 +248,11 @@ function report() {
 }
 function fork() {
   const f = SIM.fork(S);
-  return `<main class="wrap narrow">${top()}${pic(f.img, 'wide')}<div class="prose"><h2>${esc(f.title)}</h2><p>${esc(f.text)}</p></div>
-    <div class="opts">${f.options.map(o => `<button class="opt" data-a="choose" data-id="${o.id}" ${o.off ? 'disabled' : ''}><b>${esc(o.label)}</b><span>${esc(o.desc)}</span></button>`).join('')}</div></main>`;
+  return `<main class="wrap narrow">${top()}${pic(f.img, 'wide')}<div class="prose"><h2>${esc(f.title)}</h2><p>${esc(f.text)}</p>${f.pts ? `<p class="pts" aria-label="남은 발걸음 ${f.pts}">${'●'.repeat(f.pts)}${'○'.repeat(Math.max(0, 5 - f.pts))}</p>` : ''}</div>
+    <div class="${f.cards ? 'opts cards' : 'opts'}">${f.options.map(o => `<button class="opt" data-a="choose" data-id="${o.id}" ${o.off ? 'disabled' : ''}><b>${esc(o.label)}</b><span>${esc(o.desc)}</span></button>`).join('')}</div></main>`;
 }
 function chose() {
-  return `<main class="wrap narrow">${top()}${pic(last.img, 'wide')}<div class="prose"><p>${esc(last.text)}</p></div><div class="bar"><div><button class="go" data-a="next">계속</button></div></div></main>`;
+  return `<main class="wrap narrow">${top()}${last.rank ? `<p class="rank">${esc(last.rank)}</p>` : ''}${last.seat ? roomHtml(last.seat) : pic(last.img, 'wide')}<div class="prose"><p>${esc(last.text)}</p></div><div class="bar"><div><button class="go" data-a="next">계속</button></div></div></main>`;
 }
 
 /* ── 회고 ── 점수는 없다 */
@@ -241,6 +263,7 @@ function remember(M, name, from) {
   const max = Math.max(...M.ledger.map(l => l.years));
   return `<main class="wrap narrow end">${pic('영정 사진. ' + name, 'wide')}<h1 style="font-size:36px;margin-top:22px">${esc(name)}</h1><p>${from}년에 태어나 ${M.year}년에 떠났다.</p>
     <div class="prose">${M.obit.map(o => `<p>${esc(o)}</p>`).join('')}</div>
+    ${M.route && M.route.length ? `<section><h2>걸어온 길</h2>${routeHtml(M.route)}</section>` : ''}
     <section><h2>깨어 있던 시간을 모으면</h2>${M.ledger.map(l => `<div class="led"><span>${esc(l.name)}</span><i style="width:${Math.max(1, l.years / max * 100)}%"></i><span>${years(l.years)}</span></div>`).join('')}</section>
     <section><h2>남은 사람들의 말</h2>${M.words.length ? M.words.map(w => `<div class="say">${pic(w.who, 'face')}<div><p>${esc(w.text)}</p><small>${esc(w.who)}, ${esc(w.role)}, ${w.age}살</small></div></div>`).join('') : '<p>말해 줄 사람이 남아 있지 않다.</p>'}
     ${M.gone.length ? `<p style="margin-top:14px;color:var(--soft)">먼저 떠난 사람들: ${esc(M.gone.join(', '))}</p>` : ''}</section>

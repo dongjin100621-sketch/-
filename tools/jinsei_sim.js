@@ -12,11 +12,11 @@ function live(seed, bot) {
   const S = SIM.newLife(seed, HOUSE && HOUSE !== 'any' ? { origin: HOUSE } : {}); let q = seed * 7 + 1; const r = () => (q = (q * 16807) % 2147483647) / 2147483647;
   const texts = SIM.birthText(S).lines.slice(); let turns = 0, forks = 0, months = 0;
   while (!S.dead) {
-    if (++turns > 1600) throw new Error('끝나지 않는 인생 ' + seed);
+    if (++turns > 1800) throw new Error('끝나지 않는 인생 ' + seed);
     let f; while ((f = SIM.fork(S))) {
       const o = f.options.filter(x => !x.off); if (!o.length) throw new Error('고를 것이 없다: ' + f.id);
       texts.push(f.title, f.text, f.img, ...f.options.flatMap(x => [x.label, x.desc]));
-      const res = SIM.choose(S, (o[Math.floor(r() * o.length)]).id); if (res.text) texts.push(res.text, res.img); if (++forks > 200) throw new Error('갈림길이 끝없이 돈다 ' + f.id);
+      const res = SIM.choose(S, (o[Math.floor(r() * o.length)]).id); if (res.text) texts.push(res.text, res.img); if (++forks > 500) throw new Error('갈림길이 끝없이 돈다 ' + f.id);
     }
     const most = SIM.stageOf(S).glide || R.runMax, sl = SIM.slots(S), acts = SIM.acts(S), al = {}, pl = []; let free = sl.free;
     for (const p of SIM.plans(S)) {
@@ -38,7 +38,7 @@ function live(seed, bot) {
     if (!Number.isFinite(SIM.wealth(S)) || Object.values(S.assets).some(a => a.v < -0.01 || a.b < -0.01)) throw new Error('재산이 깨졌다 ' + seed);
     JSON.parse(JSON.stringify(S));
   }
-  const M = SIM.memorial(S); texts.push(...M.obit, ...M.words.map(w => w.text), ...M.things.flat());
+  const M = SIM.memorial(S); texts.push(...M.obit, ...M.words.map(w => w.text), ...M.things.flat(), ...M.route);
   for (const t of texts) if (t === undefined || t === null || /undefined|NaN|null|\{|\}|\|/.test(t)) throw new Error('덜 채운 글: ' + t + ' seed ' + seed);
   if (months !== S.age) throw new Error('나이와 지난 달이 다르다 ' + seed);
   return { S, M, turns, forks, texts };
