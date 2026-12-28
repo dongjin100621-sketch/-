@@ -10,9 +10,9 @@ const PREF = {
 };
 function live(seed, bot) {
   const S = SIM.newLife(seed); let q = seed * 7 + 1; const r = () => (q = (q * 16807) % 2147483647) / 2147483647;
-  const texts = SIM.birthText(S).lines.slice(); let turns = 0, forks = 0;
+  const texts = SIM.birthText(S).lines.slice(); let turns = 0, forks = 0, months = 0;
   while (!S.dead) {
-    if (++turns > 400) throw new Error('끝나지 않는 인생 ' + seed);
+    if (++turns > 1600) throw new Error('끝나지 않는 인생 ' + seed);
     let f; while ((f = SIM.fork(S))) {
       const o = f.options.filter(x => !x.off); if (!o.length) throw new Error('고를 것이 없다: ' + f.id);
       texts.push(f.title, f.text, f.img, ...f.options.flatMap(x => [x.label, x.desc]));
@@ -20,7 +20,7 @@ function live(seed, bot) {
     }
     const sl = SIM.slots(S), acts = SIM.acts(S), al = {}, pl = []; let free = sl.free;
     for (const p of SIM.plans(S)) {
-      const want = { propose: 0.5, baby: 0.5, house: 0.08, job: S.job ? 0.02 : 0.8, trip: 0.1, invest: S.investing ? 0.01 : 0.05, divorce: 0.002, ending: 0.3, silver: 0.1, sellhouse: 0.003, move: 0.01 }[p.id];
+      const want = { propose: 0.5, baby: 0.8, house: 0.04, job: S.job ? 0.01 : 0.8, trip: 0.1, invest: S.investing ? 0.005 : 0.03, divorce: 0.001, ending: 0.1, silver: 0.05, sellhouse: 0.001, move: 0.003 }[p.id];
       if (p.slots <= free && r() < want) { pl.push(p.id); free -= p.slots; }
     }
     for (let i = 0; free > 0 && i < 60; i++) {
@@ -28,13 +28,14 @@ function live(seed, bot) {
       const a = acts[k]; if ((al[a.id] || 0) < a.max) { al[a.id] = (al[a.id] || 0) + 1; free--; }
     }
     texts.push(SIM.scene(S), ...acts.flatMap(a => [a.name, a.desc]));
-    const rep = SIM.play(S, al, pl); rep.blocks.forEach(b => texts.push(b.text, b.img || ''));
+    const rep = SIM.run(S, al, pl, R.runMax); if (rep.to <= rep.from || rep.to - rep.from > R.runMax) throw new Error('달 계산이 틀렸다 ' + seed); months += rep.to - rep.from; rep.blocks.forEach(b => texts.push(b.text, b.img || ''));
     for (const k of ['health', 'mind', 'money', 'invest', 'study', 'perf', 'wageSum']) if (!Number.isFinite(S[k])) throw new Error(k + ' 값이 깨졌다 ' + seed);
     if (S.invest < -0.01) throw new Error('투자금이 음수 ' + seed);
     JSON.parse(JSON.stringify(S));
   }
   const M = SIM.memorial(S); texts.push(...M.obit, ...M.words.map(w => w.text), ...M.things.flat());
   for (const t of texts) if (t === undefined || t === null || /undefined|NaN|null|\{|\}|\|/.test(t)) throw new Error('덜 채운 글: ' + t + ' seed ' + seed);
+  if (months !== S.age) throw new Error('나이와 지난 달이 다르다 ' + seed);
   return { S, M, turns, forks, texts };
 }
 const med = a => a.slice().sort((x, y) => x - y)[a.length >> 1], pct = (a, f) => (100 * a.filter(f).length / a.length).toFixed(0) + '%';
@@ -43,7 +44,7 @@ if (require.main === module) for (const bot of only ? [only] : Object.keys(PREF)
   const g = (k, f) => L.filter(x => x.S.gender === k).map(x => x.S.dead.age / 12);
   console.log(`\n[${bot}] ${N}번`);
   console.log(' 수명 중앙값 남', med(g('m')).toFixed(1), '여', med(g('f')).toFixed(1), '| 65세 생존 남', pct(g('m'), a => a >= 65), '여', pct(g('f'), a => a >= 65), '| 90세 생존 남', pct(g('m'), a => a >= 90), '여', pct(g('f'), a => a >= 90));
-  console.log(' 턴', med(L.map(x => x.turns)), '갈림길', med(L.map(x => x.forks)), '| 결혼', pct(L, x => x.M.wed > 0), '아이 있음', pct(L, x => x.M.kids > 0), '평균 아이', (L.reduce((n, x) => n + x.M.kids, 0) / N).toFixed(2), '이혼', pct(L, x => x.S.people.some(p => p.role === 'ex' && p.wasWed)), '집', pct(L, x => x.S.home));
+  console.log(' 산 달', med(L.map(x => x.S.age)), '멈춘 횟수', med(L.map(x => x.turns)), '갈림길', med(L.map(x => x.forks)), '| 결혼', pct(L, x => x.M.wed > 0), '아이 있음', pct(L, x => x.M.kids > 0), '평균 아이', (L.reduce((n, x) => n + x.M.kids, 0) / N).toFixed(2), '이혼', pct(L, x => x.S.people.some(p => p.role === 'ex' && p.wasWed)), '집', pct(L, x => x.S.home));
   console.log(' 대졸', pct(L, x => x.S.edu === 'uni'), '| 남긴 돈 중앙값', med(L.map(x => Math.round(x.S.money + x.S.invest))), '만 엔, 복지과', pct(L, x => x.S.flags.welfare), '번아웃', pct(L, x => x.S.flags.burn), '| 마지막 마음', med(L.map(x => Math.round(x.S.mind))), '몸', med(L.map(x => Math.round(x.S.health))), '| 남은 사람 말', med(L.map(x => x.M.words.length)));
 }
 module.exports = { live };

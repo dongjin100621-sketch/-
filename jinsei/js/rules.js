@@ -4,18 +4,22 @@
    [통계] 표시는 공개 통계에서 가져온 값, [가정] 표시는 돌아가게 하려고 넣은 값.
    돈 단위는 만 엔, 물가는 2024~2025년에 멈춰 있다고 본다. */
 const RULES = {
-  /* 1. 인생 단계: 한 턴의 길이(개월)와 하루의 칸 수. 여기서 한 판의 길이가 정해진다. [가정] */
+  /* 1. 인생 단계. 한 턴은 어느 나이에나 한 달. cap = 하루의 칸 수,
+        scene·event = 1년에 평상시 장면과 우연한 일이 몇 번쯤 나오는가. [가정]
+        소학생, 십대, 청년은 생일이 아니라 그 나이가 된 뒤의 4월(입학·졸업)에 바뀐다. */
   stages: [
-    { id: 'baby',   name: '젖먹이',       from: 0,  months: 36, cap: 3 },
-    { id: 'infant', name: '유아',         from: 3,  months: 36, cap: 4 },
-    { id: 'child',  name: '소학생',       from: 6,  months: 12, cap: 10 },
-    { id: 'teen',   name: '십대',         from: 12, months: 6,  cap: 12 },
-    { id: 'youth',  name: '청년',         from: 18, months: 6,  cap: 12 },
-    { id: 'adult',  name: '장년',         from: 30, months: 12, cap: 12 },
-    { id: 'middle', name: '중년',         from: 45, months: 24, cap: 12 },
-    { id: 'old',    name: '노년',         from: 65, months: 24, cap: 12 },
-    { id: 'late',   name: '만년',         from: 80, months: 24, cap: 10 }
+    { id: 'baby',   name: '젖먹이',       from: 0,  months: 1, cap: 3,  scene: 0.7, event: 0.35 },
+    { id: 'infant', name: '유아',         from: 3,  months: 1, cap: 4,  scene: 0.7, event: 0.35 },
+    { id: 'child',  name: '소학생',       from: 6,  months: 1, cap: 10, scene: 2,   event: 0.9, april: true },
+    { id: 'teen',   name: '십대',         from: 12, months: 1, cap: 12, scene: 3,   event: 1.2, april: true },
+    { id: 'youth',  name: '청년',         from: 18, months: 1, cap: 12, scene: 3,   event: 1.2, april: true },
+    { id: 'adult',  name: '장년',         from: 30, months: 1, cap: 12, scene: 2,   event: 0.9 },
+    { id: 'middle', name: '중년',         from: 45, months: 1, cap: 12, scene: 1,   event: 0.7 },
+    { id: 'old',    name: '노년',         from: 65, months: 1, cap: 12, scene: 1,   event: 0.7 },
+    { id: 'late',   name: '만년',         from: 80, months: 1, cap: 10, scene: 1,   event: 0.7 }
   ],
+  runMax: 12,                                  // "일이 생길 때까지"가 한 번에 넘기는 최대 달 수 [가정]
+  again: { propose: 6, trip: 6, jobchange: 6 }, // 같은 계획을 다시 꺼낼 수 있을 때까지의 달 수 [가정]
 
   /* 2. 피할 수 없는 시간 (칸) [가정] */
   fixed: { school: 5, univ: 4, senmon: 5, club: 2, commute: 1, care: 3, hospital: 1,
@@ -43,7 +47,7 @@ const RULES = {
     town:    { cat: '동네',        max: 2, cost: 1 }
   },
 
-  /* 4. 몸과 마음. 매 턴 '지금 생활이 향하는 값'으로 조금씩 끌려간다.
+  /* 4. 몸과 마음(pull은 1년 기준). 매달 '지금 생활이 향하는 값'으로 조금씩 끌려간다.
         칸의 효과는 제곱근이라 한곳에 몰아 쓸수록 덜 는다. [가정] */
   body:  { base: 88, ageFrom: 25, agePerYear: 0.62, move: 7, rest: 3, over: -4.5, work: -1.2, pull: 0.35 },
   mind:  { base: 40, rest: 6, play: 10, hobby: 8, friend: 6, move: 2, town: 3, love: 1,
@@ -121,9 +125,6 @@ const RULES = {
 
   /* 12. 죽음 [통계: 2024년 간이생명표의 65·90세 생존율(남 89.6/25.8, 여 94.4/50.2%)에 맞춘 곰페르츠 곡선]
          몸 상태가 또래보다 나쁘면 위험이 커진다(이 부분은 가정) */
-  death: { m: { a: 1.613e-4, b: 0.1004 }, f: { a: 9.06e-5, b: 0.0993 }, safeUntil: 18, spread: 24, min: 0.45, max: 3.0 },
-
-  /* 13. 한 턴에 우연한 일이 일어날 확률 (턴 길이 개월: 확률들) [가정] */
-  events: { 6: [0.6], 12: [0.9], 24: [1, 0.45], 36: [1] }
+  death: { m: { a: 1.613e-4, b: 0.1004 }, f: { a: 9.06e-5, b: 0.0993 }, safeUntil: 18, spread: 24, min: 0.45, max: 3.0 }
 };
 if (typeof module !== 'undefined') module.exports = RULES;
