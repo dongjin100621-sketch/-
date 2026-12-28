@@ -1,0 +1,49 @@
+'use strict';
+/* 어느 인생 — 자동으로 여러 번 살아 보며 규칙을 점검한다.
+   node tools/jinsei_sim.js [몇 번=1000] [bot]   bot: random | work | love | self
+   멈추는 오류, 넘치는 칸, 채워지지 않은 글({..}, undefined)을 찾고 통계를 낸다. */
+const SIM = require('../jinsei/js/sim.js'), R = require('../jinsei/js/rules.js');
+const N = +process.argv[2] || 1000, only = process.argv[3];
+const PREF = {
+  random: {}, work: { study: 6, juku: 3, over: 6, skill: 4, arbeit: 2 },
+  love: { partner: 6, kid: 6, family: 4, friend: 4, love: 5, grand: 5, study: 2 }, self: { hobby: 7, move: 4, rest: 4, friend: 2, study: 2 }
+};
+function live(seed, bot) {
+  const S = SIM.newLife(seed); let q = seed * 7 + 1; const r = () => (q = (q * 16807) % 2147483647) / 2147483647;
+  const texts = SIM.birthText(S).lines.slice(); let turns = 0, forks = 0;
+  while (!S.dead) {
+    if (++turns > 400) throw new Error('끝나지 않는 인생 ' + seed);
+    let f; while ((f = SIM.fork(S))) {
+      const o = f.options.filter(x => !x.off); if (!o.length) throw new Error('고를 것이 없다: ' + f.id);
+      texts.push(f.title, f.text, f.img, ...f.options.flatMap(x => [x.label, x.desc]));
+      const res = SIM.choose(S, (o[Math.floor(r() * o.length)]).id); if (res.text) texts.push(res.text, res.img); if (++forks > 200) throw new Error('갈림길이 끝없이 돈다 ' + f.id);
+    }
+    const sl = SIM.slots(S), acts = SIM.acts(S), al = {}, pl = []; let free = sl.free;
+    for (const p of SIM.plans(S)) {
+      const want = { propose: 0.5, baby: 0.5, house: 0.08, job: S.job ? 0.02 : 0.8, trip: 0.1, invest: S.investing ? 0.01 : 0.05, divorce: 0.002, ending: 0.3, silver: 0.1, sellhouse: 0.003, move: 0.01 }[p.id];
+      if (p.slots <= free && r() < want) { pl.push(p.id); free -= p.slots; }
+    }
+    for (let i = 0; free > 0 && i < 60; i++) {
+      const w = acts.map(a => (PREF[bot][a.id] || 1)), t = w.reduce((a, b) => a + b, 0); let x = r() * t, k = 0; while ((x -= w[k]) > 0 && k < w.length - 1) k++;
+      const a = acts[k]; if ((al[a.id] || 0) < a.max) { al[a.id] = (al[a.id] || 0) + 1; free--; }
+    }
+    texts.push(SIM.scene(S), ...acts.flatMap(a => [a.name, a.desc]));
+    const rep = SIM.play(S, al, pl); rep.blocks.forEach(b => texts.push(b.text, b.img || ''));
+    for (const k of ['health', 'mind', 'money', 'invest', 'study', 'perf', 'wageSum']) if (!Number.isFinite(S[k])) throw new Error(k + ' 값이 깨졌다 ' + seed);
+    if (S.invest < -0.01) throw new Error('투자금이 음수 ' + seed);
+    JSON.parse(JSON.stringify(S));
+  }
+  const M = SIM.memorial(S); texts.push(...M.obit, ...M.words.map(w => w.text), ...M.things.flat());
+  for (const t of texts) if (t === undefined || t === null || /undefined|NaN|null|\{|\}|\|/.test(t)) throw new Error('덜 채운 글: ' + t + ' seed ' + seed);
+  return { S, M, turns, forks, texts };
+}
+const med = a => a.slice().sort((x, y) => x - y)[a.length >> 1], pct = (a, f) => (100 * a.filter(f).length / a.length).toFixed(0) + '%';
+if (require.main === module) for (const bot of only ? [only] : Object.keys(PREF)) {
+  const L = []; for (let i = 1; i <= N; i++) L.push(live(i, bot));
+  const g = (k, f) => L.filter(x => x.S.gender === k).map(x => x.S.dead.age / 12);
+  console.log(`\n[${bot}] ${N}번`);
+  console.log(' 수명 중앙값 남', med(g('m')).toFixed(1), '여', med(g('f')).toFixed(1), '| 65세 생존 남', pct(g('m'), a => a >= 65), '여', pct(g('f'), a => a >= 65), '| 90세 생존 남', pct(g('m'), a => a >= 90), '여', pct(g('f'), a => a >= 90));
+  console.log(' 턴', med(L.map(x => x.turns)), '갈림길', med(L.map(x => x.forks)), '| 결혼', pct(L, x => x.M.wed > 0), '아이 있음', pct(L, x => x.M.kids > 0), '평균 아이', (L.reduce((n, x) => n + x.M.kids, 0) / N).toFixed(2), '이혼', pct(L, x => x.S.people.some(p => p.role === 'ex' && p.wasWed)), '집', pct(L, x => x.S.home));
+  console.log(' 대졸', pct(L, x => x.S.edu === 'uni'), '| 남긴 돈 중앙값', med(L.map(x => Math.round(x.S.money + x.S.invest))), '만 엔, 복지과', pct(L, x => x.S.flags.welfare), '번아웃', pct(L, x => x.S.flags.burn), '| 마지막 마음', med(L.map(x => Math.round(x.S.mind))), '몸', med(L.map(x => Math.round(x.S.health))), '| 남은 사람 말', med(L.map(x => x.M.words.length)));
+}
+module.exports = { live };
