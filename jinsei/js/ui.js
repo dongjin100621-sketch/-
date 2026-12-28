@@ -51,19 +51,18 @@ function fit() { // 지난번 배분을 이번 칸에 맞춘다
 const SCHOOL = { primary: '소학생', middle: '중학생', high: '고등학생', univ: '대학생', senmon: '전문학교 학생' };
 const doing = () => { const j = S.job && RULES.jobs[S.job.id]; return j ? j.name + (S.job.part ? ', 반나절' : '') + (SIM.onLeave(S) ? ', 휴직 중' : '') : S.school ? SCHOOL[S.school.t] : S.ronin ? '재수생' : S.age < 84 ? '크는 일' : '없음'; };
 const dl = L => `<dl class="state">${L.filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
-const alive = () => S.people.filter(x => x.alive && x.role !== 'ex').sort((a, b) => b.c - a.c);
 const yen = v => { const n = Math.round(v * 100) * 100; return n >= 10000 ? (n / 10000).toLocaleString('en-US', { maximumFractionDigits: 1 }) + '만 엔' : n.toLocaleString('en-US') + '엔'; };
-const person = x => `<div class="person">${pic(x.name, 'face')}<div><b>${esc(x.name)}</b> <small>${SIM.roleName(S, x)}, ${SIM.ageOf(S, x)}살</small><br><small>${SIM.bondWord(x)}${x.care === 'home' ? ', 집에서 돌보는 중' : x.care === 'facility' ? ', 요양 시설에 있다' : ''}</small></div></div>`;
 function side() {
-  const p = alive();
   return `<h3>지금</h3>${dl([['몸', SIM.bodyWord(S)], ['마음', SIM.mindWord(S)], ['하는 일', doing()], S.age >= 72 && ['가진 돈', SIM.won(S.money)]])}
-    <h3>가까운 사람</h3>${p.length ? p.slice(0, 3).map(person).join('') : '<p>곁에 아무도 없다.</p>'}
-    <button class="quiet all" data-a="status">상태창 열기</button>`;
+    <button class="quiet all" data-a="status">상태창</button><button class="quiet all" data-a="people">인물</button>`;
 }
 
 /* ── 상태창 ── 플레이어가 이미 알 수 있는 것만 모아 보여 준다. 숨은 숫자는 여기서도 말로만. */
-const TABS = { me: '나', ability: '능력치', money: '살림', people: '사람', past: '연표' };
-let tab = 'me';
+const WIN = {
+  status: { name: '상태창', tabs: { me: '나', ability: '능력치', money: '살림', past: '연표' } },
+  people: { name: '인물', tabs: { all: '전체', family: '가족', love: '연인', friend: '친구', work: '동료', gone: '옛 인연' } }
+};
+let win = 'status', tab = 'me';
 const gauge = (name, x, word) => `<div class="gauge"><span>${name}</span><i aria-hidden="true">${[1, 2, 3, 4, 5].map(n => `<u class="${n <= SIM.level(x) ? 'on' : ''}"></u>`).join('')}</i><b>${word}</b></div>`;
 const PANEL = {
   me() {
@@ -88,19 +87,59 @@ const PANEL = {
       ${f ? `<h3>지난달 통장</h3>${dl([['들어온 돈', yen(f.in)], ['나간 돈', yen(f.out)]])}` : S.indep ? '' : '<p class="soft">살림은 부모님이 꾸린다.</p>'}
       <h3>집</h3>${dl([['사는 집', SIM.houseName(S)], h && ['지금 팔면', SIM.won(h.value)], h && ['남은 주택 대출', h.loan > 0 ? SIM.won(h.loan) : '없음'], S.emptyHouse && ['비워 둔 본가', '한 채']])}`;
   },
-  people() {
-    const p = alive(), G = [['가족', x => x.role !== 'friend' && !(x.role === 'partner' && !x.wed)], ['연인', x => x.role === 'partner' && !x.wed], ['친구', x => x.role === 'friend']];
-    const gone = S.people.filter(x => !x.alive && !x.lost && x.role !== 'ex');
-    return (p.length ? G.map(([t, f]) => { const L = p.filter(f); return L.length ? `<h3>${t}</h3>${L.map(person).join('')}` : ''; }).join('') : '<p>곁에 아무도 없다.</p>')
-      + (gone.length ? `<h3>먼저 떠난 사람</h3><p>${gone.map(x => `${esc(x.name)} (${SIM.roleName(S, x)})`).join(', ')}</p>` : '');
-  },
   past: () => S.chron.length ? chronHtml(S.chron.slice().reverse(), S) : '<p>아직 아무 일도 없었다.</p>'
 };
-const statusHtml = () => `<div class="tabs" role="tablist" aria-label="상태창">${Object.entries(TABS).map(([id, n]) => `<button role="tab" id="t-${id}" data-a="tab" data-id="${id}" aria-selected="${id === tab}" aria-controls="panel" tabindex="${id === tab ? 0 : -1}">${n}</button>`).join('')}</div><div id="panel" role="tabpanel" aria-labelledby="t-${tab}">${PANEL[tab]()}</div>`;
+const winHtml = () => `<div class="tabs" role="tablist" aria-label="${WIN[win].name}">${Object.entries(WIN[win].tabs).map(([id, n]) => `<button role="tab" id="t-${id}" data-a="tab" data-id="${id}" aria-selected="${id === tab}" aria-controls="panel" tabindex="${id === tab ? 0 : -1}">${n}</button>`).join('')}</div><div id="panel" role="tabpanel" aria-labelledby="t-${tab}">${win === 'people' ? mapHtml(tab) : PANEL[tab]()}</div>`;
+const openWin = (w, t) => { win = w; tab = t; openSheet(WIN[w].name, winHtml()); sheet.firstElementChild.classList.add('win'); sheet.firstElementChild.classList.toggle('map', w === 'people'); wires(); };
+/* ── 인물 창 ── 나를 가운데 두고 선으로 잇는다. 선이 굵을수록 가깝다 */
+const KIN = ['mother', 'father', 'gran', 'sib', 'child', 'grandchild'], ORDER = ['gran', 'mother', 'father', 'sib', 'partner', 'child', 'grandchild'];
+const GROUP = {
+  family: { name: '가족', has: x => KIN.includes(x.role) || (x.role === 'partner' && x.wed), none: '곁에 있는 가족이 없다.' },
+  love:   { name: '연인', has: x => x.role === 'crush' || x.role === 'partner', none: '지금은 마음에 둔 사람이 없다.' },
+  friend: { name: '친구', has: x => x.role === 'friend', none: '아직 친구가 없다.' },
+  work:   { name: '동료', has: x => x.role === 'colleague', none: '함께 일하는 사람이 없다.' }
+};
+const past = x => x.role === 'ex' || (!x.alive && (!x.lost || x.role === 'friend'));
+function node(x, brief) {
+  const off = past(x), st = off ? (x.role === 'ex' ? SIM.roleName(S, x) : x.lost ? '연락이 끊긴 친구' : SIM.roleName(S, x)) : SIM.roleName(S, x);
+  const more = off ? (x.role === 'ex' ? '헤어졌다' : x.lost ? '' : `${Math.floor((x.died - x.b) / 12)}살에 떠났다`) : `${SIM.ageOf(S, x)}살, ${SIM.bondWord(x)}`;
+  return `<li class="node${off ? ' off' : ''}" data-w="${off ? 1 : SIM.level(x.c)}" data-k="${off ? 'off' : x.role === 'crush' ? 'some' : ''}">${pic(x.name, 'face')}<div><b>${esc(x.name)}</b><small>${st}</small>${more && brief !== true ? `<small>${more}</small>` : ''}${x.care && x.alive ? `<small>${{ home: '집에서 돌보는 중', facility: '요양 시설에 있다' }[x.care] || ''}</small>` : ''}</div></li>`;
+}
+function cluster(L, name) { return `<div class="cluster">${name ? `<h4>${name}</h4>` : ''}<ul>${L.map(x => node(x, !!name)).join('')}</ul></div>`; }
+function mapHtml(id) {
+  const all = S.people.filter(x => x.alive && x.role !== 'ex').sort((a, b) => ORDER.indexOf(a.role) - ORDER.indexOf(b.role) || a.b - b.b);
+  let L = '', R = '', note = '';
+  if (id === 'all') {
+    // 전체에서는 한 사람이 한 번만 나온다. 배우자는 가족에 둔다. 양쪽 높이가 비슷하도록 나눈다
+    const G = ['family', 'love', 'friend', 'work'].map(k => [GROUP[k].name, all.filter(x => GROUP[k].has(x) && !(k === 'love' && x.wed))]).filter(([, l]) => l.length), n = [0, 0], side = ['', ''];
+    for (const [name, l] of G) { const s = n[0] <= n[1] ? 0 : 1; n[s] += l.length + 0.6; side[s] += cluster(l, name); } [L, R] = side;
+    if (!G.length) note = '곁에 아무도 없다.';
+  } else {
+    const l = id === 'gone' ? S.people.filter(past) : all.filter(GROUP[id].has), h = Math.ceil(l.length / 2);
+    if (l.length) { L = cluster(l.slice(0, h)); if (l.length > h) R = cluster(l.slice(h)); } else note = id === 'gone' ? '떠나보낸 사람이 아직 없다.' : GROUP[id].none;
+  }
+  let step = '';
+  if (id === 'love') { const p = SIM.partnerOf(S), now = p ? (p.wed ? 2 : 1) : SIM.crushOf(S) ? 0 : -1; step = `<ol class="steps">${['썸', '연인', '부부'].map((t, i) => `<li${i === now ? ' class="on" aria-current="step"' : ''}>${t}</li>`).join('')}</ol>`; }
+  return `${step}<div class="mind${id === 'all' ? ' whole' : ''}"><svg aria-hidden="true"></svg><div class="wing l">${L}</div><div class="hub">${pic(`${S.name}의 얼굴. ${ageText(S)}`, 'face big')}<b>${esc(S.name)}</b></div><div class="wing r">${R}</div></div>${note ? `<p class="soft mid">${note}</p>` : '<p class="soft mid">선이 굵을수록 가깝다.' + (id === 'gone' ? ' 점선은 이어지지 않은 인연이다.' : SIM.crushOf(S) && /all|love/.test(id) ? ' 점선은 썸이다.' : '') + '</p>'}`;
+}
+function wires() { // 자리가 잡힌 뒤에 선을 긋는다
+  const m = sheet.querySelector('.mind'); if (!m) return;
+  const svg = m.querySelector('svg'), o = m.getBoundingClientRect(), hub = m.querySelector('.hub .pic').getBoundingClientRect(), P = [];
+  const line = (x1, y1, x2, y2, w, k) => { const c = (x1 + x2) / 2; P.push(`<path class="${k || ''}" d="M${x1} ${y1}C${c} ${y1} ${c} ${y2} ${x2} ${y2}" stroke-width="${w}"/>`); };
+  svg.setAttribute('viewBox', `0 0 ${o.width} ${o.height}`);
+  m.querySelectorAll('.wing').forEach(g => { const left = g.classList.contains('l'), hx = (left ? hub.left : hub.right) - o.left, hy = hub.top + hub.height / 2 - o.top;
+    g.querySelectorAll('.cluster').forEach(c => { let sx = hx, sy = hy; const h = c.querySelector('h4');
+      if (h) { const r = h.getBoundingClientRect(); const f = c.querySelector('.node .pic').getBoundingClientRect(), e = (left ? r.right : r.left) - o.left; sx = (left ? Math.max(f.right, r.right) : Math.min(f.left, r.left)) - o.left + (left ? 1 : -1) * 12; sy = r.top + r.height / 2 - o.top;
+        const ys = [...c.querySelectorAll('.node .pic')].map(p => { const q = p.getBoundingClientRect(); return q.top + q.height / 2 - o.top; }); line(hx, hy, sx, sy, 2); P.push(`<path d="M${e} ${sy}H${sx}V${Math.max(...ys)}" stroke-width="2"/>`); }
+      c.querySelectorAll('.node').forEach(d => { const r = d.querySelector('.pic').getBoundingClientRect(), y = r.top + r.height / 2 - o.top, x = (left ? r.right : r.left) - o.left;
+        if (h) P.push(`<path class="${d.dataset.k}" d="M${sx} ${y}H${x}" stroke-width="${d.dataset.w * 1.3}"/>`); else line(sx, sy, x, y, d.dataset.w * 1.3, d.dataset.k); }); }); });
+  svg.innerHTML = P.join('');
+}
+window.addEventListener('resize', () => { if (!sheet.hidden) wires(); });
 function top(right) {
   return `<header class="top"><h1 class="age">${ageText(S)}</h1><span class="when">${calendar(S)}, ${SIM.stageOf(S).name}</span><span class="sp"></span>${right || menu}</header>`;
 }
-const menu = '<button class="link" data-a="status">상태창</button><button class="link" data-a="title">나가기</button>';
+const menu = '<button class="link" data-a="status">상태창</button><button class="link" data-a="people">인물</button><button class="link" data-a="title">나가기</button>';
 function dayBar() {
   const sl = SIM.slots(S), av = Object.fromEntries(SIM.acts(S).map(a => [a.id, a])), cells = [];
   const seg = (name, n, cls) => { if (n > 0) cells.push(`<div class="cell ${cls}${n > 1 ? '' : ' one'}" style="grid-column:span ${n};--n:${n}"><span>${esc(name)}</span></div>`); };
@@ -170,7 +209,7 @@ function live(max) { // 조용히 지나간 달은 화면을 바꾸지 않고 �
   quiet = `${n > 1 ? span(n) + '이' : '한 달이'} 조용히 지났다.` + (last.changed ? ' 쓸 수 있는 시간이 달라졌다.' : '');
   view = 'plan'; store(); draw(); window.scrollTo(0, y); const b = by && document.querySelector(`.bar [data-a="${by}"]`); if (b) b.focus({ preventScroll: true });
 }
-function showTab() { sheet.querySelector('.body').innerHTML = statusHtml(); sheet.querySelector('#t-' + tab).focus({ preventScroll: true }); sheet.firstElementChild.scrollTop = 0; }
+function showTab() { sheet.querySelector('.body').innerHTML = winHtml(); wires(); sheet.querySelector('#t-' + tab).focus({ preventScroll: true }); sheet.firstElementChild.scrollTop = 0; }
 function next() {
   if (S.dead) {
     if (!S.archived) { S.archived = 1; const M = SIM.memorial(S), L = load(PAST, []); L.unshift({ name: S.sur + ' ' + S.name, from: S.birthYear, to: M.year, age: M.age, M });
@@ -196,12 +235,12 @@ const ACT = {
   planp(b) { const id = b.dataset.id; P = P.includes(id) ? P.filter(x => x !== id) : P.concat(id); if (id === 'baby') S.flags.wantBaby = P.includes('baby') ? 1 : 0; redo(`[data-a="planp"][data-id="${id}"]`); },
   live() { live(1); }, run() { live(RULES.runMax); },
   next, choose(b) { last = SIM.choose(S, b.dataset.id); if (!last.text) return next(); go('chose'); },
-  status() { tab = 'me'; openSheet('상태창', statusHtml()); }, tab(b) { tab = b.dataset.id; showTab(); }, close() { draft = null; closeSheet(); },
+  status() { openWin('status', 'me'); }, people() { openWin('people', 'all'); }, tab(b) { tab = b.dataset.id; showTab(); }, close() { draft = null; closeSheet(); },
   past(b) { const p = load(PAST, [])[+b.dataset.i]; document.body.dataset.stage = 'end'; app.innerHTML = remember(p.M, p.name, p.from); view = 'title'; draft = 'sure'; window.scrollTo(0, 0); }
 };
 document.addEventListener('click', e => { if (e.target === sheet) return ACT.close(); const b = e.target.closest('[data-a]'); if (b && !b.disabled) ACT[b.dataset.a](b); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !sheet.hidden) ACT.close();
-  if (/^Arrow(Left|Right)$/.test(e.key) && e.target.getAttribute && e.target.getAttribute('role') === 'tab') { const L = Object.keys(TABS); tab = L[(L.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : L.length - 1)) % L.length]; showTab(); }
+  if (/^Arrow(Left|Right)$/.test(e.key) && e.target.getAttribute && e.target.getAttribute('role') === 'tab') { const L = Object.keys(WIN[win].tabs); tab = L[(L.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : L.length - 1)) % L.length]; showTab(); }
   if (e.key === 'Tab' && !sheet.hidden) { const f = [...sheet.querySelectorAll('button:not([tabindex="-1"])')]; const a = f[0], z = f[f.length - 1]; if (e.shiftKey && document.activeElement === a) { z.focus(); e.preventDefault(); } else if (!e.shiftKey && document.activeElement === z) { a.focus(); e.preventDefault(); } } });
 view = 'title'; draw();
 })();

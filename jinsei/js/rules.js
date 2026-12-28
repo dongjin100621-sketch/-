@@ -54,7 +54,8 @@ const RULES = {
            over: -5, work: -1.6, study: -2, debt: -14, bond: 0.17, lonely: -10, pull: 0.55 },
   /* 관계: 함께 쓴 칸만큼 가까워지고, 두면 멀어진다 [가정] */
   bond:  { gain: 26, pull: 0.42, home: 30,
-           floor: { mother: 24, father: 18, gran: 20, sib: 14, friend: 4, partner: 8, child: 22, grandchild: 12 } },
+           floor: { mother: 24, father: 18, gran: 20, sib: 14, friend: 4, partner: 8, child: 22, grandchild: 12, crush: 19, colleague: 24 },
+           crushPull: 2.2 },   // 썸은 다른 관계보다 빨리 달아오르고 빨리 식는다
   skillUp: { learn: 5, arbeit: 2, over: 0.8, job: 1.6, senmon: 5 },   // 1년에 느는 일솜씨
   study: { base: 22, study: 17, juku: 13, book: 12, talent: 24, pull: 0.45 },
 
@@ -117,8 +118,20 @@ const RULES = {
     naha:     { name: '나하',         rent: 52,  price: 0.85, pay: 0.86, w: 3,  place: '바다 냄새가 나는 언덕길' }
   },
 
+  /* 동료 [가정]. [부르는 말, 나보다 몇 달 위인가(최소, 최대), 들어온 지 몇 달 뒤에 생기나].
+     일을 그만두면 stay보다 가까운 사람만 친구로 남는다. help = 동료와의 가까움이 승진에 미치는 크기 */
+  crew: {
+    stay: 50, help: 0.12, gain: 1,
+    big: [['상사', 120, 240, 0], ['입사 동기', -10, 10, 0], ['후배', -70, -30, 36]], small: [['사장', 180, 330, 0], ['선배', 24, 90, 0], ['후배', -70, -30, 36]], public: [['계장', 120, 220, 0], ['입사 동기', -10, 10, 0], ['후배', -70, -30, 36]],
+    nurse: [['수간호사', 140, 240, 0], ['같은 병동 동료', -24, 36, 0], ['후배', -70, -30, 36]], tech: [['반장', 140, 260, 0], ['같은 조 동료', -24, 48, 0], ['후배', -70, -30, 36]], craft: [['주방장', 140, 260, 0], ['주방 동료', -24, 48, 0], ['수습생', -100, -40, 48]],
+    care: [['선배', 60, 200, 0], ['같은 층 동료', -48, 60, 0]], creator: [['담당 편집자', -24, 96, 0]], shop: [['거래처 사람', 0, 150, 0], ['단골손님', 60, 240, 6]], freeter: [['점장', 24, 160, 0], ['같은 시간대 동료', -40, 40, 0]]
+  },
+
   /* 10. 사랑과 아이 [가정]. 임신 확률은 1년 기준, 여성 쪽 나이로 본다 */
-  love: { meet: 0.55, crushTeen: 0.45, breakBelow: 27, divorceBelow: 20, breakP: 0.5, divorceP: 0.18, proposeMid: 48 },
+  // meet·crushTeen = 1년에 썸이 생기는 정도. 썸은 고백(confessMid에서 반반)하거나 고백받아야(asked) 연인이 되고,
+  // 가까움이 fadeBelow 아래면 흐지부지된다(1년에 fadeP). 거절당해도 toFriend만큼은 친구로 남는다
+  some: { start: 36, confessMid: 40, asked: 1.2, askedMid: 44, fadeBelow: 23, fadeP: 1.5, toFriend: 0.4 },
+  love: { meet: 1.2, crushTeen: 0.8, breakBelow: 27, divorceBelow: 20, breakP: 0.5, divorceP: 0.18, proposeMid: 48 },
   conceive: [[20, 0.60], [30, 0.55], [35, 0.38], [40, 0.14], [45, 0]],
 
   /* 11. 연금 [통계: 노령기초연금 만액 월 69,308엔(2025년도)] 후생연금 비율은 5.481/1000 */
@@ -199,7 +212,7 @@ const RULES = {
       'wedding.party': { network: 3, express: 2 }, 'wedding.paper': { money: 2 }, 'leave.me': { care: 7, empathy: 3 }, 'leave.partner': { trust: 1 }, 'leave.nursery': { focus: 1 },
       'house.mansion': { money: 2 }, 'house.suburb': { money: 2 }, 'house.old': { money: 2, create: 2 }, 'house.no': { money: 1 },
       'care.home': { care: 5, empathy: 3 }, 'care.facility': { money: 1 }, 'care.sib': { talk: 1 }, 'sixty.stay': { trust: 2 }, 'sixtyfive.part': { trust: 1 },
-      'plan.trip': { culture: 1.5, empathy: 0.5 }, 'plan.job': { talk: 1 }, 'plan.house': { money: 1 }, 'plan.ending': { express: 3 }, 'plan.silver': { trust: 2 }, 'plan.propose': { express: 1.5 }
+      'plan.trip': { culture: 1.5, empathy: 0.5 }, 'plan.job': { talk: 1 }, 'plan.house': { money: 1 }, 'plan.ending': { express: 3 }, 'plan.silver': { trust: 2 }, 'plan.propose': { express: 1.5 }, 'plan.confess': { express: 2 }
     },
     /* 성공 확률을 바꾼다. 비중(w)대로 평균 낸 값이 ref(보통 사람)보다 높으면 유리하고 낮으면 불리하다.
        power = 50 차이가 날 때의 크기. 시험과 합격은 점수, 나머지는 확률이 몇 배(e의 거듭제곱)로 바뀌는지 */
@@ -209,6 +222,7 @@ const RULES = {
       promote: { ref: 45, power: 14 },
       keepjob: { ref: 45, power: -0.8 },
       meet:    { w: { talk: 2, express: 2, empathy: 1 }, ref: 40, power: 0.8 },
+      confess: { w: { express: 2, empathy: 1, talk: 1 }, ref: 40, power: 14 },
       propose: { w: { trust: 2, empathy: 2, express: 1 }, ref: 45, power: 14 },
       breakup: { w: { empathy: 2, trust: 1 }, ref: 45, power: -0.9 },
       friend:  { w: { talk: 2, empathy: 1 }, ref: 35, power: 0.9 },
@@ -236,7 +250,7 @@ const RULES = {
       sit:      { name: '엉덩이 힘',        desc: '집중력이 빨리 늘고, 시험에 강하다', grow: { focus: 1.7 }, odds: { exam: 0.3 } },
       curious:  { name: '끝없는 호기심',    desc: '교양과 창의력이 빨리 는다', grow: { culture: 1.7, create: 1.2 } },
       dream:    { name: '딴생각의 명수',    desc: '창의력이 아주 빨리 는다', grow: { create: 1.9 } },
-      stage:    { name: '무대 체질',        desc: '표현력이 빨리 늘고, 면접과 첫 만남에 강하다', grow: { express: 1.7 }, odds: { hire: 0.2, meet: 0.25 } },
+      stage:    { name: '무대 체질',        desc: '표현력이 빨리 늘고, 면접과 첫 만남에 강하다', grow: { express: 1.7 }, odds: { hire: 0.2, meet: 0.25, confess: 0.25 } },
       listen:   { name: '귀 기울이는 귀',   desc: '공감이 빨리 늘고, 사랑이 쉽게 깨지지 않는다', grow: { empathy: 1.6 }, odds: { propose: 0.25, breakup: 0.35 } },
       tongue:   { name: '타고난 넉살',      desc: '말솜씨가 빨리 늘고, 면접과 친구 사귀기에 강하다', grow: { talk: 1.7 }, odds: { hire: 0.3, friend: 0.3 } },
       loyal:    { name: '굳은 의리',        desc: '신뢰가 빨리 쌓이고, 일자리를 잘 잃지 않는다', grow: { trust: 1.7 }, odds: { keepjob: 0.4, propose: 0.2 } },

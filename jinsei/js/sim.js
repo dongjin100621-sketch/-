@@ -25,7 +25,7 @@ function weighted(S, list) {
 function josa(w, j) {
   const code = w.charCodeAt(w.length - 1) - 0xAC00;
   const jong = code >= 0 && code < 11172 ? code % 28 : 0;
-  const pair = { '은': '는', '이': '가', '을': '를', '과': '와', '과는': '와는' };
+  const pair = { '은': '는', '이': '가', '을': '를', '과': '와', '과는': '와는', '과의': '와의' };
   if (j === '으로') return w + (jong && jong !== 8 ? '으로' : '로');
   if (j === '이라고') return w + (jong ? '이라고' : '라고');
   return w + (pair[j] ? (jong ? j : pair[j]) : j);
@@ -59,7 +59,8 @@ function label(S, p) {
   if (p.role === 'gran') return '할머니';
   return p.name;
 }
-const roleName = (S, p) => ({ mother: '어머니', father: '아버지', gran: '할머니', sib: p.b < 0 ? (p.g === 'm' ? (S.gender === 'm' ? '형' : '오빠') : (S.gender === 'm' ? '누나' : '언니')) : '동생', friend: '친구',
+const crushOf = S => S.people.find(p => p.role === 'crush' && p.alive);
+const roleName = (S, p) => ({ crush: '썸', colleague: p.title || '동료', mother: '어머니', father: '아버지', gran: '할머니', sib: p.b < 0 ? (p.g === 'm' ? (S.gender === 'm' ? '형' : '오빠') : (S.gender === 'm' ? '누나' : '언니')) : '동생', friend: '친구',
   partner: p.wed ? (p.g === 'm' ? '남편' : '아내') : '연인', child: p.g === 'm' ? '아들' : '딸', grandchild: '손주', ex: p.wasWed ? '헤어진 배우자' : '옛 연인' })[p.role];
 
 /* {fr|이} 같은 토막을 채운다. 필요한 사람이 없으면 null → 그 글은 쓰지 않는다. */
@@ -170,7 +171,7 @@ const phase = S => { const a = age(S); return S.age < april(S, 6) ? 0 : S.age < 
 const vkey = S => 'kctyao'[phase(S)];
 
 function acts(S) {
-  const a = age(S), ph = phase(S), pr = partnerOf(S), out = [];
+  const a = age(S), ph = phase(S), pr = partnerOf(S), cr = crushOf(S), out = [];
   const can = {
     play: ph < 2, nap: ph < 1, book: ph < 1,
     study: a >= 6 && (!!S.school || S.ronin), juku: a >= 8 && a < 20 && (S.tier > 0 || a >= 15) && ((S.school && S.school.t !== 'univ' && S.school.t !== 'senmon') || S.ronin),
@@ -182,7 +183,8 @@ function acts(S) {
   const at = v => Array.isArray(v) ? v[ph] : v;
   for (const id in R.acts) if (can[id]) {
     const cost = S.indep ? R.acts[id].cost : 0;
-    out.push({ id, name: fill(S, at(T.actName[id])), desc: at(T.actDesc[id]) || '', max: R.acts[id].max, cost: id === 'family' && S.region !== S.homeRegion ? cost + 5 : cost });
+    const some = id === 'love' && cr;
+    out.push({ id, name: some ? cr.name : fill(S, at(T.actName[id])), desc: some ? '아직 이름을 붙이지 않은 사이' : at(T.actDesc[id]) || '', max: R.acts[id].max, cost: id === 'family' && S.region !== S.homeRegion ? cost + 5 : cost });
   }
   return out;
 }
@@ -190,6 +192,7 @@ function acts(S) {
 /* 스스로 꺼내는 인생의 계획. 이것도 시간을 쓴다. */
 function plans(S) {
   const a = age(S), pr = partnerOf(S), out = [], P = (id, n, nm, desc, on) => out.push({ id, slots: n, name: nm, desc, on: !!on });
+  if (crushOf(S)) P('confess', 1, '고백하기', `${josa(crushOf(S).name, '에게')} 좋아한다고 말한다`);
   if (a < 18) return out;
   const rested = id => S.age - (S.did && S.did[id] !== undefined ? S.did[id] : -999) >= R.again[id];
   if (S.indep && !S.job && a < 80 && !S.school) P('job', 1, '일자리 찾기', '이력서를 쓰고 면접을 보러 다닌다');
@@ -414,6 +417,7 @@ function choose(S, opt) {
   ready(S);
   const id = S.queue.shift(), r = RESOLVE[id](S, opt) || {};
   if (!r.failed) { bump(S, id + '.' + opt); regrade(S); }
+  crew(S);
   if (r.big !== false && r.text) log(S, r.img, r.text);
   return r;
 }
@@ -455,7 +459,7 @@ const RESOLVE = {
     return { img: uni ? '벚꽃 아래 입학식 간판' : '실습복과 새 도구 가방', text: { national: '국립대학에 붙었다. 어머니가 동네 사람 세 명에게 전화를 걸었다.', private: '사립대학에 붙었다. 캠퍼스가 넓어서 첫 주에 두 번 길을 잃었다.', nurse: '간호 전문학교에 들어갔다. 첫 실습에서 손이 떨렸다.', senmon: '전문학교에 들어갔다. 손으로 하는 일을 배우기 시작했다.' }[o] };
   },
   leaveTown: (S, o) => { if (o === 'stay') return { img: '늘 타던 버스 정류장', text: `${R.regions[S.region].name}에 남기로 했다. 승강장에서 친구들을 배웅했다.` };
-    S.region = o; for (const p of living(S, 'friend')) p.c *= 0.75; S.friendPt += 0.4;
+    S.region = o; for (const p of living(S, 'friend', 'crush')) p.c *= 0.75; S.friendPt += 0.4;
     return { img: '신칸센 창밖으로 멀어지는 사람들', text: `${R.regions[o].name}(으)로 떠났다. 창밖의 부모님은 문이 닫힌 뒤에도 손을 흔들었다.`.replace(/\(으\)로/, /[가-힣]$/.test(R.regions[o].name) && (R.regions[o].name.charCodeAt(R.regions[o].name.length - 1) - 0xAC00) % 28 ? '으로' : '로') }; },
   job: (S, o) => {
     if (o === 'none') { S.flags.rej = []; S.flags.rejected = 0; if (!S.job) S.indep = true; return S.job ? { img: '늘 앉던 자리', text: '아무 일도 없던 것처럼 출근했다.', big: false } : { img: '평일 오후의 공원', text: '당분간 일하지 않기로 했다. 평일 오후의 공원에는 의외로 사람이 많았다.' }; }
@@ -507,7 +511,7 @@ const RESOLVE = {
     S.job = null; return { img: '아침 일곱 시, 울리지 않는 알람', text: '일을 마쳤다. 다음 날 아침 일곱 시에 눈이 떠졌다. 갈 곳은 없었다.' }; },
   where: (S, o) => { if (o === 'no') return { img: '다시 접은 상자', text: '이사는 그만두었다.', big: false };
     if (S.home) { S.money += S.home.value * 0.95 - S.home.loan; S.home = null; }
-    S.region = o; S.job = null; for (const p of living(S, 'friend')) p.c *= 0.7; S.friendPt += 0.3; if (age(S) < 65) ask(S, 'job'); S.flags.rej = []; S.flags.rejected = 0;
+    S.region = o; S.job = null; for (const p of living(S, 'friend', 'crush')) p.c *= 0.7; S.friendPt += 0.3; if (age(S) < 65) ask(S, 'job'); S.flags.rej = []; S.flags.rejected = 0;
     return { img: '빈방 한가운데의 상자들', text: (o === S.homeRegion ? '고향으로 돌아왔다. ' : R.regions[o].name + '에서 살기 시작했다. ') + '첫날 밤은 상자 사이에서 잤다.' }; }
 };
 
@@ -554,7 +558,7 @@ function play(S, alloc, planIds) {
   S.health = clamp(S.health, 1, 100); S.mind = clamp(S.mind, 1, 100); S.study = clamp(S.study, 0, 100); S.perf = clamp(S.perf, 0, 100);
   transitions(S, B);
   for (const p of S.people) p.c = clamp(p.c, 0, 100);
-  regrade(S);
+  crew(S); regrade(S);
   notes(S, B);
   return report(S, from, B);
 }
@@ -602,7 +606,7 @@ function drift(S, n, sl, dt) {
   const pull = (x, target, k) => x + (target - x) * (1 - Math.exp(-k * dt));
   const hT = b.base - Math.max(0, a - b.ageFrom) * b.agePerYear + (a < 6 ? 0 : -8 + b.move * q('move')) + b.rest * (q('rest') + q('nap')) + b.over * q('over') + b.work * Math.max(0, work - 4) - Math.max(0, load - 9) * 3 + (S.mind - 50) * 0.08 + (a < 18 ? 0 : edge(S, 'health'));
   S.health = pull(S.health, clamp(hT, 3, 98), b.pull);
-  const near = byC(S.people.filter(p => p.alive && p.role !== 'ex')).slice(0, 3).reduce((k, p) => k + p.c, 0) / 3;
+  const near = byC(S.people.filter(p => p.alive && !['ex', 'crush', 'colleague'].includes(p.role))).slice(0, 3).reduce((k, p) => k + p.c, 0) / 3;
   const alone = !partnerOf(S) && !kidsHome(S).length && !(n.friend || n.family || n.love || n.town) && a >= 18;
   const mT = m.base + (near - 45) * m.bond * 3 / 2 + m.rest * (q('rest') + q('nap')) + m.play * q('play') + m.hobby * q('hobby') + m.friend * q('friend') + m.move * q('move') + m.town * q('town') + m.love * q('love')
     + 5 * q('partner') + 5 * q('kid') + 6 * q('grand') + 3 * q('family') + m.over * q('over') + m.work * Math.max(0, work - 4) - Math.max(0, load - 9) * 3 + m.study * (q('study') + q('juku'))
@@ -624,6 +628,8 @@ function bonds(S, n, dt, B) {
   const put = (list, x, sp) => share(list, x, sp).forEach(([p, v]) => got.set(p.id, (got.get(p.id) || 0) + v));
   put(living(S, 'mother', 'father', 'gran', 'sib'), q('family') * g.gain, 0.88);
   put(living(S, 'friend'), q('friend') * g.gain * 1.25, 0.72);
+  put(living(S, 'crush'), q('love') * g.gain * 1.1, 1);
+  put(living(S, 'colleague'), q('over') * g.gain * R.crew.gain, 0.8);
   put(living(S, 'partner'), q('partner') * g.gain * 1.15, 1);
   put(living(S, 'child'), q('kid') * g.gain * 1.1 * (1 + edge(S, 'raise')), 0.9);
   put(living(S, 'grandchild'), q('grand') * g.gain * 1.2, 0.9);
@@ -634,7 +640,7 @@ function bonds(S, n, dt, B) {
     if (p.care === 'home') t += 30;
     if (p.role === 'mother' || p.role === 'father') { if (S.region !== S.homeRegion) t -= 4; else if (atParents(S)) t += 14; }
     if (S.leave && S.leave.who === 'me' && onLeave(S) && p.role === 'child') t += 20;
-    p.c += (clamp(t, 0, 100) - p.c) * (1 - Math.exp(-g.pull * dt));
+    p.c += (clamp(t, 0, 100) - p.c) * (1 - Math.exp(-(p.role === 'crush' ? g.crushPull : g.pull) * dt));
   }
 }
 function friends(S, n, dt, B) {
@@ -653,13 +659,14 @@ function friends(S, n, dt, B) {
 function romance(S, n, dt, B, had) {
   const p = partnerOf(S), a = age(S);
   if (!p) {
+    if (crushOf(S)) return some(S, dt, B);
     if (!n.love) return;
     const base = a < 18 ? R.love.crushTeen : a < 40 ? R.love.meet : a < 60 ? R.love.meet * 0.6 : R.love.meet * 0.35;
     if (chance(S, 1 - Math.exp(-base * Math.sqrt(n.love) * dt * (0.6 + S.mind / 125) * (a < 18 ? 1 : Math.exp(edge(S, 'meet')))))) {
       const g = S.gender === 'm' ? 'f' : 'm';
-      const q = add(S, { role: 'partner', name: name(S, g, a > 60), g, b: a < 18 ? int(S, -8, 8) : int(S, -48, 48), c: 46, met: S.age, pay: Math.round(clamp(300 + gauss(S) * 85, 110, 620)) });
+      const q = add(S, { role: 'crush', name: name(S, g, a > 60), g, b: a < 18 ? int(S, -8, 8) : int(S, -48, 48), c: R.some.start, met: S.age, pay: Math.round(clamp(300 + gauss(S) * 85, 110, 620)) });
       if (ageOf(S, q) < 18 && a >= 18) q.b = S.age - 18 * 12;
-      B.push(a < 18 ? ['신발장에 넣은 편지 한 통', `${josa(q.name, '에게')} 좋아한다고 말했다. ${josa(q.name, '은')} 한참 있다가 "나도"라고 했다.`, 1] : ['역 개찰구 앞에서 기다리는 한 사람', `${josa(q.name, '과')} 사귀기 시작했다. 헤어지는 개찰구 앞에서 전철을 세 대 보냈다.`, 1]);
+      B.push(a < 18 ? ['복도에서 마주친 두 사람', `${josa(q.name, '과')} 눈이 자주 마주친다. 둘 다 아무 말도 하지 않았다.`, 1] : ['답장을 기다리는 휴대폰 화면', `${josa(q.name, '과')} 연락을 주고받기 시작했다. 답장이 오기까지의 시간을 세고 있었다.`, 1]);
     }
     return;
   }
@@ -667,6 +674,31 @@ function romance(S, n, dt, B, had) {
   if (!p.wed && p.c < R.love.breakBelow && chance(S, R.love.breakP * dt * 2 * Math.exp(edge(S, 'breakup')))) {
     p.role = 'ex'; S.mind -= 9; B.push(['식어 버린 커피 두 잔', `${josa(p.name, '과')} 헤어졌다. ${josa(p.name, '은')} "너는 늘 바빴어"라고 말했다.`.replace('너는 늘 바빴어', n.partner ? '우리는 노력했어' : '너는 늘 바빴어'), 1]);
   } else if (p.wed && p.c < R.love.divorceBelow && chance(S, R.love.divorceP * dt * Math.exp(edge(S, 'breakup')))) divorce(S, p, B, true);
+}
+/* 썸: 고백하거나 고백받으면 연인이 되고, 식으면 흐지부지된다 */
+function some(S, dt, B) {
+  const q = crushOf(S), L = R.some;
+  if (q.c < L.fadeBelow && chance(S, L.fadeP * dt)) { q.alive = false; q.lost = true; B.push(['대화창 맨 아래로 내려간 이름', `${josa(q.name, '과의')} 연락이 뜸해지다가 끊겼다. 누가 먼저였는지는 모르겠다.`]); }
+  else if (chance(S, 1 - Math.exp(-L.asked * logistic((q.c + edge(S, 'meet') * 5 - L.askedMid) / 5) * dt))) pair(S, q, B, true);
+}
+function pair(S, q, B, theirs) {
+  q.role = 'partner'; q.since = S.age; q.c = Math.max(q.c, 46); q.ref = null; S.mind += 5; const kid = age(S) < 18;
+  B.push(theirs ? [kid ? '신발장에 들어 있던 편지 한 통' : '막차가 떠난 승강장의 두 사람', kid ? `신발장에 ${q.name}의 편지가 들어 있었다. 세 번 읽고 나서 "나도"라고 답했다.` : `${josa(q.name, '이')} 먼저 좋아한다고 말했다. 막차는 이미 떠난 뒤였다.`, 1]
+    : [kid ? '신발장에 넣은 편지 한 통' : '역 개찰구 앞에서 기다리는 한 사람', kid ? `${josa(q.name, '에게')} 좋아한다고 말했다. ${josa(q.name, '은')} 한참 있다가 "나도"라고 했다.` : `${josa(q.name, '에게')} 고백했고, 사귀기 시작했다. 헤어지는 개찰구 앞에서 전철을 세 대 보냈다.`, 1]);
+}
+/* 동료: 일자리가 바뀌면 함께 바뀐다 */
+function crew(S) {
+  const key = S.job ? S.job.id + '@' + S.job.start : '';
+  if ((S.crewKey || '') !== key) {
+    for (const p of living(S, 'colleague')) if (p.c >= R.crew.stay) { p.role = 'friend'; p.ref = null; } else { p.alive = false; p.lost = true; }
+    S.crewKey = key; S.crewAt = S.age; S.crewIn = [];
+  }
+  if (!S.job) return;
+  (R.crew[S.job.id] || []).forEach(([title, lo, hi, wait], i) => {
+    if (S.crewIn.includes(i) || S.age - S.crewAt < wait) return; S.crewIn.push(i);
+    const g = chance(S, 0.5) ? 'm' : 'f', old = clamp(S.age + int(S, lo, hi), 18 * 12, 78 * 12);
+    add(S, { role: 'colleague', title, name: name(S, g, old > 720), g, b: S.age - old, c: int(S, 22, 34), met: S.age });
+  });
 }
 function divorce(S, p, B, theirs) {
   p.role = 'ex'; p.wasWed = true; p.wed = false; S.mind -= 14; S.money *= 0.55; S.invest *= 0.55;
@@ -682,6 +714,12 @@ function runPlan(S, id, dt, B) {
   if (id === 'move') ask(S, 'where');
   if (id === 'invest') { S.investing = !S.investing; if (!S.investing) { S.money += S.invest; S.invest = 0; } B.push(S.investing ? ['증권 계좌 개설 서류', '증권 계좌를 만들었다. 서류에 "원금은 보장되지 않습니다"라고 쓰여 있었다.'] : ['해지 확인 화면', '투자한 돈을 전부 예금으로 옮겼다.']); }
   if (id === 'trip') { S.money -= R.trip * (1 + kidsHome(S).length * 0.4 + (p ? 0.6 : 0)); S.mind += 6; const left = T.trips.filter((_, i) => !S.seen['trip' + i]); const t = left.length ? pick(S, left) : pick(S, T.trips); S.seen['trip' + T.trips.indexOf(t)] = 1; if (p) p.c += 5; for (const k of kidsHome(S)) k.c += 5; B.push([t[0], (p ? josa(p.name, '과') + ' ' : '') + t[1], 1]); }
+  if (id === 'confess' && crushOf(S)) {
+    const q = crushOf(S);
+    if (chance(S, logistic((q.c + edge(S, 'confess') - R.some.confessMid) / 7))) pair(S, q, B);
+    else { S.mind -= 6; const stay = chance(S, R.some.toFriend); if (stay) { q.role = 'friend'; q.ref = null; } else { q.alive = false; q.lost = true; }
+      B.push(['말끝이 흐려진 메시지', stay ? `${josa(q.name, '은')} 친구로 지내고 싶다고 했다. 정말로 그렇게 되었다.` : `${josa(q.name, '은')} 미안하다고 했다. 그 뒤로는 인사만 했다.`, 1]); }
+  }
   if (id === 'propose' && p && !p.wed) {
     if (chance(S, logistic((p.c + edge(S, 'propose') - R.love.proposeMid) / 7) * (age(S) < 22 ? 0.6 : 1))) { ask(S, 'wedding', true); }
     else { p.c -= 8; S.mind -= 8; B.push(['닫힌 반지 상자', `${josa(p.name, '은')} 고개를 저었다. "지금은 아니야." 언제인지는 말하지 않았다.`, 1]); }
@@ -695,7 +733,7 @@ function runPlan(S, id, dt, B) {
 function career(S, n, dt, B) {
   if (!S.job || onLeave(S)) return;
   const was = S.perf, j = R.jobs[S.job.id];
-  const t = 22 + 17 * Math.sqrt(n.over || 0) + 10 * Math.sqrt(n.skill || 0) + S.skill * 0.18 + S.talent * 14 + (S.mind - 50) * 0.15 + jobEdge(S, 'promote', S.job.id);
+  const t = 22 + 17 * Math.sqrt(n.over || 0) + 10 * Math.sqrt(n.skill || 0) + S.skill * 0.18 + S.talent * 14 + (S.mind - 50) * 0.15 + jobEdge(S, 'promote', S.job.id) + (living(S, 'colleague').length ? living(S, 'colleague').reduce((k, p) => k + p.c, 0) / living(S, 'colleague').length - 28 : 0) * R.crew.help;
   S.perf += (t - S.perf) * (1 - Math.exp(-0.18 * dt));
   if (!j.own && S.job.id !== 'freeter' && !S.job.re && !S.job.part) for (const [k, img, tx] of [[45, '새 직함이 적힌 명함', '승진했다. 새 명함이 백 장 나왔다. 어머니에게 한 장 보냈다.'], [62, '이름이 적힌 방 문', '회사에서 가장 바쁜 사람 중 하나가 되었다. 회의실에서 모두가 이쪽을 보고 대답을 기다렸다.']])
     if (S.perf >= k && !S.seen['rank' + k] && age(S) > 28) { S.seen['rank' + k] = 1; B.push([img, living(S, 'mother').length ? tx : tx.replace(' 어머니에게 한 장 보냈다.', ''), 1]); }
@@ -736,7 +774,7 @@ function others(S, dt, B) {
   }
   // 죽음
   for (const q of S.people) {
-    if (!q.alive || q.role === 'ex') continue;
+    if (!q.alive || ['ex', 'crush', 'colleague'].includes(q.role)) continue;
     const y = (S.age - q.b) / 12 - dt; if (y < 20) continue;
     if (!chance(S, lifeP(q.g, y, dt) * (q.care ? 2.2 : 1))) continue;
     q.alive = false; q.died = S.age; S.queue = S.queue.filter(x => !(x === 'care' && S.flags.carePerson === q.id));
@@ -834,7 +872,7 @@ function end(S, B, from) {
   const a = age(S), young = a < 60;
   const cause = young ? pick(S, ['갑작스러운 병으로', '사고로', '오래 앓던 병으로']) : a < 80 ? pick(S, ['암으로', '심장이 멎어', '뇌졸중으로', '폐렴으로']) : a < 92 ? pick(S, ['폐렴으로', '심장이 멎어', '자다가 조용히', '노쇠로']) : pick(S, ['노쇠로', '자다가 조용히']);
   S.queue = []; B.filter(b => b[2]).forEach(b => log(S, b[0], b[1], b[3]));
-  const close = byC(S.people.filter(x => x.alive && x.role !== 'ex' && (x.c > 42 || (x.role === 'partner' && x.wed))));
+  const close = byC(S.people.filter(x => x.alive && x.role !== 'ex' && x.role !== 'colleague' && (x.c > 42 || (x.role === 'partner' && x.wed))));
   S.dead = { age: S.age, cause, where: a > 70 && close.length && S.mind > 55 ? '집' : '병원', by: close.slice(0, 3).map(x => x.id) };
   log(S, '창으로 빛이 드는 빈 방', `${Math.floor(a)}살. ${cause} 떠났다.`);
   return { from, to: S.age, blocks: B.map(([img, text, big]) => ({ img, text, big: !!big })), feel: [], dead: true };
@@ -879,7 +917,7 @@ function scene(S) {
   if (p && p.wed) return `${home}. ${S.name}${(S.name.charCodeAt(S.name.length - 1) - 0xAC00) % 28 ? '과' : '와'} ${p.name}`; return `${r}, ${home}. 창가의 ${S.name}`;
 }
 
-const API = { newLife, birthText, stageOf, turnMonths, slots, acts, plans, play, run, fork, choose, memorial, age, ageOf, won, josa, roleName, label, bodyWord, mindWord, bondWord, scene, houseName, onLeave, partnerOf, living, byC, level, abilities, giftsOf, abil, bigAbil, ready };
+const API = { newLife, birthText, stageOf, turnMonths, slots, acts, plans, play, run, fork, choose, memorial, age, ageOf, won, josa, roleName, label, bodyWord, mindWord, bondWord, scene, houseName, onLeave, partnerOf, crushOf, living, byC, level, abilities, giftsOf, abil, bigAbil, ready };
 root.SIM = API;
 if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -20,7 +20,7 @@ function live(seed, bot) {
     }
     const sl = SIM.slots(S), acts = SIM.acts(S), al = {}, pl = []; let free = sl.free;
     for (const p of SIM.plans(S)) {
-      const want = { propose: 0.5, baby: 0.8, house: 0.04, job: S.job ? 0.01 : 0.8, trip: 0.1, invest: S.investing ? 0.005 : 0.03, divorce: 0.001, ending: 0.1, silver: 0.05, sellhouse: 0.001, move: 0.003 }[p.id];
+      const want = { confess: 0.25, propose: 0.5, baby: 0.8, house: 0.04, job: S.job ? 0.01 : 0.8, trip: 0.1, invest: S.investing ? 0.005 : 0.03, divorce: 0.001, ending: 0.1, silver: 0.05, sellhouse: 0.001, move: 0.003 }[p.id];
       if (p.slots <= free && r() < want) { pl.push(p.id); free -= p.slots; }
     }
     for (let i = 0; free > 0 && i < 60; i++) {
