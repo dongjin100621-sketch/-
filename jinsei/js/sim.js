@@ -658,7 +658,7 @@ const RESOLVE = {
   job: (S, o) => {
     if (o === 'none') { S.flags.rej = []; S.flags.rejected = 0; if (!S.job) S.indep = true; return S.job ? { img: '늘 앉던 자리', text: '아무 일도 없던 것처럼 출근했다.', big: false } : { img: '평일 오후의 공원', text: '당분간 일하지 않기로 했다. 평일 오후의 공원에는 의외로 사람이 많았다.' }; }
     const j = R.jobs[o], a = age(S);
-    const tr = SC.trial(S, o), score = tr !== null ? tr : j.hobby ? Math.min(100, S.hobbyPt * 2.2 + S.skill * 0.3) : S.study * 0.55 + S.skill * 0.3 + Math.min(20, S.friendPt * 3) + S.perf * (S.flags.hadJob ? 0.25 : 0) + (S.elite && o === 'big' ? O.alum : 0) + SC.bonus(S, o);
+    const tr = SC.trial(S, o), score = tr !== null ? tr : j.hobby ? Math.min(100, S.hobbyPt * 2.2 + S.skill * 0.3 + KN.hire(S, o)) : S.study * 0.55 + S.skill * 0.3 + Math.min(20, S.friendPt * 3) + KN.hire(S, o) + S.perf * (S.flags.hadJob ? 0.25 : 0) + (S.elite && o === 'big' ? O.alum : 0) + SC.bonus(S, o);
     if (j.need && !chance(S, clamp(logistic((score + jobEdge(S, 'hire', o) - j.need) / 8), 0.03, 0.97))) {
       (S.flags.rej = S.flags.rej || []).push(o); S.flags.rejected = 1; S.mind -= 4; ask(S, 'job', true);
       return { failed: true, img: j.miss ? j.miss[0] : '불합격 통지 메일', text: j.miss ? j.miss[1] : `${j.name}에 떨어졌다. 메일은 정중했다.`, big: false };
@@ -748,7 +748,7 @@ function play(S, alloc, planIds) {
   const hadPartner = partnerOf(S);
   if (!dying) for (const p of pl) { (S.did = S.did || {})[p.id === 'job' && S.job ? 'jobchange' : p.id] = S.age; runPlan(S, p.id, dt, B); bump(S, 'plan.' + p.id.split(':')[0]); }
   vignettes(S, n, B, months);
-  if (n.hobby) { const was = S.hobbyPt; S.hobbyPt += Math.sqrt(n.hobby) * dt * (0.7 + S.talent * 0.6); hobbyMark(S, was, B); }
+  if (n.hobby) { const was = S.hobbyPt; S.hobbyPt += Math.sqrt(n.hobby) * dt * (0.7 + S.talent * 0.6) * KN.grow(S, 'hobby', S.hobbyId); hobbyMark(S, was, B); }
   growAbility(S, n, dt);
   drift(S, n, sl, dt);
   bonds(S, n, dt, B);
@@ -762,7 +762,7 @@ function play(S, alloc, planIds) {
   others(S, dt, B);
   chanceEvents(S, dt, B);
   S.health = clamp(S.health, 1, 100); S.mind = clamp(S.mind, 1, 100); S.study = clamp(S.study, 0, 100); S.perf = clamp(S.perf, 0, 100);
-  transitions(S, B); if (!S.dead) { lineage(S, dt, B); SC.step(S, n, B); LV.step(S, n, B); }
+  transitions(S, B); if (!S.dead) { lineage(S, dt, B); SC.step(S, n, B); LV.step(S, n, B); KN.step(S, n, B, SC.active(S)); }
   for (const p of S.people) p.c = clamp(p.c, 0, 100);
   crew(S); regrade(S);
   notes(S, B);
@@ -942,7 +942,7 @@ function runPlan(S, id, dt, B) {
 function career(S, n, dt, B) {
   if (!S.job || onLeave(S)) return;
   const was = S.perf, j = R.jobs[S.job.id];
-  const t = 22 + 17 * Math.sqrt(n.over || 0) + 10 * Math.sqrt(n.skill || 0) + S.skill * 0.18 + S.talent * 14 + (S.mind - 50) * 0.15 + jobEdge(S, 'promote', S.job.id) + (living(S, 'colleague').length ? living(S, 'colleague').reduce((k, p) => k + p.c, 0) / living(S, 'colleague').length - 28 : 0) * R.crew.help;
+  const t = 22 + 17 * Math.sqrt(n.over || 0) + 10 * Math.sqrt(n.skill || 0) + S.skill * 0.18 + S.talent * 14 + (S.mind - 50) * 0.15 + KN.work(S, S.job.id) + jobEdge(S, 'promote', S.job.id) + (living(S, 'colleague').length ? living(S, 'colleague').reduce((k, p) => k + p.c, 0) / living(S, 'colleague').length - 28 : 0) * R.crew.help;
   S.perf += (t - S.perf) * (1 - Math.exp(-0.18 * dt));
   if (!j.own && S.job.id !== 'freeter' && !S.job.re && !S.job.part) for (const [k, img, tx] of [[45, '새 직함이 적힌 명함', '승진했다. 새 명함이 백 장 나왔다. 어머니에게 한 장 보냈다.'], [62, '이름이 적힌 방 문', '회사에서 가장 바쁜 사람 중 하나가 되었다. 회의실에서 모두가 이쪽을 보고 대답을 기다렸다.']])
     if (S.perf >= k && !S.seen['rank' + k] && age(S) > 28) { S.seen['rank' + k] = 1; B.push([img, living(S, 'mother').length ? tx : tx.replace(' 어머니에게 한 장 보냈다.', ''), 1]); }
@@ -1146,8 +1146,10 @@ function scene(S) {
   if (p && p.wed) return `${home}. ${S.name}${(S.name.charCodeAt(S.name.length - 1) - 0xAC00) % 28 ? '과' : '와'} ${p.name}`; return `${r}, ${home}. 창가의 ${S.name}`;
 }
 
+/* ── 소질 ── knack.js를 끼운다 */
+const KN = (typeof KNACK !== 'undefined' ? KNACK : require('./knack.js')).make({ R, chance, weighted, josa, living, byC, partnerOf, crushes, age });
 /* ── 학교 ── school.js를 끼운다 */
-const SC = (typeof SCHOOLING !== 'undefined' ? SCHOOLING : require('./school.js')).make({ R, T, clamp, chance, pick, int, gauss, weighted, josa, fill, name, add, living, byC, partnerOf, crushes, age, ageOf, april, abil, edge, raise, logistic, ask, pair, kin, label, raiseCash });
+const SC = (typeof SCHOOLING !== 'undefined' ? SCHOOLING : require('./school.js')).make({ R, T, clamp, chance, pick, int, gauss, weighted, josa, fill, name, add, living, byC, partnerOf, crushes, age, ageOf, april, abil, edge, raise, logistic, ask, pair, kin, label, raiseCash, KN });
 {
   const path = FORKS.path, go = RESOLVE.path;
   Object.assign(FORKS, SC.forks); Object.assign(RESOLVE, SC.resolve); Object.assign(STILL, SC.still); Object.assign(COND, SC.conds);
@@ -1165,7 +1167,7 @@ const LV = (typeof ROMANCE !== 'undefined' ? ROMANCE : require('./romance.js')).
   RESOLVE.fest = (S, o) => { const r = fest(S, o); LV.camp(S); return r; };
   RESOLVE.wedding = (S, o) => { const p = partnerOf(S), b = S.sc && S.sc.button, r = wed(S, o); if (r.text && p && p.wed && b && b.ok && b.pid === p.id) { p.c = Math.min(100, p.c + 10); S.mind += 6; r.text += ' 반지 상자 바닥에는 교복 단추 두 개가 들어 있었다.'; } return r; };
 }
-const API = { newLife, birthText, stageOf, turnMonths, slots, acts, plans, play, run, fork, choose, memorial, age, ageOf, won, josa, roleName, label, bodyWord, mindWord, bondWord, scene, houseName, onLeave, partnerOf, crushOf, hearts: LV.cards, face: LV.face, heartStage: LV.stage, board: SC.board, book: SC.book, season: SC.season, route: SC.route, hope, highborn, estate, wealth, trade, setAuto, buyRoom, sellRoom, living, byC, level, abilities, giftsOf, abil, bigAbil, ready };
+const API = { newLife, birthText, stageOf, turnMonths, slots, acts, plans, play, run, fork, choose, memorial, age, ageOf, won, josa, roleName, label, bodyWord, mindWord, bondWord, scene, houseName, onLeave, partnerOf, crushOf, hearts: LV.cards, face: LV.face, heartStage: LV.stage, knacks: KN.seen, board: SC.board, book: SC.book, season: SC.season, route: SC.route, hope, highborn, estate, wealth, trade, setAuto, buyRoom, sellRoom, living, byC, level, abilities, giftsOf, abil, bigAbil, ready };
 root.SIM = API;
 if (typeof module !== 'undefined') module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

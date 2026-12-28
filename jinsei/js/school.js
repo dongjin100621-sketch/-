@@ -55,7 +55,7 @@ const SCHOOLING = (() => {
   const WORK = { konbini: ['편의점', '집 앞. 손님이 끊이지 않는다.', 1, { talk: 2, habit: 1 }, '편의점에서 일하기 시작했다. "어서 오세요"가 꿈에서도 나왔다.'], family: ['패밀리레스토랑', '접시 네 개를 한 팔에 얹는다.', 1.08, { trust: 2, power: 1 }, '패밀리레스토랑에서 일하기 시작했다. 접시 네 개를 한 팔에 얹는 법을 배웠다.'], paper: ['신문 배달', '새벽 네 시. 시급이 높고 잠이 모자란다.', 1.3, { habit: 3, power: 2 }, '신문을 돌리기 시작했다. 새벽 네 시의 동네에는 고양이와 {n|이} 있었다.'], book: ['헌책방', '손님이 없어서 책을 읽어도 된다. 시급은 낮다.', 0.85, { culture: 4, focus: 1 }, '헌책방에서 일하기 시작했다. 주인은 하루에 두 마디쯤 했다.'] };
 
   function make(h) {
-    const { R, T, clamp, chance, pick, int, gauss, weighted, josa, fill, name, add, living, byC, partnerOf, crushes, age, ageOf, april, abil, edge, raise, logistic, ask, pair, kin, label, raiseCash } = h;
+    const { R, T, clamp, chance, pick, int, gauss, weighted, josa, fill, name, add, living, byC, partnerOf, crushes, age, ageOf, april, abil, edge, raise, logistic, ask, pair, kin, label, raiseCash, KN } = h;
     const st = S => S.sc || (S.sc = { fame: 20, bread: {}, souv: [], medal: [], black: [], did: {}, path: [], seat: null, cl: null });
     const teen = S => S.school && /middle|high/.test(S.school.t), kid = S => S.school && /primary|middle|high/.test(S.school.t);
     const month = S => (S.birthMonth - 1 + S.age) % 12 + 1, grade = S => kid(S) ? Math.floor((S.age - april(S, 6)) / 12) + 1 : 0;
@@ -73,11 +73,11 @@ const SCHOOLING = (() => {
     /* ── 부 활동 ── */
     function practice(S, n) {
       const c = clubOf(S); if (!c || !active(S)) return; const C = CLUB[c.id], w = mean(S, C.need), g = RULE.grow;
-      if (!(st(S).hurt > S.age)) { c.pt = clamp(c.pt + (g.base + g.extra * Math.sqrt(n.club || 0)) * clamp(w / g.ref, 0.5, 1.6) * (1 - c.pt / 108), 0, 100); const G = R.ability.club[c.id]; if (n.club) for (const id in G) raise(S, id, G[id] * Math.sqrt(n.club) / 14); }
+      if (!(st(S).hurt > S.age)) { c.pt = clamp(c.pt + (g.base + g.extra * Math.sqrt(n.club || 0)) * clamp(w / g.ref, 0.5, 1.6) * KN.grow(S, 'club', c.id) * (1 - c.pt / 108), 0, 100); const G = R.ability.club[c.id]; if (n.club) for (const id in G) raise(S, id, G[id] * Math.sqrt(n.club) / 14); }
     }
     const skillWord = p => p < 18 ? '초보' : p < 34 ? '부원' : p < 50 ? '후보 선수' : p < 66 ? '주전' : p < 82 ? '에이스' : '이름난 선수', skillOf = c => CLUB[c.id].sport ? skillWord(c.pt) : c.pt < 18 ? '초보' : c.pt < 34 ? '부원' : c.pt < 50 ? '믿을 만하다' : c.pt < 66 ? '중심' : c.pt < 82 ? '에이스' : '이름이 알려졌다';
     function contest(S, bold) { // 여름 대회. bold = 마지막 순간을 직접 맡았다
-      const c = clubOf(S), C = CLUB[c.id], g = grade(S), hi = g > 9, sc = c.pt * 0.78 + mean(S, C.need) * 0.3 + (c.cap ? RULE.captain : 0) + cond(S) + gauss(S) * RULE.luck * (bold ? 1.7 : 1) + (bold === false ? 1.5 : 0) + (g === 7 || g === 10 ? RULE.rookie : 0);
+      const c = clubOf(S), C = CLUB[c.id], g = grade(S), hi = g > 9, sc = c.pt * 0.78 + mean(S, C.need) * 0.3 + (c.cap ? RULE.captain : 0) + KN.match(S, c.id) + cond(S) + gauss(S) * RULE.luck * (bold ? 1.7 : 1) + (bold === false ? 1.5 : 0) + (g === 7 || g === 10 ? RULE.rookie : 0);
       let k = RULE.ladder.findIndex(x => sc < x); if (k < 0) k = 5; const cup = C.cup[hi ? 1 : 0], big = hi ? C.big : '전국 대회';
       c.best = Math.max(c.best, k); if (k > (st(S).top === undefined ? -1 : st(S).top)) st(S).top = k;
       if (k >= 2) st(S).medal.push([`${T.clubs[c.id][0]} ${TIER[k]}`, Math.floor(age(S))]);
@@ -170,8 +170,8 @@ const SCHOOLING = (() => {
     };
     function fest(S, L, o, img, cl) {
       const F = L[o], g = grade(S); if (!F[2]) { S.mind += 1; pal(S, 3); return { img, text: OUT[o][1], big: false }; }
-      const base = 13 + g * 1.9 + F[3] * 2, v = mean(S, F[2]) + gauss(S) * RULE.fest.luck + cond(S) + (cl ? 7 : 0) - base, Z = RULE.fest, k = v >= Z.mvp ? 0 : v >= Z.ok ? 1 : v >= Z.bad ? 2 : 3;
-      fame(S, [16, 5, 0, 3][k]); S.mind += [9, 4, -1, -9][k]; pal(S, [8, 6, 3, 3][k]); const q = dear(S, [9, 4, 0, 1][k]); if (k === 0) { st(S).medal.push([F[0] + ' MVP', Math.floor(age(S))]); } if (k === 3) st(S).black.push([F[0], Math.floor(age(S))]);
+      const base = 13 + g * 1.9 + F[3] * 2, v = mean(S, F[2]) + gauss(S) * RULE.fest.luck + cond(S) + (cl ? 7 : 0) + KN.fest(S, o) - base, Z = RULE.fest, k = v >= Z.mvp ? 0 : v >= Z.ok ? 1 : v >= Z.bad ? 2 : 3;
+      KN.tried(S, o); fame(S, [16, 5, 0, 3][k]); S.mind += [9, 4, -1, -9][k]; pal(S, [8, 6, 3, 3][k]); const q = dear(S, [9, 4, 0, 1][k]); if (k === 0) { st(S).medal.push([F[0] + ' MVP', Math.floor(age(S))]); } if (k === 3) st(S).black.push([F[0], Math.floor(age(S))]);
       const f = k === 3 && byC(living(S, 'friend'))[0]; return { img, text: OUT[o][k] + (k === 0 && q ? ` ${josa(q.name, '이')} 가장 크게 박수를 쳤다.` : f ? ` ${josa(f.name, '은')} 옆에 앉아 아무 말 없이 음료수를 건넸다.` : ''), big: k === 0 || k === 3, rank: ['MVP', '좋았다', '아쉬웠다', '흑역사'][k] };
     }
     const optsOf = L => Object.entries(L).map(([id, x]) => ({ id, label: x[0], desc: x[1] + (x[2] && typeof x[2] === 'object' ? '' : '') }));
@@ -270,8 +270,8 @@ const SCHOOLING = (() => {
     const top = (S, L, k) => { const c = S.sc && S.sc.cl; return c && L.includes(c.id) && c.pt >= k; };
     const unlocked = (S, id) => { const c = st(S), cl = c.cl || {}, a = age(S), M = S.major; switch (id) {
       case 'pro': return top(S, ['baseball', 'soccer'], 70) && cl.best >= 3 && a < 25 && c.was !== 'pro'; case 'athlete': return top(S, ['track', 'kendo'], 66) && cl.best >= 3 && a < 25 && c.was !== 'athlete';
-      case 'coach': return !!c.was && c.was !== 'x' || (top(S, ['baseball', 'soccer', 'track', 'kendo'], 45) && a >= 22); case 'musician': return top(S, ['brass'], 60) && cl.best >= 2; case 'actor': return top(S, ['drama'], 50) || (c.circle === 'band' && abil(S, 'express') > 70);
-      case 'illust': return top(S, ['art'], 48) || (M === 'arts' && abil(S, 'create') > 60); case 'designer': return top(S, ['art'], 34) || M === 'arts'; case 'dev': return top(S, ['science'], 34) || M === 'sci' || c.intern === 'dev';
+      case 'coach': return !!c.was && c.was !== 'x' || (top(S, ['baseball', 'soccer', 'track', 'kendo'], 45) && a >= 22); case 'musician': return (top(S, ['brass'], 60) && cl.best >= 2) || KN.late(S, 'pitch', 'piano'); case 'actor': return top(S, ['drama'], 50) || (c.circle === 'band' && abil(S, 'express') > 70);
+      case 'illust': return top(S, ['art'], 48) || KN.late(S, 'color', 'draw') || (M === 'arts' && abil(S, 'create') > 60); case 'designer': return top(S, ['art'], 34) || M === 'arts'; case 'dev': return top(S, ['science'], 34) || M === 'sci' || c.intern === 'dev';
       case 'researcher': return M === 'sci' && S.edu === 'uni'; case 'teacher': return M === 'edu' && S.edu === 'uni'; case 'doctor': return M === 'med' && S.edu === 'uni'; case 'lawyer': return M === 'law' && S.edu === 'uni' && S.study > 48;
       case 'staff': return c.council >= 1 && a >= 20; case 'founder': return (c.none === 2 || c.intern === 'dev' || M === 'econ') && abil(S, 'money') > 28; } return false; };
     const bonus = (S, id) => { const c = S.sc; if (!c) return 0; return (c.intern === id ? 12 : 0) + (id === 'big' ? (c.council ? 9 : 0) + (c.top >= 3 ? 7 : 0) + (c.abroad ? 5 : 0) + (S.major === 'econ' || S.major === 'law' ? 4 : 0) : 0) + (id === 'public' && S.major === 'law' ? 6 : 0) + (c.cap ? 3 : 0); };

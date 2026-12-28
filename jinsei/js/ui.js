@@ -102,11 +102,14 @@ const PANEL = {
   ability() {
     const mark = r => r.moved ? `<small class="${r.moved}">${r.moved === 'up' ? '▲ 올랐다' : '▼ 내렸다'}</small>` : '';
     return `<h3>타고난 재능</h3><p class="soft">C, B, A, S 순으로 드물고 강하다. 평생 바뀌지 않는다.</p>${SIM.giftsOf(S).map(g => `<div class="gift"><div><b>${g.name}</b><small>${g.desc}</small></div><b class="grade g${g.grade}" aria-label="${g.grade} 등급">${g.grade}</b></div>`).join('')}
+      <h3>소질</h3>${knackHtml(SIM.knacks(S))}
       <h3>능력치</h3><p class="soft">F, E, D, C, B, A, S 순으로 높다. 화살표는 최근 1년 사이에 바뀐 등급이다.</p>` + SIM.abilities(S).map(b => `<section class="abil"><header><h3>${b.name}</h3>${mark(b)}<b class="grade g${b.grade}" aria-label="${b.name} ${b.grade} 등급">${b.grade}</b></header>
       ${b.subs.map(r => `<div class="sub"><span><b>${r.name}</b>${mark(r)}<small>${r.desc}</small></span><i aria-hidden="true">${Array.from({ length: r.of }, (_, k) => `<u class="${k < r.step ? 'on' : ''}"></u>`).join('')}</i><b class="grade g${r.grade}" aria-label="${r.grade} 등급">${r.grade}</b></div>`).join('')}</section>`).join('');
   },
   past: () => S.chron.length ? chronHtml(S.chron.slice().reverse(), S) : '<p>아직 아무 일도 없었다.</p>'
 };
+/* 소질은 해 봐야 안다. 이름이 붙기 전에는 스쳐 간 장면만 남는다 */
+const knackHtml = L => `<p class="soft">${L.length ? '예체능과 손재주는 해 봐야 안다.' : '예체능과 손재주는 해 봐야 안다. 아직 아무도 무언가를 눈치채지 못했다.'}</p>${L.map(k => k.name ? `<div class="gift"><div><b>${k.name}</b><small>${k.field}. ${k.desc}</small></div><b class="grade g${k.grade}" aria-label="${k.grade} 등급">${k.grade}</b></div>` : `<div class="gift"><div>${pic(k.quote, 'mid')}<small>무엇인지는 아직 모른다</small></div><b class="grade" aria-label="아직 모름">?</b></div>`).join('')}`;
 const winHtml = () => `<div class="tabs" role="tablist" aria-label="${WIN[win].name}">${Object.entries(WIN[win].tabs).map(([id, n]) => `<button role="tab" id="t-${id}" data-a="tab" data-id="${id}" aria-selected="${id === tab}" aria-controls="panel" tabindex="${id === tab ? 0 : -1}">${n}</button>`).join('')}</div><div id="panel" role="tabpanel" aria-labelledby="t-${tab}">${win === 'people' ? mapHtml(tab) : win === 'assets' ? ASSET[tab]() : PANEL[tab]()}</div>`;
 const openWin = (w, t) => { win = w; tab = t; openSheet(WIN[w].name, winHtml()); sheet.firstElementChild.classList.add('win'); sheet.firstElementChild.classList.toggle('map', w === 'people'); wires(); };
 /* ── 재산 창 ── 산 뒤의 값과 지난 1년은 보여 주지만, 앞으로 오를지는 말하지 않는다 */
